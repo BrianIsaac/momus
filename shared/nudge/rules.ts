@@ -10,6 +10,9 @@ export interface NudgeRule {
   readonly part: Part;
 }
 
+/** From here on an answer is long enough, and only its end is asked for. */
+const ENDING_FROM = 90_000;
+
 /** Every nudge there is, in the order they are considered. Take a row out to drop its kind. */
 export const NUDGES: readonly NudgeRule[] = [
   {
@@ -33,7 +36,7 @@ export const NUDGES: readonly NudgeRule[] = [
   {
     kind: 'wrap_up',
     sentence: 'Time to finish: land it in one sentence.',
-    from: 90_000,
+    from: ENDING_FROM,
     part: 'result',
   },
 ];
@@ -54,6 +57,8 @@ export const RULES = {
   apartMs: 20_000,
   earliestMs: 25_000,
   fewestWords: 50,
+  /** From here only `wrap_up` is considered. */
+  endingFromMs: ENDING_FROM,
   /** Words after the result that make an answer too long. */
   wordsAfterResult: 40,
   /** Calls to the judge in one answer. */

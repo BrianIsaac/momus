@@ -44,6 +44,7 @@ describe('the numbers', () => {
       apartMs: 20_000,
       earliestMs: 25_000,
       fewestWords: 50,
+      endingFromMs: 90_000,
       wordsAfterResult: 40,
       mostCalls: 15,
     });

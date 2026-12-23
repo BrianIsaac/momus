@@ -1,0 +1,455 @@
+import { findQuote, findResultMarker } from './quotes.ts';
+import { isMissingPart, NUDGES, type NudgeRule, RULES } from './rules.ts';
+import {
+  type FailureKind,
+  type Judge,
+  JudgeFailure,
+  type JudgeInput,
+  type Nudge,
+  type Part,
+  type Said,
+  type Span,
+  type Word,
+} from './types.ts';
+
+/** What came of one call to the judge. */
+export type JudgeOutcome =
+  { readonly said: Said } | { readonly failure: FailureKind; readonly reason: string };
+
+/** What the engine wants done. */
+export type EngineEvent =
+  /** Ask the judge, and hand its answer to `reply` with this id. */
+  | { readonly type: 'ask'; readonly id: number; readonly input: JudgeInput }
+  /** Stop waiting for this call. Its reply would be ignored. */
+  | { readonly type: 'giveUp'; readonly id: number }
+  | { readonly type: 'nudge'; readonly nudge: Nudge };
+
+/** What an answer has cost and lost so far. */
+export interface Counts {
+  calls: number;
+  /** Calls lost, by kind. */
+  error: number;
+  timeout: number;
+  malformed: number;
+  /** Nudges dropped because they would have come too late. */
+  late: number;
+  /** Nudges dropped because the person was speaking again. */
+  overSpeech: number;
+  /** Quotes that are not in the transcript. */
+  quotesNotFound: number;
+}
+
+/** The silence after a word, for as long as that word is the last one known. */
+interface Pause {
+  /** When the last word ended. Lateness counts from here. */
+  endedAt: number;
+  /** When both the transcript and the microphone fell silent. */
+  silentFrom: number;
+  /** When the silence became a stall, or null while it has not. */
+  stalledAt: number | null;
+  asked: boolean;
+}
+
+/** The words the judge was given, and the pause it was asked in. */
+interface Heard {
+  readonly words: readonly Word[];
+  readonly pause: Pause;
+}
+
+/** Where each part was said, in words that were found. */
+type Places = Readonly<Record<Part, Span | null>>;
+
+/**
+ * Decides which nudge to show during one answer, and when. It holds no timer and makes no call:
+ * it is told what was heard and what time it is, and says what it wants done.
+ *
+ * All times are milliseconds on one clock, the one the word timings use. Call `tick` often, and
+ * straight after `reply`: a nudge can only appear when it is called.
+ */
+export class NudgeEngine {
+  readonly #question: string;
+  readonly #asks: readonly Part[];
+  readonly #counts: Counts = {
+    calls: 0,
+    error: 0,
+    timeout: 0,
+    malformed: 0,
+    late: 0,
+    overSpeech: 0,
+    quotesNotFound: 0,
+  };
+  readonly #shown: Nudge[] = [];
+  #words: readonly Word[] = [];
+  #lastSoundAt = Number.NEGATIVE_INFINITY;
+  #pause: Pause | null = null;
+  #open: (Heard & { readonly id: number; readonly askedAt: number }) | null = null;
+  #judged: (Heard & { readonly places: Places }) | null = null;
+  #endedAt = Number.POSITIVE_INFINITY;
+  #enabled = true;
+
+  /**
+   * @param about - The question being answered and the parts it asks for.
+   */
+  constructor(about: { question: string; asks: readonly Part[] }) {
+    this.#question = about.question;
+    this.#asks = about.asks;
+  }
+
+  /** What has been counted so far, as a copy. */
+  get counts(): Counts {
+    return { ...this.#counts };
+  }
+
+  /** Whether a call to the judge is still open. */
+  get waiting(): boolean {
+    return this.#open !== null;
+  }
+
+  /**
+   * Takes the transcript. Each one replaces the one before it.
+   *
+   * @param words - Every word of the answer so far, in order.
+   */
+  hear(words: readonly Word[]): void {
+    this.#words = words;
+    const last = words.at(-1);
+    if (!last) {
+      return;
+    }
+    if (this.#pause && last.start < this.#pause.endedAt) {
+      // The same word, corrected.
+      this.#pause.endedAt = last.end;
+      this.#pause.silentFrom = Math.max(this.#pause.silentFrom, last.end);
+      return;
+    }
+    this.#pause = {
+      endedAt: last.end,
+      silentFrom: Math.max(last.end, this.#lastSoundAt),
+      stalledAt: null,
+      asked: false,
+    };
+  }
+
+  /**
+   * Notes that the microphone picked up a voice. The transcript is slower than the voice, so this
+   * is what tells a slow transcript from a silence.
+   *
+   * @param at - When the level was that of speech.
+   */
+  sound(at: number): void {
+    this.#noteStalls(at);
+    this.#lastSoundAt = Math.max(this.#lastSoundAt, at);
+    for (const pause of this.#pauses()) {
+      if (pause.stalledAt === null) {
+        pause.silentFrom = Math.max(pause.silentFrom, at);
+      }
+    }
+  }
+
+  /**
+   * Turns nudges on or off, before or during an answer.
+   *
+   * @param enabled - False to ask and show nothing.
+   */
+  setEnabled(enabled: boolean): void {
+    this.#enabled = enabled;
+  }
+
+  /**
+   * Ends the answer. Nothing more is asked or shown, but a call still open is counted when it comes
+   * back, so go on calling `tick` while `waiting` is true.
+   *
+   * @param at - When the answer ended.
+   */
+  end(at: number): void {
+    this.#endedAt = Math.min(this.#endedAt, at);
+  }
+
+  /**
+   * Takes what came of a call. Call `tick` straight afterwards.
+   *
+   * @param id - The id the call was asked with. A call already given up is ignored.
+   * @param outcome - What the judge said, or how it failed.
+   * @param now - The time.
+   */
+  reply(id: number, outcome: JudgeOutcome, now: number): void {
+    const open = this.#open;
+    if (open?.id !== id) {
+      return;
+    }
+    this.#open = null;
+    if (now - open.askedAt > RULES.giveUpMs) {
+      this.#counts.timeout++;
+    } else if ('failure' in outcome) {
+      this.#counts[outcome.failure]++;
+    } else {
+      const places = this.#locate(open.words, outcome.said);
+      this.#judged = places && { words: open.words, pause: open.pause, places };
+    }
+  }
+
+  /**
+   * Looks at the time and says what is to be done now.
+   *
+   * @param now - The time. It never runs backwards.
+   * @returns What to do, in order. Usually nothing.
+   */
+  tick(now: number): EngineEvent[] {
+    const events: EngineEvent[] = [];
+    this.#noteStalls(Math.min(now, this.#endedAt));
+    if (this.#open && now - this.#open.askedAt >= RULES.giveUpMs) {
+      events.push({ type: 'giveUp', id: this.#open.id });
+      this.#open = null;
+      this.#counts.timeout++;
+    }
+    const nudge = this.#decide(now);
+    if (nudge) {
+      this.#shown.push(nudge);
+      events.push({ type: 'nudge', nudge });
+    }
+    const input = this.#ask(now);
+    if (input) {
+      events.push({ type: 'ask', id: this.#counts.calls, input });
+    }
+    return events;
+  }
+
+  /**
+   * Lists the pauses that still matter.
+   *
+   * @returns The present pause and those of the call in hand, each once.
+   */
+  #pauses(): Set<Pause> {
+    return new Set(
+      [this.#pause, this.#open?.pause, this.#judged?.pause].filter((pause) => pause != null),
+    );
+  }
+
+  /**
+   * Finds the first word spoken after a pause began.
+   *
+   * @param pause - The pause.
+   * @returns Its index, or the number of words when nothing has been said since.
+   */
+  #resumedWith(pause: Pause): number {
+    let index = this.#words.length;
+    while (index > 0 && (this.#words[index - 1] as Word).start >= pause.endedAt) {
+      index--;
+    }
+    return index;
+  }
+
+  /**
+   * Marks each pause that has been silent long enough to be a stall.
+   *
+   * @param now - The time up to which there has been silence.
+   */
+  #noteStalls(now: number): void {
+    for (const pause of this.#pauses()) {
+      const next = this.#words[this.#resumedWith(pause)];
+      const stallsAt = pause.silentFrom + RULES.stallMs;
+      if (next && next.start < stallsAt) {
+        pause.stalledAt = null;
+      } else if (now >= stallsAt) {
+        pause.stalledAt = stallsAt;
+      }
+    }
+  }
+
+  /**
+   * Asks the judge if the person has gone quiet and may be asked about.
+   *
+   * @param now - The time.
+   * @returns What to ask, or null.
+   */
+  #ask(now: number): JudgeInput | null {
+    const pause = this.#pause;
+    if (
+      !pause ||
+      pause.asked ||
+      this.#open ||
+      !this.#enabled ||
+      now >= this.#endedAt ||
+      this.#counts.calls >= RULES.mostCalls ||
+      now - pause.silentFrom < RULES.askAfterMs ||
+      now > pause.endedAt + RULES.latestMs
+    ) {
+      return null;
+    }
+    pause.asked = true;
+    this.#counts.calls++;
+    this.#open = { id: this.#counts.calls, askedAt: now, words: this.#words, pause };
+    return {
+      question: this.#question,
+      asks: this.#asks,
+      heard: this.#words.map(({ text }) => text).join(' '),
+    };
+  }
+
+  /**
+   * Finds every quote of a reply in the transcript.
+   *
+   * @param words - The words the judge was given.
+   * @param said - Its reply.
+   * @returns Where each part was said, or null when a quote cannot be found.
+   */
+  #locate(words: readonly Word[], said: Said): Places | null {
+    const places: Record<Part, Span | null> = { ownPart: null, specifics: null, result: null };
+    let unsure = false;
+    for (const part of this.#asks) {
+      const quote = said[part];
+      if (quote !== null) {
+        places[part] = findQuote(words, quote);
+        if (!places[part]) {
+          this.#counts.quotesNotFound++;
+          unsure = true;
+        }
+      }
+    }
+    const marker = findResultMarker(words);
+    if (marker && marker.toWord > (places.result?.toWord ?? -1)) {
+      places.result = marker;
+    }
+    return unsure ? null : places;
+  }
+
+  /**
+   * Decides on the pause that was last judged.
+   *
+   * @param now - The time.
+   * @returns The nudge to show now, or null.
+   */
+  #decide(now: number): Nudge | null {
+    const judged = this.#judged;
+    if (!judged) {
+      return null;
+    }
+    const { pause, words } = judged;
+    const deadline = pause.endedAt + RULES.latestMs;
+    const stalled = pause.stalledAt !== null && pause.stalledAt <= deadline;
+    const rule = this.#enabled && stalled ? this.#due(judged, Math.min(now, deadline)) : null;
+    if (now <= deadline && !rule) {
+      // The stall, or the time of a nudge, may still come.
+      return null;
+    }
+    this.#judged = null;
+    if (!rule) {
+      return null;
+    }
+    if (now > deadline) {
+      this.#counts.late++;
+      return null;
+    }
+    if (now >= this.#endedAt) {
+      return null;
+    }
+    if (this.#words.length - this.#resumedWith(pause) > RULES.mostWordsSince) {
+      this.#counts.overSpeech++;
+      return null;
+    }
+    return {
+      kind: rule.kind,
+      sentence: rule.sentence,
+      afterWord: words.length - 1,
+      shownAt: now,
+    };
+  }
+
+  /**
+   * Picks the one nudge a pause has earned.
+   *
+   * @param judged - The words of the pause and where each part was said.
+   * @param at - The time to judge by.
+   * @returns Its row in the table, or null when it has earned none that may be shown.
+   */
+  #due(
+    { words, places }: { words: readonly Word[]; places: Places },
+    at: number,
+  ): NudgeRule | null {
+    const elapsed = at - (words[0]?.start ?? at);
+    const last = this.#shown.at(-1);
+    if (
+      elapsed < RULES.earliestMs ||
+      words.length < RULES.fewestWords ||
+      this.#shown.length >= RULES.mostNudges ||
+      (last && at - last.shownAt < RULES.apartMs)
+    ) {
+      return null;
+    }
+    const wordsSince = places.result ? words.length - 1 - places.result.toWord : null;
+    const isTooLong = wordsSince === null || wordsSince >= RULES.wordsAfterResult;
+    const candidate = NUDGES.filter(
+      (rule) =>
+        this.#asks.includes(rule.part) &&
+        elapsed >= rule.from &&
+        isMissingPart(rule) === elapsed < RULES.endingFromMs,
+    ).find((rule) => (isMissingPart(rule) ? places[rule.part] === null : isTooLong));
+    return candidate && !this.#shown.some(({ kind }) => kind === candidate.kind) ? candidate : null;
+  }
+}
+
+/**
+ * Checks that a reply has the promised shape. It may have crossed a network.
+ *
+ * @param reply - What the judge returned.
+ * @param asks - The parts it was asked about.
+ * @returns True when each of those parts is a quote or null.
+ */
+function isSaid(reply: unknown, asks: readonly Part[]): reply is Said {
+  if (typeof reply !== 'object' || reply === null) {
+    return false;
+  }
+  const parts = reply as Record<string, unknown>;
+  return asks.every((part) => parts[part] === null || typeof parts[part] === 'string');
+}
+
+/**
+ * Asks a judge and turns whatever happens into an outcome. It never throws, and it stops waiting
+ * when the signal is aborted, even if the judge does not.
+ *
+ * @param judge - Who to ask.
+ * @param input - What to ask.
+ * @param signal - Aborted when the call has taken too long.
+ * @returns What was said, or how the call was lost.
+ */
+export async function askJudge(
+  judge: Judge,
+  input: JudgeInput,
+  signal: AbortSignal,
+): Promise<JudgeOutcome> {
+  const timeout = { failure: 'timeout', reason: 'No reply in time.' } as const;
+  if (signal.aborted) {
+    return timeout;
+  }
+  let giveUp = (): void => {};
+  const tooLate = new Promise<JudgeOutcome>((resolve) => {
+    giveUp = () => resolve(timeout);
+    signal.addEventListener('abort', giveUp, { once: true });
+  });
+  /**
+   * Makes the call.
+   *
+   * @returns What came of it.
+   */
+  const call = async (): Promise<JudgeOutcome> => {
+    try {
+      const said = await judge.judge(input, signal);
+      return isSaid(said, input.asks)
+        ? { said }
+        : { failure: 'malformed', reason: 'The reply does not say which parts were said.' };
+    } catch (error) {
+      if (signal.aborted) {
+        return timeout;
+      }
+      return {
+        failure: error instanceof JudgeFailure ? error.kind : 'error',
+        reason: error instanceof Error ? error.message : 'The judge failed.',
+      };
+    }
+  };
+  try {
+    return await Promise.race([call(), tooLate]);
+  } finally {
+    signal.removeEventListener('abort', giveUp);
+  }
+}
