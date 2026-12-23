@@ -24,9 +24,9 @@ export default defineConfig({
       {
         extends: true,
         test: {
-          name: 'repository',
+          name: 'node',
           environment: 'node',
-          include: ['tests/*.test.ts', 'tests/fixtures/**/*.test.ts'],
+          include: ['tests/*.test.ts', 'tests/{fixtures,shared,harness}/**/*.test.ts'],
         },
       },
     ],
