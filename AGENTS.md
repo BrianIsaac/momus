@@ -7,13 +7,13 @@ that unit names.
 
 ## Where things go
 
-| Folder     | What it holds                                                                                             |
-| ---------- | --------------------------------------------------------------------------------------------------------- |
-| `src/`     | The page: React and TypeScript, built by Vite                                                             |
-| `convex/`  | The backend. `convex/_generated/` is written by a command, never by hand                                  |
-| `shared/`  | Plain logic used by the page, the backend and the harness. No browser, no network                         |
-| `harness/` | Command-line tools that measure the nudge engine                                                          |
-| `tests/`   | One test for every source file, at the mirrored path: `src/App.tsx` is tested by `tests/src/App.test.tsx` |
+| Folder | What it holds |
+|---|---|
+| `src/` | The page: React and TypeScript, built by Vite |
+| `convex/` | The backend. `convex/_generated/` is written by a command, never by hand |
+| `shared/` | Plain logic used by the page, the backend and the harness. No browser, no network |
+| `harness/` | Command-line tools that measure the nudge engine |
+| `tests/` | One test for every source file, at the mirrored path: `src/App.tsx` is tested by `tests/src/App.test.tsx` |
 
 ## The checks
 

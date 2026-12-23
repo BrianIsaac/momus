@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["**", "!convex/_generated", "!dist", "!.claude", "!pnpm-lock.yaml"]
+    "includes": ["**", "!convex/_generated", "!dist", "!.claude", "!pnpm-lock.yaml", "!**/*.md"]
   },
   "formatter": {
     "indentStyle": "space",
