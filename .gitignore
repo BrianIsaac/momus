@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+*.log
+*.tsbuildinfo
+.DS_Store
+
+# Keys live in an env file that is never committed. Only the example is tracked.
+.env*
+!.env.example
+
+# Local Convex state
+.convex/
+convex/.env*
