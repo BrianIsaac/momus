@@ -6,10 +6,10 @@ import { BackendStatus } from './BackendStatus';
 import { type PageEnv, readConvexUrl } from './config';
 
 /**
- * Builds the page, connected to the backend when its address is known.
+ * Builds the page, connected to the backend when its address is usable.
  *
  * @param env - The settings the page was built with.
- * @returns The page. Without an address it says which setting is missing.
+ * @returns The page. Without a usable address it says which setting to put right.
  */
 function buildPage(env: PageEnv): ReactElement {
   let url: string;

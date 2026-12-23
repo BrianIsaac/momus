@@ -51,6 +51,18 @@ describe('renderApp', () => {
     expect(screen.getByText(/VITE_CONVEX_URL is not set/)).toBeDefined();
   });
 
+  it('still shows the page, and says what is wrong, when the address is malformed', () => {
+    act(() => {
+      root = renderApp(document.getElementById('root'), {
+        VITE_CONVEX_URL: 'example.convex.cloud',
+      });
+    });
+
+    expect(openedClients).toEqual([]);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('momus');
+    expect(screen.getByText(/VITE_CONVEX_URL is not a full web address/)).toBeDefined();
+  });
+
   it('refuses to start without an element to draw in', () => {
     expect(() => renderApp(null, {})).toThrow('The page has no element with the id "root".');
   });
