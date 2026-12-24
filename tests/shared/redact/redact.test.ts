@@ -213,7 +213,7 @@ const MISSED: readonly string[] = [
   'I worked with Kwabena and Yui.',
   'Kwabena told me it was late.',
   'I met 王伟 there.',
-  'It is @jane, I think.',
+  'It is @quillrota, I think.',
   'My team lead, whom I liked, was kwabena.',
   'You have it: 34567890.',
   'It is 5550199.',

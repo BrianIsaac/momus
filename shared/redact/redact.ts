@@ -76,9 +76,12 @@ const NOT_NAMES = `
   cantonese tamil christian muslim jewish hindu buddhist catholic
 `;
 
-/** Small words that are also names. In a person's own name they count only beside the rest of it. */
+/**
+ * Small words that are also names. In a person's own name they count beside the rest of it, or with a
+ * capital inside a sentence.
+ */
 const SMALL_WORDS = `
-  a an and are as at be but by can did do for go had has he her him his how i if in is it its la le long
+  a an and are as at be but by can did do for go had has he her him his how i if in is it its long
   man me my no not now of on one or our out see she so the then they to too up us was we who you
 `;
 
@@ -88,8 +91,13 @@ const ENDINGS =
   'jp|kr|cn|hk|tw|vn|ph|br|mx|za|ng|ke|gh|ae|tech|xyz|online|site';
 /** Web endings that are also words, or parts of file names. They need a path after them. */
 const WORDY_ENDINGS = 'me|in|is|it|to|us|be|so|no|at|my|gg|tv|ly|page|link|blog';
-/** Names of software that look like web addresses. */
-const SOFTWARE = new Set(['asp.net', 'ado.net', 'vb.net', 'ml.net', 'socket.io', 'draw.io']);
+/** Software and firms that are named like a web address. With a path after it, it is an address. */
+const NOT_ADDRESSES = new Set([
+  ...['asp.net', 'ado.net', 'vb.net', 'ml.net', 'socket.io', 'draw.io', 'spring.io', 'fly.io'],
+  ...['crates.io', 'web.dev', 'pkg.dev', 'booking.com', 'amazon.com', 'monday.com', 'crypto.com'],
+]);
+/** Parts of a program and files of settings, such as `java.io` and `config.dev`. */
+const CODE = /^(?:java|system|config|settings|env|messages|locale|application|appsettings)\./i;
 
 /** A few spaces. Never a line break, because a name does not run on to the next line. */
 const S = '[ \\t\\u00a0]{1,5}';
@@ -129,10 +137,10 @@ function oneOf(list: string, form: 'capital' | 'either'): string {
     .join('|')})`;
 }
 
-/** A word with a capital that could be a name. */
+/** A word with a capital, or in a script that has none, that could be a name. */
 const CAPITAL =
   `(?!(?:${oneOf(NOT_NAMES, 'capital')}|\\p{Lu}{2,})${END})` +
-  `\\p{Lu}\\p{L}+(?:${APOSTROPHE}\\p{Lu}\\p{L}+|-\\p{L}+)*${END}`;
+  `(?:\\p{Lu}\\p{L}+(?:${APOSTROPHE}\\p{Lu}\\p{L}+|-\\p{L}+)*|\\p{Lo}[\\p{Lo}\\p{M}]*)${END}`;
 const SURNAMES = `(?:${S}(?:(?:van|von|der|den|de|da|del|dos|bin|binte|al|el)${S})*${CAPITAL}){0,2}`;
 const FULL_NAME = `(?:${CAPITAL}${SURNAMES})`;
 
@@ -148,7 +156,7 @@ const NOT_EMPLOYER =
 
 const ROLE = anyCase(
   '(?:manager|boss|supervisor|mentor|mentee|colleague|coworker|co-worker|teammate|team-mate|' +
-    'team lead|tech lead|team leader|director|cofounder|co-founder|founder|friend|wife|husband|brother|' +
+    'team lead|tech lead|team leader|director|cofounder|co-founder|founder|friend|neighbour|neighbor|wife|husband|brother|' +
     'sister|son|daughter|mother|father|mum|mom|dad|teacher|professor|tutor|intern|assistant|recruiter|' +
     'engineer|designer|developer|analyst|architect|accountant|nurse|consultant|ceo|cto|cfo|coo)',
 );
@@ -162,6 +170,13 @@ const WITH_PERSON = anyCase(
     `spoke to|talked to|thanks to|told|asked|helped|mentored|coached|` +
     `thanked|(?:mentored|managed|hired|coached|trained|interviewed) by)`,
 ).replaceAll(' ', S);
+
+/** Small words that are neither a name nor the kind of a thing. */
+const SMALL =
+  'and|or|if|for|on|at|in|to|with|from|by|but|so|after|before|when|while|until|because|during|between|' +
+  'within|outside|is|was|are|were|will|would|can|could|should|may|might|must|has|have|had|do|does|did|' +
+  'the|a|an|my|your|our|his|her|their|its|it|he|she|they|we|you|that|this|these|those|who|which|what|' +
+  'where|how|not|no|both|then|than|as|also|just|only|still|too|via|please|anytime';
 
 const LABEL = '[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]{0,62})';
 const DOT = `(?:\\.|${S}${anyCase('dot')}${S})`;
@@ -235,6 +250,22 @@ const EMAILS: readonly Rule[] = [
   rule(
     CONTACT_MARK,
     `${START}[\\p{L}\\p{N}]+(?:${LOCAL_JOIN}[\\p{L}\\p{N}]+){1,5}${S}${anyCase('at')}${S}${DOMAIN}${END}`,
+  ),
+];
+
+const HANDLE = '@[\\p{L}_][\\p{L}\\p{N}_.]*[\\p{L}\\p{N}_](?![\\p{L}\\p{N}_/(-])';
+/** Names on other services. An `@` alone may be code, so it needs a digit, an underscore or words. */
+const HANDLES: readonly Rule[] = [
+  rule(CONTACT_MARK, `(?<![\\p{L}\\p{N}_./@])(?=@[\\p{L}.]*[\\d_])${HANDLE}`),
+  rule(
+    CONTACT_MARK,
+    HANDLE,
+    `${START}${anyCase('(?:find|follow|message|add|reach|contact|tag|dm) me')}${S}(?:${anyCase('(?:as|at|on|via|by)')}${S})?`,
+  ),
+  rule(
+    CONTACT_MARK,
+    `(?!(?:${SMALL})${END})@?[\\p{L}\\p{N}_][\\p{L}\\p{N}_.-]*[\\p{L}\\p{N}_]`,
+    `${START}${anyCase('(?:my|his|her|their)')}${S}(?:[\\p{L}-]+${S})?${anyCase('(?:handle|username|user name|screen name)')}(?:${S}is|:)${S}`,
   ),
 ];
 
@@ -334,7 +365,7 @@ const MAX_DIGITS = 15;
 const TO_NUMBER =
   `(?:[\\s,:;=("'’-]+(?:is|was|are|s|it|its|this|on|at|via|through|using|or|and|now|still|also|again|` +
   'just|directly|please|any|time|anytime|today|tomorrow|tonight|after|before|here|the|number|no|phone|' +
-  `mobile|cell|whatsapp|\\d{1,2}(?:am|pm)?)(?![\\p{L}\\p{N}]))*[\\s,:;=("'’.-]*$`;
+  `mobile|cell|whatsapp|\\d{1,2}(?:am|pm)?|\\[contact\\])(?![\\p{L}\\p{N}]))*[\\s,:;=("'’.-]*$`;
 /** Words that say how to reach somebody. */
 const REACHES = new RegExp(
   `(?<![\\[\\p{L}])(?:(?:call|text|ring|reach|contact|phone|message|whatsapp) (?:me|us|him|her|them)|` +
@@ -379,12 +410,7 @@ const STARTS_RANGE = /(?<![\p{L}\p{N}])(?:from|between) $/iu;
 const ENDS_RANGE = /^ (?:to|and) [$£€]?\d/u;
 
 /** Words that end the search for a counted thing. */
-const NOT_ADJECTIVES =
-  'and|or|if|for|on|at|in|to|with|from|by|but|so|after|before|when|while|until|because|during|between|' +
-  'within|outside|is|was|are|were|will|would|can|could|should|may|might|must|has|have|had|do|does|did|' +
-  'the|a|an|my|your|our|his|her|their|its|it|he|she|they|we|you|that|this|these|those|who|which|what|' +
-  'where|how|not|no|both|then|than|as|also|just|only|still|too|via|please|anytime|leave|ask|press|call|' +
-  'text|say|send|try|office|working|business|opening';
+const NOT_ADJECTIVES = `${SMALL}|leave|ask|press|call|text|say|send|try|office|working|business|opening`;
 /** Words that end in "s" and are not a counted thing: verbs, small words, and times to call. */
 const NOT_COUNTED =
   'has|as|always|sometimes|perhaps|afterwards|besides|unless|towards|yes|plus|yours|ours|theirs|hers|does|' +
@@ -481,6 +507,11 @@ const NAMES: readonly Rule[] = [
     FULL_NAME,
     `${START}(?:Mr|Mrs|Ms|Miss|Mx|Mister|Dr|Doctor|Prof|Professor|Sir|Madam|Uncle|Auntie|Aunt)\\.?${S}`,
   ),
+  rule(
+    NAME_MARK,
+    `(?!(?:${SMALL}|said|asked|told|plan|drills?|sites?|tests?|failover|number|open|opened|merged|queue|reviews?)${END}|\\p{L}+ly${END})\\p{Ll}{2,}${END}`,
+    `${START}(?<!${START}(?:${anyCase('the|a|an|my|your|our|this|that|each|every')})${S})(?:[Mm]rs?|[Dd]r|[Pp]rof)\\.?${S}`,
+  ),
   rule(NAME_MARK, `${FULL_NAME}(?=${S}and${S}I${END})`, `(?:^|[.!?]${S}|\\n)`),
   rule(NAME_MARK, FULL_NAME, `${START}${anyCase('(?:me|myself) and')}${S}`),
   rule(
@@ -539,9 +570,11 @@ export function settle(
  * @param own - The pattern of the person's own name, when it is known.
  */
 function applyAll(text: string, own: RegExp | null): string {
-  let left = applyRules(text, [...EMAILS, ...WEB]);
+  let left = applyRules(text, [...EMAILS, ...HANDLES, ...WEB]);
   left = left.replace(BARE_ADDRESS, (whole: string, host: string) =>
-    SOFTWARE.has(host.toLowerCase()) ? whole : CONTACT_MARK,
+    whole === host && (NOT_ADDRESSES.has(host.toLowerCase()) || CODE.test(host))
+      ? whole
+      : CONTACT_MARK,
   );
   left = applyRules(left, ADDRESSES);
   left = left.replace(/[^.!?\n]+/g, (sentence) =>
@@ -762,7 +795,7 @@ function isDate(groups: readonly Digits[]): boolean {
  * Builds the pattern for the person's own name: any part of it, or several in a row.
  *
  * A part that is also a word, such as "Will", counts only with a capital. A part that is a small
- * word, such as "So", counts only within the whole name.
+ * word, such as "So", counts only with a capital inside a sentence, or within the whole name.
  *
  * @param ownName - The name as typed.
  * @returns The pattern, or null when no name was given.
@@ -773,33 +806,90 @@ function ownNamePattern(ownName: string): RegExp | null {
     return null;
   }
   const small = new Set(SMALL_WORDS.trim().split(/\s+/));
-  const words = new Set(DOUBTFUL_NAMES.trim().split(/\s+/));
-  const forms = parts
-    .filter((part) => part.length > 1 && !small.has(part.toLowerCase()))
-    .flatMap((part) => [part, part.normalize('NFD').replace(/\p{M}/gu, '')])
-    .map((part) => (words.has(part.toLowerCase()) ? capitalise(part) : inAnyCase(part)));
+  const words = new Set([...DOUBTFUL_NAMES.trim().split(/\s+/), 'le', 'la']);
+  const halves = parts.filter((part) => part.includes('-')).flatMap((part) => part.split('-'));
+  const forms = [...parts, ...halves]
+    .filter((part) => part.length > 1)
+    .map((part) => {
+      const word = part.toLowerCase();
+      if (small.has(word)) {
+        return `(?<=[\\p{L}\\p{N},;:]${S})${capitalise(part)}`;
+      }
+      return words.has(word) ? capitalise(part) : inAnyCase(part);
+    });
   const whole = parts.map(inAnyCase).join('\\s+');
   const any = [whole, ...forms].join('|');
   return new RegExp(`${START}(?:${any})(?:${S}(?:${any}))*${END}`, 'gu');
 }
 
 /**
- * Writes a name with a capital first letter.
+ * Makes a pattern for a name with a capital first letter.
  *
  * @param name - One part of a name.
  */
 function capitalise(name: string): string {
-  return name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
+  const [first = '', ...rest] = name;
+  return (
+    withAccents(first.toUpperCase()) +
+    rest.map((letter) => withAccents(letter.toLowerCase())).join('')
+  );
 }
 
 /**
- * Makes a pattern for a name in any mix of small letters and capitals, in any alphabet.
+ * Makes a pattern for a name in any mix of small letters and capitals, in any alphabet. A hyphen may
+ * also be a space or left out, and an apostrophe may be left out.
  *
  * @param name - One part of a name, which holds letters, apostrophes and hyphens only.
  */
 function inAnyCase(name: string): string {
   return Array.from(name, (letter) => {
-    const forms = new Set([letter, letter.toLowerCase(), letter.toUpperCase()]);
-    return forms.size === 1 ? letter : `(?:${[...forms].join('|')})`;
+    if (letter === '-') {
+      return '[ -]?';
+    }
+    if (/['’]/.test(letter)) {
+      return `${APOSTROPHE}?`;
+    }
+    const forms = new Set([letter, letter.toLowerCase(), letter.toUpperCase()].map(withAccents));
+    return `(?:${[...forms].join('|')})`;
   }).join('');
+}
+
+/** Letters whose accent is a part of them, by the letter that people type instead. */
+const OWN_LETTERS: Readonly<Record<string, string>> = {
+  ...{ o: 'ø', O: 'Ø', l: 'ł', L: 'Ł', d: 'đ', D: 'Đ', i: 'ı' },
+};
+/** Every Latin letter with an accent, by the letter without it. */
+const ACCENTED = new Map<string, string>();
+for (const [from, to] of [
+  [0xc0, 0x24f],
+  [0x1e00, 0x1eff],
+] as const) {
+  for (let code = from; code <= to; code += 1) {
+    const letter = String.fromCodePoint(code);
+    const plain = withoutAccent(letter);
+    if (plain !== letter) {
+      ACCENTED.set(plain, (ACCENTED.get(plain) ?? '') + letter);
+    }
+  }
+}
+
+/**
+ * Takes the accent from a letter.
+ *
+ * @param letter - One letter.
+ */
+function withoutAccent(letter: string): string {
+  const own = Object.entries(OWN_LETTERS).find(([, accented]) => accented === letter);
+  return own ? own[0] : letter.normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+/**
+ * Makes a pattern for a letter with or without an accent, whichever way it was typed.
+ *
+ * @param letter - One letter.
+ */
+function withAccents(letter: string): string {
+  const plain = withoutAccent(letter);
+  const accented = ACCENTED.get(plain);
+  return accented === undefined ? letter : `[${plain}${accented}]`;
 }
