@@ -3,6 +3,7 @@ import { type ReactElement, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { App } from './App';
 import { type PageEnv, readConvexUrl } from './config';
+import { WithErrorScreen } from './errors/ErrorScreen';
 
 /**
  * Builds the page, with a client for the backend when its address is usable.
@@ -26,7 +27,7 @@ function buildPage(env: PageEnv): ReactElement {
 }
 
 /**
- * Draws the page.
+ * Draws the page, with the error screen in its place when it cannot be drawn.
  *
  * @param container - The element to draw in.
  * @param env - The settings the page was built with.
@@ -38,6 +39,10 @@ export function renderApp(container: HTMLElement | null, env: PageEnv): Root {
     throw new Error('The page has no element with the id "root".');
   }
   const root = createRoot(container);
-  root.render(<StrictMode>{buildPage(env)}</StrictMode>);
+  root.render(
+    <StrictMode>
+      <WithErrorScreen>{buildPage(env)}</WithErrorScreen>
+    </StrictMode>,
+  );
   return root;
 }
