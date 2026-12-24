@@ -79,6 +79,12 @@ export class NudgeEngine {
     quotesNotFound: 0,
   };
   readonly #shown: Nudge[] = [];
+  /** For each part, every quote of a reply that was in the words the judge had been given. */
+  readonly #quotes: Readonly<Record<Part, Set<string>>> = {
+    ownPart: new Set(),
+    specifics: new Set(),
+    result: new Set(),
+  };
   #words: readonly Word[] = [];
   #lastSoundAt = Number.NEGATIVE_INFINITY;
   #pause: Pause | null = null;
@@ -116,7 +122,7 @@ export class NudgeEngine {
     if (!last) {
       return;
     }
-    if (this.#pause && last.start < this.#pause.endedAt) {
+    if (this.#pause && !isAfter(last, this.#pause)) {
       // The same word, corrected.
       this.#pause.endedAt = last.end;
       this.#pause.silentFrom = Math.max(this.#pause.silentFrom, last.end);
@@ -183,8 +189,9 @@ export class NudgeEngine {
     } else if ('failure' in outcome) {
       this.#counts[outcome.failure]++;
     } else {
-      const places = this.#locate(open.words, outcome.said);
-      this.#judged = places && { words: open.words, pause: open.pause, places };
+      const { words, pause } = open;
+      const isSure = this.#learn(words, outcome.said);
+      this.#judged = isSure ? { words, pause, places: this.#known(words) } : null;
     }
   }
 
@@ -233,7 +240,7 @@ export class NudgeEngine {
    */
   #resumedWith(pause: Pause): number {
     let index = this.#words.length;
-    while (index > 0 && (this.#words[index - 1] as Word).start >= pause.endedAt) {
+    while (index > 0 && isAfter(this.#words[index - 1] as Word, pause)) {
       index--;
     }
     return index;
@@ -257,7 +264,7 @@ export class NudgeEngine {
   }
 
   /**
-   * Asks the judge if the person has gone quiet and may be asked about.
+   * Asks the judge if the person has gone quiet and a nudge could come of it.
    *
    * @param now - The time.
    * @returns What to ask, or null.
@@ -272,7 +279,7 @@ export class NudgeEngine {
       now >= this.#endedAt ||
       this.#counts.calls >= RULES.mostCalls ||
       now - pause.silentFrom < RULES.askAfterMs ||
-      now > pause.endedAt + RULES.latestMs
+      !this.#couldEarn(pause, now)
     ) {
       return null;
     }
@@ -287,30 +294,72 @@ export class NudgeEngine {
   }
 
   /**
-   * Finds every quote of a reply in the transcript.
+   * Tells whether any nudge could be shown at the present pause, whatever the judge replies. It may
+   * find that more has been said, but it cannot take back what is known to have been said.
+   *
+   * @param pause - The present pause.
+   * @param now - The time.
+   * @returns False when a call to the judge would be wasted.
+   */
+  #couldEarn(pause: Pause, now: number): boolean {
+    const words = this.#words;
+    const from = Math.max(now, pause.silentFrom + RULES.stallMs);
+    const rules = this.#inTime(words, from, pause.endedAt + RULES.latestMs).filter(
+      (rule) => !this.#wasShown(rule),
+    );
+    if (rules.length === 0) {
+      return false;
+    }
+    const known = this.#known(words);
+    return rules.some((rule) => isEarned(rule, words, known));
+  }
+
+  /**
+   * Keeps every quote of a reply that is in the transcript, and counts those that are not.
    *
    * @param words - The words the judge was given.
    * @param said - Its reply.
-   * @returns Where each part was said, or null when a quote cannot be found.
+   * @returns False when a quote cannot be found, so that the reply is not to be acted on.
    */
-  #locate(words: readonly Word[], said: Said): Places | null {
-    const places: Record<Part, Span | null> = { ownPart: null, specifics: null, result: null };
-    let unsure = false;
+  #learn(words: readonly Word[], said: Said): boolean {
+    let isSure = true;
     for (const part of this.#asks) {
       const quote = said[part];
-      if (quote !== null) {
-        places[part] = findQuote(words, quote);
-        if (!places[part]) {
-          this.#counts.quotesNotFound++;
-          unsure = true;
+      if (quote === null) {
+        continue;
+      }
+      if (findQuote(words, quote)) {
+        this.#quotes[part].add(quote);
+      } else {
+        this.#counts.quotesNotFound++;
+        isSure = false;
+      }
+    }
+    return isSure;
+  }
+
+  /**
+   * Finds what is known to have been said: the parts that replies have quoted, and a plain marker
+   * of a result. A transcript can change, so each quote is looked for again every time.
+   *
+   * @param words - The words to look in.
+   * @returns The last place each part was said, or null when none of its quotes is there.
+   */
+  #known(words: readonly Word[]): Places {
+    const places: Record<Part, Span | null> = {
+      ownPart: null,
+      specifics: null,
+      result: findResultMarker(words),
+    };
+    for (const part of this.#asks) {
+      for (const quote of this.#quotes[part]) {
+        const found = findQuote(words, quote);
+        if (found && found.toWord > (places[part]?.toWord ?? -1)) {
+          places[part] = found;
         }
       }
     }
-    const marker = findResultMarker(words);
-    if (marker && marker.toWord > (places.result?.toWord ?? -1)) {
-      places.result = marker;
-    }
-    return unsure ? null : places;
+    return places;
   }
 
   /**
@@ -366,26 +415,71 @@ export class NudgeEngine {
     { words, places }: { words: readonly Word[]; places: Places },
     at: number,
   ): NudgeRule | null {
-    const elapsed = at - (words[0]?.start ?? at);
-    const last = this.#shown.at(-1);
-    if (
-      elapsed < RULES.earliestMs ||
-      words.length < RULES.fewestWords ||
-      this.#shown.length >= RULES.mostNudges ||
-      (last && at - last.shownAt < RULES.apartMs)
-    ) {
-      return null;
-    }
-    const wordsSince = places.result ? words.length - 1 - places.result.toWord : null;
-    const isTooLong = wordsSince === null || wordsSince >= RULES.wordsAfterResult;
-    const candidate = NUDGES.filter(
-      (rule) =>
-        this.#asks.includes(rule.part) &&
-        elapsed >= rule.from &&
-        isMissingPart(rule) === elapsed < RULES.endingFromMs,
-    ).find((rule) => (isMissingPart(rule) ? places[rule.part] === null : isTooLong));
-    return candidate && !this.#shown.some(({ kind }) => kind === candidate.kind) ? candidate : null;
+    const candidate = this.#inTime(words, at, at).find((rule) => isEarned(rule, words, places));
+    return candidate && !this.#wasShown(candidate) ? candidate : null;
   }
+
+  /**
+   * Lists the nudges that may be considered at some moment of a stretch of time, as far as the
+   * clock, the number of words, the question and the nudges already shown tell.
+   *
+   * @param words - The words before the pause.
+   * @param from - The first moment.
+   * @param until - The last moment. None is listed when it is before the first.
+   * @returns Their rows, in the order of the table.
+   */
+  #inTime(words: readonly Word[], from: number, until: number): NudgeRule[] {
+    if (words.length < RULES.fewestWords || this.#shown.length >= RULES.mostNudges) {
+      return [];
+    }
+    const start = words[0]?.start ?? from;
+    const lastShownAt = this.#shown.at(-1)?.shownAt ?? Number.NEGATIVE_INFINITY;
+    const opensAt = Math.max(from, start + RULES.earliestMs, lastShownAt + RULES.apartMs);
+    return NUDGES.filter((rule) => {
+      const firstAt = Math.max(opensAt, start + rule.from);
+      const isStillOpen =
+        !isMissingPart(rule) ||
+        (this.#asks.includes(rule.part) && firstAt < start + RULES.endingFromMs);
+      return isStillOpen && firstAt <= until;
+    });
+  }
+
+  /**
+   * Tells whether a nudge has been shown in this answer.
+   *
+   * @param rule - Its row in the table.
+   * @returns True when one of its kind has.
+   */
+  #wasShown({ kind }: NudgeRule): boolean {
+    return this.#shown.some((nudge) => nudge.kind === kind);
+  }
+}
+
+/**
+ * Tells whether a word was spoken after a pause began.
+ *
+ * @param word - The word.
+ * @param pause - The pause.
+ * @returns False for the last word before it, also when that word begins and ends at once.
+ */
+function isAfter(word: Word, pause: Pause): boolean {
+  return word.start >= pause.endedAt && word.end > pause.endedAt;
+}
+
+/**
+ * Tells whether an answer has earned a nudge, leaving aside when it may be shown.
+ *
+ * @param rule - The row of the nudge in the table.
+ * @param words - The words of the answer so far.
+ * @param places - Where each part was said.
+ * @returns True when its part is missing or, for `wrap_up`, when no result has been said or enough
+ *   words have passed since.
+ */
+function isEarned(rule: NudgeRule, words: readonly Word[], places: Places): boolean {
+  if (isMissingPart(rule)) {
+    return places[rule.part] === null;
+  }
+  return !places.result || words.length - 1 - places.result.toWord >= RULES.wordsAfterResult;
 }
 
 /**

@@ -6,7 +6,7 @@ export interface NudgeRule {
   readonly sentence: string;
   /** Milliseconds from the first word of the answer. */
   readonly from: number;
-  /** The part it rests on. A question that does not ask for this part never earns it. */
+  /** The part it rests on. A question that does not ask for it still earns `wrap_up`. */
   readonly part: Part;
 }
 
