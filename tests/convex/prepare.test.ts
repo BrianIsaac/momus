@@ -31,7 +31,7 @@ const NO_TRY_LEFT =
 /** Starts a session on a backend of its own, and gives what the page can ask of it. */
 async function startSession() {
   const backend = convexTest(schema, modules);
-  const secret = await backend.action(api.sessions.start, {});
+  const secret = await backend.action(api.sessions.start, { microphone: true });
   return {
     backend,
     secret,

@@ -32,7 +32,7 @@ function openBackend() {
  * @returns The secret of the session.
  */
 async function startSession(backend: Backend): Promise<string> {
-  return await backend.action(api.sessions.start, {});
+  return await backend.action(api.sessions.start, { microphone: true });
 }
 
 /**

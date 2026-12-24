@@ -6,6 +6,7 @@ import { api } from '../../convex/_generated/api';
 import type { Word } from '../../shared/nudge/types';
 import { type PageEnv, readConvexUrl } from '../config';
 import { Consent } from '../screens/Consent';
+import { readConsent } from '../session/consent';
 import { type Transcript, useTranscript } from '../transcription/useTranscript';
 import '../styles.css';
 
@@ -46,11 +47,15 @@ export function TranscriptionBench(): ReactElement {
       </main>
     );
   }
-  return <Listener />;
+  return <Listener onNoYes={() => setAgreed(null)} />;
 }
 
-/** Hears one answer after the other, each in a session of its own that is deleted afterwards. */
-function Listener(): ReactElement {
+/**
+ * Hears one answer after the other, each in a session of its own that is deleted afterwards.
+ *
+ * @param props.onNoYes - Told in place of starting a session when there is no yes to the microphone.
+ */
+function Listener({ onNoYes }: { onNoYes: () => void }): ReactElement {
   const startSession = useAction(api.sessions.start);
   const writeQuestions = useMutation(api.questions.writePlaceholders);
   const move = useMutation(api.sessions.move);
@@ -80,10 +85,15 @@ function Listener(): ReactElement {
   }, [phase]);
 
   const begin = async (): Promise<void> => {
+    const { microphone } = readConsent();
+    if (!microphone) {
+      onNoYes();
+      return;
+    }
     setPreparing(true);
     setFailure(null);
     try {
-      const made = await startSession({});
+      const made = await startSession({ microphone });
       secret.current = made;
       await writeQuestions({ secret: made });
       for (const step of ['asking', 'answering'] as const) {

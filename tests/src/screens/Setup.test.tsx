@@ -94,7 +94,7 @@ function Screen(): ReactElement {
  * @returns The secret of the session.
  */
 async function open(): Promise<string> {
-  const secret = await backend().action(api.sessions.start, {});
+  const secret = await backend().action(api.sessions.start, { microphone: true });
   sessionStorage.setItem('momus.secret', secret);
   render(<Screen />);
   await screen.findByRole('heading', { name: 'Set-up' });
