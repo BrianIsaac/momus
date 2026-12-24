@@ -1,30 +1,152 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Consent } from '../../../src/screens/Consent';
+import { agreeTo, readConsent, withdrawConsent } from '../../../src/session/consent';
 
-afterEach(cleanup);
+const NOTHING = { microphone: false, camera: false };
+
+afterEach(() => {
+  cleanup();
+  withdrawConsent();
+});
+
+/**
+ * Draws the screen, without a backend above it.
+ *
+ * @param props.busy - Whether the session is being started.
+ * @returns What it calls, and its controls.
+ */
+function draw({ busy = false }: { busy?: boolean } = {}) {
+  const onAgree = vi.fn();
+  const onRefuse = vi.fn();
+  render(<Consent busy={busy} onAgree={onAgree} onRefuse={onRefuse} />);
+  return {
+    onAgree,
+    onRefuse,
+    microphone: screen.getByRole<HTMLInputElement>('checkbox', { name: 'Microphone' }),
+    camera: screen.getByRole<HTMLInputElement>('checkbox', { name: 'Camera' }),
+    agree: screen.getByRole('button', { name: 'Agree and continue' }),
+    refuse: screen.getByRole('button', { name: 'See the sample instead' }),
+  };
+}
+
+describe('what the consent screen says', () => {
+  it.each([
+    ['who hears the voice', /Your voice goes to AssemblyAI to be turned into text/],
+    [
+      'what the free account allows',
+      /free account\. On it, AssemblyAI may keep the sound and the text, use them to improve its products and train its AI on them\. We cannot switch this off/,
+    ],
+    [
+      'who reads the text',
+      /goes to an AI model hosted by Hedra\. Hedra may train on what it is sent/,
+    ],
+    [
+      'that not every name is caught',
+      /removes names and contact details where it can find them\. It does not catch every name/,
+    ],
+    ['that the picture stays', /camera picture.*never leaves this device/i],
+    ['when it is deleted', /deleted when you finish, or after two hours/],
+    ['what cannot be deleted', /cannot delete what AssemblyAI and Hedra have received/],
+  ])('says %s', (_what, words) => {
+    draw();
+
+    expect(screen.getByRole('main').textContent).toMatch(words);
+  });
+});
 
 describe('Consent', () => {
-  it('tells going on from refusing', () => {
-    const onAgree = vi.fn();
-    const onRefuse = vi.fn();
-    render(<Consent busy={false} onAgree={onAgree} onRefuse={onRefuse} />);
+  it('asks for microphone and camera separately, with neither ticked', () => {
+    const { microphone, camera } = draw();
 
-    fireEvent.click(screen.getByRole('button', { name: 'See the sample instead' }));
-    expect(onRefuse).toHaveBeenCalledOnce();
-    expect(onAgree).not.toHaveBeenCalled();
+    expect([microphone.checked, camera.checked]).toEqual([false, false]);
+    fireEvent.click(camera);
+    expect([microphone.checked, camera.checked]).toEqual([false, true]);
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Next step' }));
+  it('records nothing while the boxes are only being ticked', () => {
+    const { microphone, camera } = draw();
+    fireEvent.click(microphone);
+    fireEvent.click(camera);
+
+    expect(readConsent()).toEqual(NOTHING);
+  });
+
+  it('goes on without the camera', () => {
+    const { microphone, agree, onAgree } = draw();
+    fireEvent.click(microphone);
+    onAgree.mockImplementation(() => {
+      expect(readConsent()).toEqual({ microphone: true, camera: false });
+    });
+
+    fireEvent.click(agree);
+
     expect(onAgree).toHaveBeenCalledOnce();
   });
 
-  it('starts one session at a time, and can be refused at any moment', () => {
-    render(<Consent busy onAgree={vi.fn()} onRefuse={vi.fn()} />);
+  it('records both when both are ticked', () => {
+    const { microphone, camera, agree } = draw();
+    fireEvent.click(microphone);
+    fireEvent.click(camera);
 
-    expect(screen.getByRole('button', { name: 'Next step' })).toHaveProperty('disabled', true);
-    expect(screen.getByRole('button', { name: 'See the sample instead' })).toHaveProperty(
-      'disabled',
-      false,
-    );
+    fireEvent.click(agree);
+
+    expect(readConsent()).toEqual({ microphone: true, camera: true });
+  });
+
+  it('does not go on without the microphone, and says why beside it', () => {
+    const { microphone, camera, agree, onAgree } = draw();
+    fireEvent.click(camera);
+
+    fireEvent.click(agree);
+
+    expect(onAgree).not.toHaveBeenCalled();
+    expect(readConsent()).toEqual(NOTHING);
+    expect(document.activeElement).toBe(microphone);
+    const problem = screen.getByRole('alert').textContent;
+    expect(problem).toMatch(/^Tick the microphone to go on/);
+    const described = microphone.getAttribute('aria-describedby')?.split(' ') ?? [];
+    expect(described.map((id) => document.getElementById(id)?.textContent)).toContain(problem);
+
+    fireEvent.click(microphone);
+    expect(screen.getByRole('alert').textContent).toBe('');
+  });
+
+  it('leads elsewhere when refused, and records a no to both', () => {
+    const { microphone, camera, refuse, onAgree, onRefuse } = draw();
+    fireEvent.click(microphone);
+    fireEvent.click(camera);
+
+    fireEvent.click(refuse);
+
+    expect(onRefuse).toHaveBeenCalledOnce();
+    expect(onAgree).not.toHaveBeenCalled();
+    expect(readConsent()).toEqual(NOTHING);
+  });
+
+  it('takes back an agreement that is refused while the session is being started', () => {
+    agreeTo({ microphone: true, camera: true });
+    const { rerender } = render(<Consent busy={false} onAgree={vi.fn()} onRefuse={vi.fn()} />);
+    agreeTo({ microphone: true, camera: true });
+    rerender(<Consent busy onAgree={vi.fn()} onRefuse={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'See the sample instead' }));
+
+    expect(readConsent()).toEqual(NOTHING);
+  });
+
+  it('forgets an earlier agreement when it asks again', () => {
+    agreeTo({ microphone: true, camera: true });
+    draw();
+
+    expect(readConsent()).toEqual(NOTHING);
+  });
+
+  it('starts one session at a time, and can be refused at any moment', () => {
+    const { microphone, agree, refuse } = draw({ busy: true });
+
+    expect(agree).toHaveProperty('disabled', true);
+    expect(microphone.matches(':disabled')).toBe(true);
+    expect(refuse).toHaveProperty('disabled', false);
   });
 });

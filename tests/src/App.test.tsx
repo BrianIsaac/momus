@@ -73,6 +73,12 @@ async function press(name: string): Promise<void> {
   await act(async () => void fireEvent.click(button));
 }
 
+/** Goes from the consent screen to the set-up, with the microphone allowed. */
+async function agree(): Promise<void> {
+  await act(async () => void fireEvent.click(screen.getByRole('checkbox', { name: 'Microphone' })));
+  await press('Agree and continue');
+}
+
 /**
  * Waits for a screen by its heading, and for the line that says how far the interview is.
  *
@@ -101,8 +107,8 @@ describe('App', () => {
 
     await expectScreen('momus');
     await press('Start an interview');
-    await expectScreen('Consent');
-    await press('Next step');
+    await expectScreen('Before you start');
+    await agree();
     await expectScreen('Set-up', 'Step 1 of 2');
     await press('Next step');
     await expectScreen('Set-up', 'Step 2 of 2');
@@ -123,12 +129,15 @@ describe('App', () => {
   it('says on every placeholder that the screen is not built yet', async () => {
     render(<App problem={null} />);
     const steps = [
-      'Start an interview',
-      ...Array.from({ length: 6 }, () => 'Next step'),
+      ...Array.from({ length: 5 }, () => 'Next step'),
       'Finish',
       'Back to the start',
       'See the sample',
     ];
+
+    await press('Start an interview');
+    await agree();
+    await expectScreen('Set-up');
 
     for (const step of steps) {
       expect((await screen.findByRole('main')).textContent).toContain(
@@ -171,7 +180,7 @@ describe('App', () => {
     );
     render(<App problem={null} />);
     await press('Start an interview');
-    await press('Next step');
+    await agree();
 
     await press('See the sample instead');
     await expectScreen('Sample');
@@ -187,7 +196,7 @@ describe('App', () => {
     await press('Start an interview');
 
     expect(screen.getByRole('alert').textContent).toBe('The address is missing.');
-    expect(screen.queryByRole('heading', { name: 'Consent' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Before you start' })).toBeNull();
     await press('See the sample');
     await expectScreen('Sample');
   });
@@ -195,7 +204,7 @@ describe('App', () => {
   it('goes back to the same step after a reload', async () => {
     const first = render(<App problem={null} />);
     await press('Start an interview');
-    await press('Next step');
+    await agree();
     await expectScreen('Set-up', 'Step 1 of 2');
     await press('Next step');
     await expectScreen('Set-up', 'Step 2 of 2');
@@ -209,7 +218,8 @@ describe('App', () => {
   it('stays on the finished screen when the session is deleted, until the person leaves', async () => {
     render(<App problem={null} />);
     await press('Start an interview');
-    for (let step = 0; step < 6; step += 1) {
+    await agree();
+    for (let step = 0; step < 5; step += 1) {
       await press('Next step');
     }
     await press('Finish');
@@ -235,7 +245,7 @@ describe('App', () => {
     await screen.findByText('This interview has ended or its two hours are up.');
     await press('Start again');
 
-    await expectScreen('Consent');
+    await expectScreen('Before you start');
   });
 
   it('can leave for the landing screen while the backend does not reply', async () => {
@@ -253,7 +263,7 @@ describe('App', () => {
   it('says why a step failed and stays where it was', async () => {
     render(<App problem={null} />);
     await press('Start an interview');
-    await press('Next step');
+    await agree();
     await expectScreen('Set-up', 'Step 1 of 2');
     vi.spyOn(backend(), 'mutation').mockRejectedValueOnce(new Error('Server Error'));
 
@@ -268,9 +278,9 @@ describe('App', () => {
     expect(document.activeElement).toBe(document.body);
 
     await press('Start an interview');
-    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Consent' }));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Before you start' }));
 
-    await press('Next step');
+    await agree();
     await expectScreen('Set-up', 'Step 1 of 2');
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Set-up' }));
   });
