@@ -141,7 +141,9 @@ function oneOf(list: string, form: 'capital' | 'either'): string {
 const CAPITAL =
   `(?!(?:${oneOf(NOT_NAMES, 'capital')}|\\p{Lu}{2,})${END})` +
   `(?:\\p{Lu}(?:${APOSTROPHE}\\p{Lu})?\\p{L}+(?:${APOSTROPHE}\\p{Lu}\\p{L}+|-\\p{L}+)*|\\p{Lo}[\\p{Lo}\\p{M}]*)${END}`;
-const SURNAMES = `(?:${S}(?:(?:van|von|der|den|de|da|del|dos|bin|binte|al|el)${S})*${CAPITAL}){0,2}`;
+/** Small words that begin a surname, as in "de Souza". */
+const BEFORE_SURNAME = `(?:(?:van|von|der|den|de|da|del|dos|bin|binte|al|el)${S})*`;
+const SURNAMES = `(?:${S}${BEFORE_SURNAME}${CAPITAL}){0,2}`;
 const FULL_NAME = `(?:${CAPITAL}${SURNAMES})`;
 
 /** What follows a first name when the two together are a firm or a place. */
@@ -405,7 +407,7 @@ const MEASURES = new RegExp(
     '(?:from|between) [$£€]?\\d[\\d., -]*(?: \\p{L}+)? (?:to|and)|' +
     '(?:processed|handled|served|sold|reached|hit|grew|rose|fell|dropped|earned|raised|spent|saved|cost|' +
     'paid|totalled|averaged|peaked|generated|counted|shipped|scored|measured|revenue|profit|turnover|' +
-    'budget|bill|costs|expenses|income|total|count|sum|average|median|population|sales|volume|traffic|load|throughput|balance|' +
+    'budget|bill|arr|mrr|gmv|costs|expenses|income|total|count|sum|average|median|population|sales|volume|traffic|load|throughput|balance|' +
     'salary|price|score|value|figure|result|output|limit|maximum|minimum)' +
     '(?: (?:was|is|were|are|of|to|at|by|from|about|came|stood|hit|reached|over|up|down)){0,3}):? ))$',
   'iu',
@@ -425,13 +427,13 @@ const NOT_COUNTED =
   'days|weekdays|weekends|mornings|afternoons|evenings|nights|hours|mondays|tuesdays|wednesdays|' +
   'thursdays|fridays|saturdays|sundays';
 const UNITS =
-  'percent|per|k|m|bn|km|kg|cm|mm|ms|[KMGT]B|kWh|MAU|DAU|USD|SGD|GBP|EUR|yen|yuan|won|baht|ringgit|thousand|million|billion|people|' +
+  'percent|per|k|m|bn|km|kg|cm|mm|ms|[KMGT]B|kWh|QPS|RPS|TPS|IOPS|qps|rps|tps|MAU|DAU|USD|SGD|GBP|EUR|yen|yuan|won|baht|ringgit|thousand|million|billion|people|' +
   'staff|children|data|hours|days|an? (?:second|minute|hour|day|week|month|quarter|year)(?! \\p{L})|' +
   'in (?:revenue|sales|profit|savings|costs|funding|total|all)';
 /** After a quantity: a unit, or a counted thing with at most two words before it. */
 const COUNTS = new RegExp(
-  `^(?: ?%|\\+? (?:(?:${UNITS})${END}|(?:(?!(?:${NOT_ADJECTIVES})${END})\\p{L}[\\p{L}\\p{N}'’-]* ){0,2}` +
-    `(?!(?:${NOT_ADJECTIVES}|${NOT_COUNTED})${END})\\p{Ll}+(?<!ss|us|is)s${END}))`,
+  `^(?: to [$£€]?\\d[\\d.,]*)?(?: ?%|\\+? (?:(?:${UNITS})${END}|(?:(?!(?:${NOT_ADJECTIVES})${END})\\p{L}[\\p{L}\\p{N}'’-]* ){0,2}` +
+    `(?!(?:${NOT_ADJECTIVES}|${NOT_COUNTED})${END})\\p{Ll}[\\p{Ll}-]*(?<!ss|us|is)s${END}))`,
   'u',
 );
 
@@ -490,7 +492,7 @@ const NAMES: readonly Rule[] = [
   rule(
     NAME_MARK,
     FULL_NAME,
-    `${START}(?:${anyCase('(?:whose name (?:is|was)|who (?:is|was) (?:called|named)|report(?:s|ed|ing)?(?: directly)? to)')}|` +
+    `${START}(?:${anyCase('(?:(?:whose|his|her|their) name (?:is|was)|(?:he|she|they) (?:is|was|are|were) called|who (?:is|was) (?:called|named)|report(?:s|ed|ing)?(?: directly)? to)')}|` +
       `${OWNER}${ROLE}${APOSTROPHE}s${S}name${S}(?:is|was))${S}`,
   ),
   rule(
@@ -511,12 +513,12 @@ const NAMES: readonly Rule[] = [
   ),
   rule(
     NAME_MARK,
-    FULL_NAME,
+    `${BEFORE_SURNAME}${FULL_NAME}`,
     `${START}(?:Mr|Mrs|Ms|Miss|Mx|Mister|Dr|Doctor|Prof|Professor|Sir|Madam|Uncle|Auntie|Aunt)\\.?${S}`,
   ),
   rule(
     NAME_MARK,
-    `(?!(?:${SMALL}|said|asked|told|plan|drills?|sites?|tests?|failover|number|open|opened|merged|queue|reviews?)${END}|\\p{L}+ly${END})\\p{Ll}{2,}${END}`,
+    `(?!(?:${SMALL}|said|asked|told|plan|drills?|sites?|tests?|failover|number|open|opened|merged|queue|reviews?)${END}|\\p{L}+ly${END})${BEFORE_SURNAME}\\p{Ll}{2,}${END}`,
     `${START}(?<!${START}(?:${anyCase('the|a|an|my|your|our|this|that|each|every')})${S})(?:[Mm]rs?|[Dd]r|[Pp]rof)\\.?${S}`,
   ),
   rule(NAME_MARK, `${FULL_NAME}(?=${S}and${S}I${END})`, `(?:^|[.!?]${S}|\\n)`),
