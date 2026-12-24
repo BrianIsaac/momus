@@ -111,7 +111,9 @@ const MARKS_AFTER_FIGURE = /(?<=\d)[\s.,;:?!\u2026"'\u201d\u2019]+$/;
  * The transcriber mostly ends a turn with a mark, whichever fits the sentence. When a text ends on
  * a figure and then those marks, and the next begins with a figure, the marks are left out: a
  * telephone number with a pause in it comes as "9123." or "9123?" and "4567", and is not found with
- * them. Dashes stay, because redaction reads over those.
+ * them. Other marks stay. Redaction reads over a single dash or a `)` straight after the figure, but
+ * not over `--`, `-.`, `]` or `»`, and a number stays in two when the second text begins with dots or
+ * a word.
  *
  * @param texts - The texts of the turns, and what was typed after them.
  */
