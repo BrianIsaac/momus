@@ -387,6 +387,125 @@ describe('prepare.writeQuestions', () => {
   });
 });
 
+describe('a reply of Hedra that holds text but no questions', () => {
+  /** What is planted in the reply, the post, the notes and the company. None may be in a report. */
+  const WORDS = 'Bronagh Example of 14 Acacia Avenue cut the bill';
+  const PRIVATE = /Bronagh|Acacia|bill|Quillon|YOUR_KEY_HERE/;
+  const GIVEN = { company: 'Quillon', post: `${FIXTURE.post}\n${WORDS}`, notes: WORDS };
+  const reports: string[] = [];
+  /** How many calls were not settled yet, and how many the interview had made, as each report left. */
+  const seen: { open: number; calls: number }[] = [];
+
+  /**
+   * Starts a session in which Hedra writes these texts, and Sentry takes what it is sent.
+   *
+   * @param texts - What the model writes, one after the other.
+   */
+  async function startWith(...texts: string[]) {
+    const started = await startSession();
+    const left = [...texts];
+    const readHolds = () => started.backend.run((ctx) => ctx.db.query('spendHolds').collect());
+    send.mockImplementation(async (url, init) => {
+      if (String(url).startsWith('https://api.hedra.com/')) {
+        return new Response(hedraBody(left.shift() ?? expect.fail('one call too many')));
+      }
+      const holds = await readHolds();
+      reports.push(String(init?.body));
+      seen.push({
+        open: holds.flatMap(({ callsOpen }) => callsOpen).length,
+        calls: holds.reduce((total, { calls }) => total + calls, 0),
+      });
+      return new Response('{}');
+    });
+    return {
+      ...started,
+      readCommitted: async () =>
+        (await started.backend.run((ctx) => ctx.db.query('spendDays').first()))?.committedMicros,
+    };
+  }
+
+  beforeEach(() => {
+    reports.length = 0;
+    seen.length = 0;
+    vi.stubEnv('SENTRY_DSN', 'https://abc123@o1.ingest.example.com/42');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  /** Looks at every report: a call to Hedra that could not be read, and nothing of a person. */
+  function expectUnreadable(): void {
+    for (const sent of reports) {
+      const report = JSON.parse(sent.split('\n')[2] ?? '');
+      expect(report).toMatchObject({
+        transaction: 'hedra_questions',
+        tags: { code: 'call_unreadable' },
+        exception: { values: [{ value: 'The reply of a provider could not be read.' }] },
+      });
+      expect(sent).not.toMatch(PRIVATE);
+    }
+  }
+
+  it.each([
+    ['a sentence', `Sorry, ${WORDS}`],
+    ['JSON of another shape', JSON.stringify({ answer: WORDS })],
+    ['a list under another name', JSON.stringify([{ text: WORDS }])],
+    ['questions that are no list', JSON.stringify({ questions: WORDS })],
+  ])('is reported once for each reply when it is %s, after it is settled', async (_, text) => {
+    const { write, readCommitted } = await startWith(text, text);
+
+    await expect(write(GIVEN)).rejects.toMatchObject({
+      data: `momus could not write the questions, and ${NO_TRY_LEFT}`,
+    });
+
+    expect(sentToHedra()).toHaveLength(2);
+    expect(reports).toHaveLength(2);
+    expectUnreadable();
+    expect(seen).toEqual([
+      { open: 0, calls: 1 },
+      { open: 0, calls: 2 },
+    ]);
+    const { usage } = JSON.parse(hedraBody(text));
+    expect(await readCommitted()).toBe(2 * (usage.prompt_tokens + usage.completion_tokens));
+  });
+
+  it('is reported once when the second reply can be read', async () => {
+    const { write, readQuestions } = await startWith(WORDS, replyText(FIXTURE));
+
+    await write(GIVEN);
+
+    expect(await readQuestions()).toHaveLength(6);
+    expect(reports).toHaveLength(1);
+    expectUnreadable();
+  });
+
+  it('is reported once as the second reply, and the person may not try again', async () => {
+    const { write } = await startWith('{"questions":[]}', WORDS);
+    await expect(write(GIVEN)).rejects.toThrow('Paste the whole job post.');
+    expect(reports).toEqual([]);
+
+    await expect(write(GIVEN)).rejects.toMatchObject({
+      data: `momus could not write the questions, and ${NO_TRY_LEFT}`,
+    });
+
+    expect(reports).toHaveLength(1);
+    expectUnreadable();
+  });
+
+  it('changes nothing for the person when Sentry cannot be reached', async () => {
+    const { write } = await startWith();
+    send.mockImplementation(async (url) => {
+      if (String(url).startsWith('https://api.hedra.com/')) {
+        return new Response(hedraBody(WORDS));
+      }
+      throw new TypeError('No.');
+    });
+
+    await expect(write(GIVEN)).rejects.toMatchObject({
+      data: `momus could not write the questions, and ${NO_TRY_LEFT}`,
+    });
+    expect(sentToHedra()).toHaveLength(2);
+  });
+});
+
 describe('prepare.readLink', () => {
   const ONE_TRY = 'This interview has had its one try at a link. Paste the text instead.';
   const UNREADABLE = 'momus could not read that page. Paste the text instead.';
