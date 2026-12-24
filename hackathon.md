@@ -2,7 +2,7 @@
 
 - **Project:** momus
 - **Event:** Build Break
-- **What it does:** An AI interview coach: a spoken mock interview for a real job post, with coaching while you answer. So far the repository holds the backend for interview sessions, a placeholder screen for each step, a nudge engine tried on ten labelled answers in a harness, and the delivery measures. They are not joined up into an interview yet.
+- **What it does:** An AI interview coach: a spoken mock interview for a real job post, with coaching while you answer. So far the repository holds the backend for interview sessions, a consent screen, a placeholder screen for each other step, a nudge engine tried on ten labelled answers in a harness, and the delivery measures. They are not joined up into an interview yet.
 - **Live app:** not deployed
 - **Repo:** none
 - **Frontend:** not deployed
@@ -17,7 +17,7 @@
 
 ## Partner evidence
 
-- **Convex:** a schema with five indexed tables, two of them for a spending cap that is not built yet, an action that starts a session, mutations that move it on, and a query the page subscribes to that says which step the interview is at (`convex/schema.ts`, `convex/sessions.ts`, `convex/questions.ts`, `convex/answers.ts`, `src/session/useSession.ts`, `src/renderApp.tsx`)
+- **Convex:** a schema with five indexed tables, two of them for a spending cap on paid calls, of which the app makes none yet, an action that starts a session, mutations that move it on, and a query the page subscribes to that says which step the interview is at (`convex/schema.ts`, `convex/sessions.ts`, `convex/questions.ts`, `convex/answers.ts`, `src/session/useSession.ts`, `src/renderApp.tsx`)
 - **Hedra:** build tooling, off by default: a text client that only the nudge harness uses, when it is run with `--live` and a key. It has never been run against Hedra itself, and the app does not call it (`shared/hedra/chat.ts`, `harness/hedraJudge.ts`, `harness/run.ts`)
 
 ## Log
