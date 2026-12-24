@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-23T18:12:31Z
-- **Last updated:** 2026-12-24T17:56:02Z
+- **Last updated:** 2026-12-24T17:56:17Z
 
 ## Partner evidence
 
@@ -86,11 +86,12 @@ no model. No page uses the engine yet.
 The backend has a daily spending cap for paid calls, and the app makes no such call yet.
 The most a call is said to cost is held against the day's cap before it starts, and is
 replaced by what it did cost once that is written down. With no cap set, no room left or
-no known price, nothing can be held (`convex/spend.ts`, `convex/lib/paidCall.ts`).
-Hedra's prices are not known yet (`shared/spend/prices.ts`). At most 20 sessions can be
-started in an hour, by everybody together (`convex/sessions.ts`). The cap is tested in
-memory, with made-up prices (`tests/convex/spend.test.ts`). Convex features: schema,
-indexes, query, mutations, scheduled functions.
+no known price, the hold is refused and the call is not made (`convex/spend.ts`,
+`convex/lib/paidCall.ts`). Hedra's prices are not known yet (`shared/spend/prices.ts`).
+At most 20 sessions can be started in an hour, by everybody together
+(`convex/sessions.ts`). The cap is tested in memory, with made-up prices
+(`tests/convex/spend.test.ts`). Convex features: schema, indexes, query, mutations,
+scheduled functions.
 
 ### 2026-12-24 - 7b40787
 The consent step has a real screen. It asks for the microphone and the camera separately,
@@ -100,7 +101,7 @@ AssemblyAI, Hedra and Firecrawl, which the screen names. The backend can delete 
 with its questions, answers and voice files, and a job set for every 15 minutes deletes
 those whose two hours are up (`convex/retention.ts`, `convex/crons.ts`). No voice file is
 made yet. A function removes names and contact details from text where it can find them;
-it misses some, and nothing uses it yet (`shared/redact/redact.ts`). A built page carries a
-policy that names the hosts it may load from and connect to
+it misses some, and no text goes through it yet (`shared/redact/redact.ts`). A built page
+carries a policy that names the hosts it may load from and connect to
 (`shared/policy/contentPolicy.ts`, `vite.config.ts`). Convex features: mutations, crons,
 scheduled functions, file storage.
