@@ -45,14 +45,15 @@ function openBackend() {
  * Adds a session.
  *
  * @param backend - Where to add it.
+ * @param lastsMs - How long it can be opened for.
  */
-async function addSession(backend: Backend): Promise<Id<'sessions'>> {
+async function addSession(backend: Backend, lastsMs = 60_000): Promise<Id<'sessions'>> {
   return await backend.run((ctx) =>
     ctx.db.insert('sessions', {
       secretHash: 'a hash',
       state: { stage: 'preparing' },
       sample: false,
-      expiresAt: Date.now() + 60_000,
+      expiresAt: Date.now() + lastsMs,
     }),
   );
 }
@@ -90,10 +91,16 @@ async function addAnswer(backend: Backend, given?: Id<'sessions'>): Promise<Id<'
  * @param backend - Where to hold them.
  * @param calls - How many.
  * @param outputToken - The most each can use, which is also its worst case in millionths of a dollar.
+ * @param session - The session of the answer, or nothing for a new one.
  * @returns The answer.
  */
-async function holdJudge(backend: Backend, calls: number, outputToken: number) {
-  const answer = await addAnswer(backend);
+async function holdJudge(
+  backend: Backend,
+  calls: number,
+  outputToken: number,
+  session?: Id<'sessions'>,
+) {
+  const answer = await addAnswer(backend, session);
   await backend.mutation(internal.spend.reserve, {
     service: 'hedra_judge',
     answer,
@@ -117,6 +124,16 @@ async function readCommitted(backend: Backend, day = '2026-12-24'): Promise<numb
       .unique(),
   );
   return row?.committedMicros;
+}
+
+/**
+ * Starts the next judge call that was held for an answer.
+ *
+ * @param backend - Where it was held.
+ * @param answer - The answer.
+ */
+async function startJudge(backend: Backend, answer: Id<'answers'>) {
+  return await backend.mutation(internal.spend.startHeldCall, { service: 'hedra_judge', answer });
 }
 
 /**
@@ -462,6 +479,119 @@ describe('a hold for several calls', () => {
   });
 });
 
+describe('a held call looks again', () => {
+  const HOUR = 60 * 60 * 1000;
+  const LATE = Date.parse('2026-12-24T23:59:00Z');
+  const MIDNIGHT = Date.parse('2026-12-25T00:00:00Z');
+
+  it.each([undefined, '', '0', 'lots'])(
+    'at the cap, and is not made once that is "%s"',
+    async (value) => {
+      const backend = openBackend();
+      const answer = await holdJudge(backend, 15, 10);
+      await startJudge(backend, answer);
+      vi.stubEnv('DAILY_SPEND_CAP_CENTS', value);
+
+      await expect(startJudge(backend, answer)).rejects.toThrow('DAILY_SPEND_CAP_CENTS');
+
+      expect(await readHolds(backend)).toMatchObject([{ callsMade: 1 }]);
+    },
+  );
+
+  it('at the total of the day, and waits while that is over a cap that was lowered', async () => {
+    const backend = openBackend();
+    const answer = await holdJudge(backend, 15, 100);
+    const other = await holdJudge(backend, 1, 3500);
+    vi.stubEnv('DAILY_SPEND_CAP_CENTS', '0.4999');
+    await expect(startJudge(backend, answer)).rejects.toThrow(FULL);
+
+    vi.stubEnv('DAILY_SPEND_CAP_CENTS', '0.5');
+    await startJudge(backend, answer);
+
+    vi.stubEnv('DAILY_SPEND_CAP_CENTS', '0.15');
+    await expect(startJudge(backend, answer)).rejects.toThrow(FULL);
+    await backend.mutation(internal.spend.close, { service: 'hedra_judge', answer: other });
+    await startJudge(backend, answer);
+  });
+
+  it('at the session, and is not made once that has run out', async () => {
+    const backend = openBackend();
+    const answer = await holdJudge(backend, 15, 10);
+    vi.setSystemTime(NOON + 59_999);
+    await startJudge(backend, answer);
+
+    vi.setSystemTime(NOON + 60_000);
+    await expect(startJudge(backend, answer)).rejects.toThrow(ENDED);
+    vi.setSystemTime(NOON + 72 * HOUR);
+    await expect(startJudge(backend, answer)).rejects.toThrow(ENDED);
+  });
+
+  it('at the session, and is not made once that is finished', async () => {
+    const backend = openBackend();
+    const session = await addSession(backend);
+    const answer = await holdJudge(backend, 15, 10, session);
+    await backend.run((ctx) => ctx.db.patch(session, { state: { stage: 'finished' } }));
+
+    await expect(startJudge(backend, answer)).rejects.toThrow(ENDED);
+  });
+
+  it('at the session, and is not made once that is deleted', async () => {
+    const backend = openBackend();
+    const session = await addSession(backend);
+    const answer = await holdJudge(backend, 15, 10, session);
+    await backend.run((ctx) => ctx.db.delete(session));
+
+    await expect(startJudge(backend, answer)).rejects.toThrow(ENDED);
+  });
+
+  it('at the day, and is not made on a new day that others have filled', async () => {
+    const backend = openBackend();
+    vi.setSystemTime(LATE);
+    const answer = await holdJudge(backend, 15, 600, await addSession(backend, HOUR));
+    vi.setSystemTime(MIDNIGHT);
+    await holdJudge(backend, 1, CENT - 100);
+
+    await expect(startJudge(backend, answer)).rejects.toThrow(FULL);
+
+    expect(await readCommitted(backend, '2026-12-24')).toBe(9000);
+    expect(await readCommitted(backend, '2026-12-25')).toBe(CENT - 100);
+    expect(await readHolds(backend)).toMatchObject([
+      { day: '2026-12-24', calls: 15, callsMade: 0 },
+      { day: '2026-12-25', calls: 1 },
+    ]);
+  });
+
+  it('at the day, and brings what is left of its hold into the new one', async () => {
+    const backend = openBackend();
+    vi.setSystemTime(LATE);
+    const answer = await holdJudge(backend, 15, 600, await addSession(backend, HOUR));
+    const known = await startJudge(backend, answer);
+    await backend.mutation(internal.spend.finishCall, { ...known, used: { outputToken: 7 } });
+    const underWay = await startJudge(backend, answer);
+    vi.setSystemTime(MIDNIGHT);
+    await holdJudge(backend, 1, CENT - 13 * 600);
+
+    const ticket = await startJudge(backend, answer);
+
+    expect(ticket).toMatchObject({ call: 0 });
+    expect(await readCommitted(backend, '2026-12-24')).toBe(607);
+    expect(await readCommitted(backend, '2026-12-25')).toBe(CENT);
+    expect(await readHolds(backend)).toMatchObject([
+      { day: '2026-12-24', calls: 2, callsMade: 2, heldMicros: 1200, settledMicros: 607 },
+      { day: '2026-12-25', calls: 1 },
+      { day: '2026-12-25', calls: 13, callsMade: 1, heldMicros: 7800 },
+    ]);
+
+    await backend.mutation(internal.spend.finishCall, { ...underWay, used: { outputToken: 5 } });
+    expect(await readCommitted(backend, '2026-12-24')).toBe(12);
+    for (let call = 1; call < 13; call += 1) {
+      await startJudge(backend, answer);
+    }
+    await expect(startJudge(backend, answer)).rejects.toThrow(USED_UP);
+    expect(await readCommitted(backend, '2026-12-25')).toBe(CENT);
+  });
+});
+
 describe('the limits for one session', () => {
   const perAnswer: { service: Service; calls: number; worst: Amounts }[] = [
     { service: 'hedra_judge', calls: 15, worst: { outputToken: 1 } },
@@ -578,6 +708,32 @@ describe('the limits for one session', () => {
         worst: { outputToken: 1 },
       }),
     ).rejects.toThrow(ENDED);
+  });
+
+  it('allow nothing more once the session is finished', async () => {
+    const backend = openBackend();
+    const session = await addSession(backend);
+    const answer = await addAnswer(backend, session);
+    await backend.run((ctx) => ctx.db.patch(session, { state: { stage: 'finished' } }));
+    const order = { service: 'hedra_judge', answer, worst: { outputToken: 1 } } as const;
+
+    await expect(backend.mutation(internal.spend.startCall, order)).rejects.toThrow(ENDED);
+    await expect(backend.mutation(internal.spend.reserve, { ...order, calls: 2 })).rejects.toThrow(
+      ENDED,
+    );
+  });
+
+  it('leave no way to name a session for the service that is for none', async () => {
+    const backend = openBackend();
+    const order = { service: 'nothing', worst: {} } as const;
+    await backend.mutation(internal.spend.startCall, order);
+
+    await expect(
+      backend.mutation(internal.spend.startCall, { ...order, session: await addSession(backend) }),
+    ).rejects.toThrow('nothing is for no session.');
+    await expect(
+      backend.mutation(internal.spend.startCall, { ...order, answer: await addAnswer(backend) }),
+    ).rejects.toThrow('nothing is for no session.');
   });
 });
 

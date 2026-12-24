@@ -255,6 +255,31 @@ describe('heldCall', () => {
     expect(await readCommitted(backend)).toBe(10);
   });
 
+  it('makes no call once the cap is taken away or the session is over', async () => {
+    const { backend, answer } = await openBackend();
+    const judge = { service: 'hedra_judge', answer } as const;
+    await backend.mutation(internal.spend.reserve, {
+      ...judge,
+      worst: { outputToken: 100 },
+      calls: 15,
+    });
+    const call = vi.fn(async () => 'a quote');
+    const ask = () => backend.action((ctx) => heldCall(ctx, judge, call));
+
+    vi.stubEnv('DAILY_SPEND_CAP_CENTS', '');
+    await expect(ask()).rejects.toThrow('DAILY_SPEND_CAP_CENTS');
+    vi.stubEnv('DAILY_SPEND_CAP_CENTS', '0.1');
+    await expect(ask()).rejects.toThrow('momus has reached what it may spend today.');
+    vi.stubEnv('DAILY_SPEND_CAP_CENTS', '1');
+    await backend.run(async (ctx) => {
+      const session = await ctx.db.query('sessions').unique();
+      await ctx.db.delete(session?._id ?? expect.fail('there is no session'));
+    });
+    await expect(ask()).rejects.toThrow('This interview has ended or its two hours are up.');
+
+    expect(call).not.toHaveBeenCalled();
+  });
+
   it('makes no call without a hold', async () => {
     const { backend, answer } = await openBackend();
     const call = vi.fn(async () => 'a quote');
