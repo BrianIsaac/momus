@@ -658,6 +658,22 @@ describe('the timing', () => {
     expect(stream.readTiming().unheardMs).toBe(1050);
   });
 
+  it('tells the delay of a word that is shorter than the end of a known one may move', async () => {
+    await open();
+    await hear(1000);
+    socket().tell(turn(0, [['Did', 0, 800]]));
+    expect(stream.readTiming().delayMs).toBe(200);
+    await hear(3000, 0);
+    socket().tell(
+      turn(0, [
+        ['Did', 0, 800],
+        ['I', 790, 880],
+      ]),
+    );
+
+    expect(stream.readTiming().delayMs).toBe(3120);
+  });
+
   it('tells the delay of new words after a turn came again with fewer', async () => {
     await open();
     await hear(3000);

@@ -29,8 +29,12 @@ const ENDING_MS = 10_000;
 const BYTES_PER_MS = 32;
 /** How many sounds from before a voice go with it, so that the start of a word is not cut. */
 const LEAD_SOUNDS = 4;
-/** Fewer sounds than this after the last word are a click or a breath, not speech. */
+/** Fewer sounds as loud as a voice than this are a click or a breath, not speech. */
 const FEWEST_SPEECH_SOUNDS = 5;
+/** Sounds as loud as a voice that lie further apart than this are not of one stretch of speech. */
+const LONGEST_DIP_MS = 200;
+/** How far the end of a known word may move when its turn comes again, without new speech in it. */
+const MOST_SHIFT_MS = 200;
 
 /** The codes with which the transcriber says that the token is no good, or that its time is up. */
 const REFUSED = 1008;
@@ -64,9 +68,15 @@ export interface Timing {
   readonly level: number;
   /** When there was last a sound as loud as a voice, or null when there was none. */
   readonly lastVoiceAt: number | null;
-  /** How long after they were said the newest words came, or null when there are none. */
+  /**
+   * How long after its end the newest word came, or null before the first. It changes when a message
+   * brings words for more speech, and not when it only writes the known words otherwise.
+   */
   readonly delayMs: number | null;
-  /** How far the voice has gone on past the end of the last word. */
+  /**
+   * How far speech has gone on past the end of the last word. Speech is five sounds as loud as a voice,
+   * 250 ms, with no more than 200 ms between two of them. A click or a short breath is none.
+   */
   readonly unheardMs: number;
 }
 
@@ -188,7 +198,8 @@ class Connection {
 
 /**
  * Hears one answer: it asks for a token, opens a socket, sends it the sound and keeps the words. When
- * the socket drops it opens one more, and sends it all that was said since the last word it knows.
+ * the socket drops it opens one more, and sends it the sound since the last word it knows, from the
+ * first that is as loud as a voice.
  *
  * However an answer ends, `phase` comes to `over`, and no socket and no timer is left then.
  */
@@ -215,8 +226,10 @@ export class AnswerStream {
   #now = 0;
   #level = 0;
   #lastVoiceAt: number | null = null;
+  /** How many sounds as loud as a voice the latest stretch of them has. */
+  #voicesInRow = 0;
+  #lastSpeechAt = 0;
   #delayMs: number | null = null;
-  #mostWords = 0;
 
   /**
    * @param options - Where the token comes from, and whom to tell what is heard.
@@ -265,7 +278,9 @@ export class AnswerStream {
     this.#heardMs = to;
     this.#heardAt = performance.now();
     this.#level = level;
-    this.#lastVoiceAt = isVoice ? to : this.#lastVoiceAt;
+    if (isVoice) {
+      this.#noteVoice(from, to);
+    }
     this.#sounds = [...this.#sounds, { from, to, pcm, isVoice }];
     this.#ready?.send(pcm);
   }
@@ -307,7 +322,7 @@ export class AnswerStream {
       level: this.#level,
       lastVoiceAt: this.#lastVoiceAt,
       delayMs: this.#delayMs,
-      unheardMs: Math.max(0, (this.#lastVoiceAt ?? 0) - this.#log.endsAt),
+      unheardMs: Math.max(0, this.#lastSpeechAt - this.#log.endsAt),
     };
   }
 
@@ -366,8 +381,9 @@ export class AnswerStream {
   }
 
   /**
-   * Lists what a new socket has to hear: all that was said since the last known word. The silence
-   * before it is left out, because the transcriber takes in old sound hardly faster than it was made.
+   * Lists what a new socket has to hear: the sound since the last known word. What comes before the
+   * first sound as loud as a voice is left out but for its last 200 ms, quiet speech included, because
+   * the transcriber takes in old sound hardly faster than it was made.
    */
   #listUnsent(): readonly Sound[] {
     const voice = this.#sounds.findIndex(({ isVoice }) => isVoice);
@@ -383,14 +399,42 @@ export class AnswerStream {
    * @param turn - The turn.
    */
   #take(place: number, startsAt: number, turn: Turn): void {
+    const { endsAt: knownTo } = this.#log;
     this.#log.take(place, startsAt, turn);
-    const { endsAt, words } = this.#log;
+    const { endsAt } = this.#log;
     this.#sounds = this.#sounds.filter(({ to }) => to > endsAt);
-    if (words.length > this.#mostWords) {
-      this.#mostWords = words.length;
+    if (this.#hasNewWord(knownTo)) {
       this.#delayMs = Math.max(0, this.#readClock() - endsAt);
     }
     this.#tell();
+  }
+
+  /**
+   * Tells whether the newest word has speech in it that no word had before the last message. It has when
+   * more than half of it lies past the words that were known, or when it goes further past them than the
+   * end of a known word moves. Counting words does not tell: a number of eight digits becomes one word.
+   *
+   * @param knownTo - Where the words ended before the message.
+   */
+  #hasNewWord(knownTo: number): boolean {
+    const { endsAt, words } = this.#log;
+    const start = words.findLast(({ end }) => end === endsAt)?.start ?? endsAt;
+    return (start + endsAt) / 2 > knownTo || endsAt - knownTo > MOST_SHIFT_MS;
+  }
+
+  /**
+   * Notes a sound that is as loud as a voice, and whether it belongs to speech.
+   *
+   * @param from - When it starts.
+   * @param to - When it ends.
+   */
+  #noteVoice(from: number, to: number): void {
+    const isNear = this.#lastVoiceAt !== null && from - this.#lastVoiceAt <= LONGEST_DIP_MS;
+    this.#voicesInRow = isNear ? this.#voicesInRow + 1 : 1;
+    this.#lastVoiceAt = to;
+    if (this.#voicesInRow >= FEWEST_SPEECH_SOUNDS) {
+      this.#lastSpeechAt = to;
+    }
   }
 
   /**
