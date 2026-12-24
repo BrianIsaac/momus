@@ -2,7 +2,6 @@ import { ConvexError, v } from 'convex/values';
 import { parseQuestions, type NewQuestion, UnreadableReply } from '../shared/questions/parse';
 import {
   buildInstructions,
-  leaveOutOrders,
   MAX_POST_LENGTH,
   MIN_POST_LENGTH,
   REPLY_SCHEMA,
@@ -25,6 +24,8 @@ const MAX_TOKENS = 1500;
 const WAIT_MS = 30_000;
 /** What a person can do once both calls are used. The set-up screen keeps what was filled in. */
 const START_AGAIN = 'has no try left. Press Start again. What you filled in stays in this tab.';
+/** Characters that take no room on the page and can hide a contact detail from redaction. */
+const UNSEEN = /\p{Cf}/gu;
 
 /**
  * Reads the job post a link leads to. Nothing of it is kept, and it is not sent to the text model:
@@ -40,7 +41,9 @@ export const readLink = action({
     if (
       !(await ctx.runQuery(internal.prepare.hasCallLeft, { session, service: 'firecrawl_scrape' }))
     ) {
-      throw new ConvexError('This interview has read the one link it may. Paste the text instead.');
+      throw new ConvexError(
+        'This interview has had its one try at a link. Paste the text instead.',
+      );
     }
     return await readJobPost(ctx, session, link);
   },
@@ -49,8 +52,10 @@ export const readLink = action({
 /**
  * Writes the questions of an interview from a job post, which makes the interview ready.
  *
- * Names and contact details are removed here whatever the page has removed. The notes are kept for
- * the better answers and are not sent, because the questions come from the post alone.
+ * Names and contact details are removed here whatever the page has removed. A line that speaks to a
+ * model is sent like any other: the instructions call the post data, and `parseQuestions` keeps only
+ * questions that quote it. The notes are kept for the better answers and are not sent, because the
+ * questions come from the post alone.
  */
 export const writeQuestions = action({
   args: {
@@ -64,8 +69,8 @@ export const writeQuestions = action({
   handler: async (ctx, args): Promise<null> => {
     const session = await ctx.runQuery(internal.prepare.open, { secret: args.secret });
     refuseLongText(args);
-    const post = toRedacted(leaveOutOrders(args.post).trim());
-    const company = toRedacted(leaveOutOrders(args.company).replace(/\s+/g, ' ').trim());
+    const post = toRedacted(args.post.replace(UNSEEN, '').trim());
+    const company = toRedacted(args.company.replace(UNSEEN, '').replace(/\s+/g, ' ').trim());
     if (post.length < MIN_POST_LENGTH) {
       throw new ConvexError('That is too short for a job post. Paste the whole text.');
     }
