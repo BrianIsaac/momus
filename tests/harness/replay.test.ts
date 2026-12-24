@@ -5,6 +5,7 @@ import {
   type Judge,
   JudgeFailure,
   type JudgeInput,
+  type Part,
   type Said,
   type Word,
 } from '../../shared/nudge/types.ts';
@@ -212,4 +213,43 @@ describe('what is lost', () => {
     expect(result.nudges).toEqual([]);
     expect(result.counts.quotesNotFound).toBe(1);
   });
+});
+
+describe('somebody who takes a breath of 700 ms every 5 seconds', () => {
+  const ALL_SAID: Said = { ownPart: 'word0', specifics: 'word1', result: 'word2' };
+
+  /**
+   * Plays that many breaths, then a pause of three seconds.
+   *
+   * @param asks - The parts the question asks for.
+   * @param said - What the judge finds each time.
+   * @param breaths - How many breaths come first.
+   * @returns How many calls were made, and which nudges were shown.
+   */
+  async function breathe(asks: readonly Part[], said: Said, breaths: number) {
+    const words = Array.from({ length: breaths + 1 }, (_, index) =>
+      speak(index * 5_000, 11),
+    ).flat();
+    const answer = { ...answerOf(words, (words.at(-1)?.end ?? 0) + 3_000), asks };
+    const result = await play(answer, 600, () => said);
+    return { calls: result.counts.calls, kinds: result.nudges.map(({ kind }) => kind) };
+  }
+
+  it.each<{ asks: Part[]; said: Said; breaths: number }>([
+    { asks: ['ownPart', 'specifics', 'result'], said: NOTHING_SAID, breaths: 18 },
+    { asks: ['specifics'], said: NOTHING_SAID, breaths: 19 },
+    { asks: ['result'], said: NOTHING_SAID, breaths: 21 },
+    { asks: [], said: NOTHING_SAID, breaths: 31 },
+    { asks: ['ownPart', 'specifics', 'result'], said: ALL_SAID, breaths: 30 },
+    { asks: ['specifics'], said: ALL_SAID, breaths: 30 },
+    { asks: ['result'], said: ALL_SAID, breaths: 30 },
+  ])(
+    'gets $breaths breaths before the calls run out, when asked for $asks and saying $said',
+    async (row) => {
+      const { asks, said, breaths } = row;
+
+      expect(await breathe(asks, said, breaths)).toEqual({ calls: 15, kinds: ['wrap_up'] });
+      expect(await breathe(asks, said, breaths + 1)).toEqual({ calls: 15, kinds: [] });
+    },
+  );
 });

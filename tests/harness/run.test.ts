@@ -243,7 +243,7 @@ describe('the exit code', () => {
 
     expect(output).toContain('PASSED: 3 of 3 passes');
     expect(output.match(/6 of 6 hit, 0 missed/g)).toHaveLength(3);
-    expect(output.match(/45 calls, middle 600 ms, slowest 600 ms/g)).toHaveLength(3);
+    expect(output.match(/23 calls, middle 600 ms, slowest 600 ms/g)).toHaveLength(3);
     expect(code).toBe(0);
   });
 
@@ -274,22 +274,22 @@ describe('the exit code', () => {
     {
       name: 'every call ends in an error',
       complete: () => new Response('', { status: 500 }),
-      lost: 'Lost: 45 (45 errors, 0 timeouts, 0 malformed replies, 0 nudges',
+      lost: 'Lost: 34 (34 errors, 0 timeouts, 0 malformed replies, 0 nudges',
     },
     {
       name: 'every call ends in a timeout',
       complete: neverReply,
-      lost: 'Lost: 45 (0 errors, 45 timeouts, 0 malformed replies, 0 nudges',
+      lost: 'Lost: 34 (0 errors, 34 timeouts, 0 malformed replies, 0 nudges',
     },
     {
       name: 'every reply is malformed',
       complete: () => completion('Nothing is missing.'),
-      lost: 'Lost: 45 (0 errors, 0 timeouts, 45 malformed replies, 0 nudges',
+      lost: 'Lost: 34 (0 errors, 0 timeouts, 34 malformed replies, 0 nudges',
     },
     {
       name: 'every right reply takes three seconds',
       complete: (call: HedraCall) => replyRightly(call, 3_000),
-      lost: 'Lost: 45 (0 errors, 45 timeouts, 0 malformed replies, 0 nudges',
+      lost: 'Lost: 34 (0 errors, 34 timeouts, 0 malformed replies, 0 nudges',
     },
     {
       name: 'every right reply takes just under three seconds',
