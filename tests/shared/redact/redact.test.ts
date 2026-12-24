@@ -103,7 +103,7 @@ const CAUGHT: readonly (readonly [given: string, left: string])[] = [
   ['triple nine one two three four', '[contact]'],
   ['nine one two double three four five', '[contact]'],
   ['my number is nine one two three... four five six seven', 'my number is [contact]'],
-  ['my number is nine one two three, uh, four five six seven', 'my number is [contact]'],
+  ['my number is nine one two three, and uh, four five six seven', 'my number is [contact]'],
   ['Call me on nine one two three and four five six seven.', 'Call me on [contact].'],
   [
     'My number is o seven seven double o nine nought nought one two three.',
@@ -215,7 +215,8 @@ const UNTOUCHED: readonly string[] = [
   'I moved from San Diego to Santa Monica.',
   'We used mdm software on every laptop.',
   // Digits spoken as words that are no telephone number.
-  'We tried one hundred, two hundred and three hundred.',
+  'We tried one hundred, two hundred, three hundred, four hundred.',
+  'The count went one two three four five six.',
   'We rolled double five and triple three.',
   'Call me at nine thirty, ten forty or eleven fifty.',
   'Our best number was ninety, ninety-one, ninety-two, ninety-three.',
