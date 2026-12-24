@@ -9,7 +9,7 @@
 - **Convex deployment:** not deployed
 - **Components:** none
 - **Partner stack:** convex, hedra
-- **Convex features:** schema, tables, indexes, queries, mutations, actions, realtime queries
+- **Convex features:** schema, tables, indexes, queries, mutations, actions, crons, scheduled functions, file storage, realtime queries
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-23T18:12:31Z
