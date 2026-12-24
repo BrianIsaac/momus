@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
@@ -51,8 +51,50 @@ export function writePolicy(): Plugin {
   };
 }
 
+/** Where the face engine is installed, and what of it momus serves. Its licence has to go with it. */
+const ENGINE = join(import.meta.dirname, 'node_modules/@mediapipe/tasks-vision');
+const ENGINE_FILES: Readonly<Record<string, string>> = {
+  'mediapipe/vision_wasm_internal.js': 'wasm/vision_wasm_internal.js',
+  'mediapipe/vision_wasm_internal.wasm': 'wasm/vision_wasm_internal.wasm',
+  'mediapipe/LICENSE': 'LICENSE',
+  'mediapipe/NOTICE': 'NOTICE',
+};
+
+/**
+ * Serves the engine that finds a face from momus itself, so that the page asks no other host for it.
+ *
+ * The files are copied into every build as they are, and the development server reads them from the
+ * package. Their addresses are the ones `src/camera/faceLandmarker.ts` asks for.
+ */
+export function copyFaceEngine(): Plugin {
+  return {
+    name: 'momus:face-engine',
+    generateBundle() {
+      for (const [fileName, source] of Object.entries(ENGINE_FILES)) {
+        this.emitFile({ type: 'asset', fileName, source: readFileSync(join(ENGINE, source)) });
+      }
+    },
+    configureServer({ middlewares }) {
+      middlewares.use((request, response, next) => {
+        const source = ENGINE_FILES[request.url?.split('?')[0]?.slice(1) ?? ''];
+        if (!source) {
+          next();
+          return;
+        }
+        const type = source.endsWith('.js')
+          ? 'text/javascript'
+          : source.endsWith('.wasm')
+            ? 'application/wasm'
+            : 'text/plain';
+        response.setHeader('Content-Type', type);
+        response.end(readFileSync(join(ENGINE, source)));
+      });
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), writePolicy()],
+  plugins: [react(), writePolicy(), copyFaceEngine()],
   build: {
     rolldownOptions: { input: listPages(mode, import.meta.dirname) },
     // A small file written into the page as a `data:` address would be stopped by the policy.
