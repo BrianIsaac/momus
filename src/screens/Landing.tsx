@@ -22,7 +22,8 @@ export function Landing({
   return (
     <main className="page">
       <h1>momus</h1>
-      <p className="lead">An AI interview coach in the making. This screen is not built yet.</p>
+      <p className="lead">An AI interview coach in the making.</p>
+      <p className="lead">This screen is not built yet.</p>
       <div className="actions">
         <button type="button" onClick={onSample}>
           See the sample
