@@ -318,3 +318,161 @@ describe('heldCall', () => {
     expect(call).not.toHaveBeenCalled();
   });
 });
+
+describe('a failed call', () => {
+  const WORDS = 'Bronagh Example of 14 Acacia Avenue cut the bill';
+  const send = vi.fn<typeof fetch>();
+
+  beforeEach(() => {
+    vi.stubEnv('SENTRY_DSN', 'https://abc123@o1.ingest.example.com/42');
+    vi.stubGlobal(
+      'fetch',
+      send.mockReset().mockImplementation(async () => new Response('{}')),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /**
+   * Reads the holds that are not settled.
+   *
+   * @param backend - Where to read.
+   */
+  async function readOpenHolds(backend: Backend) {
+    const holds = await backend.run((ctx) => ctx.db.query('spendHolds').collect());
+    return holds.filter(({ settledMicros }) => settledMicros === undefined);
+  }
+
+  it('is reported once, after it is settled, and fails as it did', async () => {
+    const { backend, answer } = await openBackend();
+    const failure = new Error(WORDS);
+    const committed: number[] = [];
+    send.mockImplementation(async () => {
+      committed.push(await readCommitted(backend));
+      return new Response('{}');
+    });
+
+    await expect(
+      backend.action((ctx) =>
+        paidCall(ctx, orderFeedback(answer), async (spent) => {
+          spent({ outputToken: 12 });
+          throw failure;
+        }),
+      ),
+    ).rejects.toBe(failure);
+
+    expect(committed).toEqual([12]);
+    const report = String(send.mock.calls[0]?.[1]?.body);
+    expect(report).toContain('"transaction":"hedra_feedback"');
+    expect(report).not.toMatch(/Bronagh|Acacia|bill/);
+  });
+
+  it('is reported once when it is one of several that were held', async () => {
+    const { backend, answer } = await openBackend();
+    const judge = { service: 'hedra_judge', answer } as const;
+    await backend.mutation(internal.spend.reserve, {
+      ...judge,
+      worst: { outputToken: 100 },
+      calls: 2,
+    });
+
+    await backend.action((ctx) => heldCall(ctx, judge, async (spent) => spent({ outputToken: 1 })));
+    await expect(
+      backend.action((ctx) =>
+        heldCall(ctx, judge, async (spent) => {
+          spent({ outputToken: 2 });
+          throw new Error(WORDS);
+        }),
+      ),
+    ).rejects.toThrow(WORDS);
+
+    expect(send).toHaveBeenCalledOnce();
+    expect(String(send.mock.calls[0]?.[1]?.body)).toContain('"transaction":"hedra_judge"');
+    expect(await readOpenHolds(backend)).toEqual([]);
+    expect(await readCommitted(backend)).toBe(3);
+  });
+
+  it.each([
+    ['is down', async () => Promise.reject(new TypeError('No network.'))],
+    ['refuses the report', async () => new Response('', { status: 500 })],
+    [
+      'fails at once',
+      () => {
+        throw new Error('No fetch.');
+      },
+    ],
+  ])('is settled and fails as it did when Sentry %s', async (_what, reply) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { backend, answer } = await openBackend();
+    send.mockImplementation(reply);
+
+    await expect(
+      backend.action((ctx) =>
+        paidCall(ctx, orderFeedback(answer), async (spent) => {
+          spent({ outputToken: 12 });
+          throw new Error('The provider said no.');
+        }),
+      ),
+    ).rejects.toThrow('The provider said no.');
+
+    expect(send).toHaveBeenCalledOnce();
+    expect(await readOpenHolds(backend)).toEqual([]);
+    expect(await readCommitted(backend)).toBe(12);
+  });
+
+  it('is settled, reported nowhere and fails as it did when no address is set', async () => {
+    vi.stubEnv('SENTRY_DSN', '');
+    const { backend, answer } = await openBackend();
+
+    await expect(
+      backend.action((ctx) =>
+        paidCall(ctx, orderFeedback(answer), async (spent) => {
+          spent({ outputToken: 12 });
+          throw new Error('The provider said no.');
+        }),
+      ),
+    ).rejects.toThrow('The provider said no.');
+
+    expect(send).not.toHaveBeenCalled();
+    expect(await readOpenHolds(backend)).toEqual([]);
+    expect(await readCommitted(backend)).toBe(12);
+  });
+
+  it('is settled and reported also when its session was deleted while it was under way', async () => {
+    const { backend, answer } = await openBackend();
+
+    await expect(
+      backend.action((ctx) =>
+        paidCall(ctx, orderFeedback(answer), async (spent) => {
+          await backend.run(async (inner) => {
+            const session = await inner.db.query('sessions').unique();
+            const { _id } = session ?? expect.fail('there is no session');
+            await removeHolds(inner, _id);
+            await inner.db.delete(_id);
+          });
+          spent({ outputToken: 500 });
+          throw new Error('The provider said no.');
+        }),
+      ),
+    ).rejects.toThrow('The provider said no.');
+
+    expect(send).toHaveBeenCalledOnce();
+    expect(await backend.run((ctx) => ctx.db.query('spendHolds').collect())).toEqual([]);
+    expect(await readCommitted(backend)).toBe(500);
+  });
+
+  it('is not what a call that worked or was refused is taken for', async () => {
+    const { backend, answer } = await openBackend();
+    const dear = { ...orderFeedback(answer), worst: { outputToken: 10_001 } };
+
+    await backend.action((ctx) => paidCall(ctx, orderFeedback(answer), async () => 'the reply'));
+    await expect(backend.action((ctx) => paidCall(ctx, dear, async () => ''))).rejects.toThrow();
+    await expect(
+      backend.action((ctx) => heldCall(ctx, { service: 'hedra_judge', answer }, async () => '')),
+    ).rejects.toThrow();
+
+    expect(send).not.toHaveBeenCalled();
+  });
+});
