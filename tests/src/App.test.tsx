@@ -3,6 +3,7 @@ import type { FunctionReference } from 'convex/server';
 import { convexTest, type TestConvex } from 'convex-test';
 import { useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { internal } from '../../convex/_generated/api';
 import schema from '../../convex/schema';
 import { App } from '../../src/App';
 import { modules } from '../convex/modules';
@@ -80,6 +81,20 @@ async function agree(): Promise<void> {
 }
 
 /**
+ * Writes two questions for the one session, which `prepare.writeQuestions` does with a model. How the
+ * set-up screen asks for them is tested with that screen.
+ */
+async function writeQuestions(): Promise<void> {
+  await expectScreen('Set-up', 'Step 1 of 2');
+  const session = await backend().run((ctx) => ctx.db.query('sessions').unique());
+  await backend().mutation(internal.questions.write, {
+    session: session?._id ?? expect.fail('there is no session'),
+    questions: [1, 2].map((number) => ({ text: `Question ${number}?`, asks: [], because: '' })),
+  });
+  await act(refresh);
+}
+
+/**
  * Waits for a screen by its heading, and for the line that says how far the interview is.
  *
  * @param heading - The heading of the screen.
@@ -109,10 +124,9 @@ describe('App', () => {
     await press('Start an interview');
     await expectScreen('Before you start');
     await agree();
-    await expectScreen('Set-up', 'Step 1 of 2');
-    await press('Next step');
+    await writeQuestions();
     await expectScreen('Set-up', 'Step 2 of 2');
-    await press('Next step');
+    await press('Start the interview');
     for (const question of [1, 2]) {
       await expectScreen('Interview', `Question ${question} of 2, step 1 of 4`);
       await press('Next step');
@@ -129,7 +143,9 @@ describe('App', () => {
   it('says on every placeholder that the screen is not built yet', async () => {
     render(<App problem={null} />);
     const steps = [
-      ...Array.from({ length: 5 }, () => 'Next step'),
+      'Next step',
+      'Next step',
+      'Next step',
       'Finish',
       'Back to the start',
       'See the sample',
@@ -137,7 +153,9 @@ describe('App', () => {
 
     await press('Start an interview');
     await agree();
-    await expectScreen('Set-up');
+    await writeQuestions();
+    await press('Start the interview');
+    await expectScreen('Interview');
 
     for (const step of steps) {
       expect((await screen.findByRole('main')).textContent).toContain(
@@ -205,8 +223,7 @@ describe('App', () => {
     const first = render(<App problem={null} />);
     await press('Start an interview');
     await agree();
-    await expectScreen('Set-up', 'Step 1 of 2');
-    await press('Next step');
+    await writeQuestions();
     await expectScreen('Set-up', 'Step 2 of 2');
     first.unmount();
 
@@ -219,7 +236,9 @@ describe('App', () => {
     render(<App problem={null} />);
     await press('Start an interview');
     await agree();
-    for (let step = 0; step < 5; step += 1) {
+    await writeQuestions();
+    await press('Start the interview');
+    for (let step = 0; step < 3; step += 1) {
       await press('Next step');
     }
     await press('Finish');
@@ -264,13 +283,14 @@ describe('App', () => {
     render(<App problem={null} />);
     await press('Start an interview');
     await agree();
-    await expectScreen('Set-up', 'Step 1 of 2');
+    await writeQuestions();
+    await expectScreen('Set-up', 'Step 2 of 2');
     vi.spyOn(backend(), 'mutation').mockRejectedValueOnce(new Error('Server Error'));
 
-    await press('Next step');
+    await press('Start the interview');
 
     await screen.findByText('Something went wrong. Try again.');
-    await expectScreen('Set-up', 'Step 1 of 2');
+    await expectScreen('Set-up', 'Step 2 of 2');
   });
 
   it('moves the focus to the heading of each new screen, but not of the first', async () => {
