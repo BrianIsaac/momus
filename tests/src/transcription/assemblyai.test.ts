@@ -605,6 +605,132 @@ describe('the timing', () => {
     expect(stream.readTiming().unheardMs).toBe(0);
   });
 
+  it('does not take a click in a silence for a voice that has no words yet', async () => {
+    await open();
+    await hear(1000);
+    socket().tell(turn(0, [['Hello.', 0, 1000]], true));
+    await hear(2500, 0);
+    await hear(50, 0.05);
+    await hear(4000, 0);
+
+    expect(stream.readTiming()).toMatchObject({ lastVoiceAt: 3550, unheardMs: 0 });
+  });
+
+  it('does not add up clicks that lie apart', async () => {
+    await open();
+    for (let click = 0; click < 8; click++) {
+      await hear(50);
+      await hear(250, 0);
+    }
+
+    expect(stream.readTiming()).toMatchObject({ lastVoiceAt: 2150, unheardMs: 0 });
+  });
+
+  it('follows speech that starts, stops and starts again', async () => {
+    await open();
+    await hear(1300);
+    socket().tell(turn(0, [['Hello', 0, 1000]]));
+    expect(stream.readTiming().unheardMs).toBe(300);
+    await hear(2200, 0);
+    await hear(50);
+    expect(stream.readTiming().unheardMs).toBe(300);
+    await hear(450, 0);
+
+    await hear(200);
+    expect(stream.readTiming().unheardMs).toBe(300);
+    await hear(50);
+    expect(stream.readTiming().unheardMs).toBe(3250);
+    await hear(1000, 0);
+    await hear(50);
+    expect(stream.readTiming().unheardMs).toBe(3250);
+    await hear(700, 0);
+    await hear(500);
+    expect(stream.readTiming().unheardMs).toBe(5500);
+  });
+
+  it('takes speech with short dips in it for one stretch of speech', async () => {
+    await open();
+    for (let syllable = 0; syllable < 5; syllable++) {
+      await hear(50);
+      await hear(200, 0);
+    }
+
+    expect(stream.readTiming().unheardMs).toBe(1050);
+  });
+
+  it('tells the delay of new words after a turn came again with fewer', async () => {
+    await open();
+    await hear(3000);
+    const digits = ['nine', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'];
+    socket().tell(
+      turn(
+        0,
+        digits.map((digit, index) => [digit, index * 300, index * 300 + 200]),
+      ),
+    );
+    expect(stream.readTiming().delayMs).toBe(700);
+    socket().tell(turn(0, [['91234567.', 0, 2300]], true));
+    expect(stream.readTiming().delayMs).toBe(700);
+
+    await hear(1000);
+    await hear(9000, 0);
+    socket().tell(
+      turn(1, [
+        ['After', 3000, 3300],
+        ['six', 3350, 3600],
+        ['please', 3650, 3900],
+      ]),
+    );
+    expect(stream.readTiming().delayMs).toBe(9100);
+  });
+
+  it('tells the delay of a new word that stands where a dropped one stood', async () => {
+    await open();
+    await hear(1200);
+    socket().tell(
+      turn(0, [
+        ['I', 0, 200],
+        ['did', 250, 500],
+        ['it', 550, 700],
+        ['then', 750, 1000],
+      ]),
+    );
+    expect(stream.readTiming().delayMs).toBe(200);
+    socket().tell(
+      turn(
+        0,
+        [
+          ['I', 0, 200],
+          ['did', 250, 500],
+          ['it.', 550, 700],
+        ],
+        true,
+      ),
+    );
+    expect(stream.readTiming().delayMs).toBe(200);
+
+    await hear(5000, 0);
+    socket().tell(turn(1, [['So', 760, 990]]));
+    expect(stream.readTiming().delayMs).toBe(5210);
+  });
+
+  it('tells the delay of a number that has grown while it was written as one word', async () => {
+    await open();
+    await hear(2500);
+    socket().tell(
+      turn(0, [
+        ['nine', 0, 400],
+        ['one', 500, 900],
+        ['two', 1000, 1400],
+      ]),
+    );
+    expect(stream.readTiming().delayMs).toBe(1100);
+    await hear(3000, 0);
+    socket().tell(turn(0, [['91234.', 0, 2400]], true));
+
+    expect(stream.readTiming().delayMs).toBe(3100);
+  });
+
   it('goes on between two sounds, and never back', async () => {
     await open();
     await hear(100);

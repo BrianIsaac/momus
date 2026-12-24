@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { redact } from '../../../shared/redact/redact';
-import { readMessage, TurnLog } from '../../../src/transcription/turns';
+import { joinTexts, readMessage, TurnLog } from '../../../src/transcription/turns';
 import { listRecordings, readRecording } from '../../fixtures/transcripts/read';
 
 /**
@@ -171,6 +171,60 @@ describe('the text that is redacted', () => {
     expect(text('It was 2019.', 'We left.')).toBe('It was 2019. We left.');
     expect(text('We left.', '40 stayed.')).toBe('We left. 40 stayed.');
     expect(text('It was 12. 34 of us', 'left.')).toBe('It was 12. 34 of us left.');
+  });
+
+  it.each([
+    '',
+    '.',
+    ',',
+    '?',
+    '!',
+    '...',
+    '\u2026',
+    ' ...',
+    ';',
+    ':',
+    '?!',
+    '."',
+    '?\u201d',
+    '-',
+    ' \u2014',
+  ])('has a number that is split by a turn that ends on "%s"', (mark) => {
+    const over = { end_of_turn: true };
+    const { text } = logOf(
+      makeTurn(0, `Call me on 9123${mark}`, over),
+      makeTurn(1, '4567 after six.', over),
+    );
+
+    expect(redact(text)).toBe('Call me on [contact] after six.');
+    expect(redact(joinTexts([`Call me on 912${mark}`, `34${mark}`, '567']))).toBe(
+      'Call me on [contact]',
+    );
+  });
+
+  it.each(['.', '?', '!', '...'])(
+    'makes no telephone number of two ordinary sentences with "%s" between their figures',
+    (mark) => {
+      for (const [one, other] of [
+        ['We grew to 40', '12 of them were engineers.'],
+        ['It was 2019', '2020 was better.'],
+        ['We served 8000', '9000 came a year later.'],
+        ['It cost 4,000,000', '12 people built it.'],
+        ['You can ask me about 2019', '300 people joined.'],
+      ] as const) {
+        const text = joinTexts([one + mark, other]);
+        expect(redact(text)).toBe(text);
+      }
+      expect(redact(joinTexts([`We cut it by 40%${mark}`, '12 of us did.']))).toBe(
+        `We cut it by 40%${mark} 12 of us did.`,
+      );
+    },
+  );
+
+  it('loses two figures that together look like a telephone number, and nothing around them', () => {
+    expect(redact(joinTexts(['I had 6150!', '2019 was better.']))).toBe(
+      'I had [contact] was better.',
+    );
   });
 });
 
