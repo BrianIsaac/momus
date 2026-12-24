@@ -285,6 +285,19 @@ describe('from 90 seconds, on a question that asks for no result', () => {
     expect(driver.nudges.map(({ kind }) => kind)).toEqual(kinds);
   });
 
+  it('holds it back after such a marker also when the pause began before 90 seconds', () => {
+    const words = speak(0, 88_500, 100);
+    const said = { ...NOTHING_SAID, ownPart: 'word1', specifics: 'word2' };
+    const plain = new Driver(said, 400, asks);
+    plain.pause(words, 93_000);
+    const marked = new Driver(said, 400, asks);
+    marked.pause(markResult(words, 80), 93_000);
+
+    expect(plain.nudges.map(({ shownAt }) => shownAt)).toEqual([90_000]);
+    expect(marked.asked).toHaveLength(1);
+    expect(marked.nudges).toEqual([]);
+  });
+
   it.each([
     ['fails', { failure: 'error', reason: 'It broke.' }, 400],
     ['is slow', { said: NOTHING_SAID }, 1_500],
@@ -613,6 +626,19 @@ describe('a call is made only where a nudge could come', () => {
 
     expect(inTime.nudges.map(({ shownAt }) => shownAt)).toEqual([28_000]);
     expect(tooLate.asked).toEqual([]);
+  });
+
+  it.each([
+    { waited: 2_000, calls: 1 },
+    { waited: 2_010, calls: 0 },
+  ])('with $calls calls when nudges are switched on after $waited ms', ({ waited, calls }) => {
+    const driver = new Driver(NOTHING_SAID);
+    driver.engine.setEnabled(false);
+    driver.pause(speak(0, 45_000), 45_000 + waited - 10);
+    driver.engine.setEnabled(true);
+    driver.run(50_000);
+
+    expect(driver.engine.counts.calls).toBe(calls);
   });
 
   it('once a corrected last word leaves the time for one', () => {
