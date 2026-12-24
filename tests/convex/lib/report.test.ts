@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { reportFailedCall } from '../../../convex/lib/report';
+import { postJson, reportFailedCall } from '../../../convex/lib/report';
 
 /** A made-up address, in the form Sentry gives one out. */
 const DSN = 'https://abc123@o1.ingest.example.com/42';
@@ -24,6 +24,76 @@ afterEach(() => {
   vi.restoreAllMocks();
   send.mockReset();
   log.mockReset();
+});
+
+describe('postJson', () => {
+  const REQUEST = {
+    url: 'https://api.example.com/v1/read',
+    authorization: 'YOUR_KEY_HERE',
+    body: { said: WORDS },
+    waitMs: 5000,
+  };
+  const ask = () => postJson('The provider', REQUEST);
+
+  it('posts JSON with the key and reads the JSON of the reply', async () => {
+    send.mockResolvedValue(Response.json({ token: 'a token' }, { status: 201 }));
+
+    await expect(ask()).resolves.toEqual({ status: 201, body: { token: 'a token' } });
+
+    const [url, init] = send.mock.calls[0] ?? expect.fail('nothing was sent');
+    expect(url).toBe(REQUEST.url);
+    expect(init).toMatchObject({ method: 'POST', body: JSON.stringify(REQUEST.body) });
+    expect(init?.headers).toEqual({
+      Authorization: 'YOUR_KEY_HERE',
+      'Content-Type': 'application/json',
+    });
+  });
+
+  it.each([
+    ['refused', 429, async () => new Response(WORDS, { status: 429 }), 'refused the call (429).'],
+    [
+      'unreachable',
+      null,
+      async () => Promise.reject(new TypeError(WORDS)),
+      'could not be reached.',
+    ],
+    ['unreadable', 200, async () => new Response(WORDS), 'gave a reply that cannot be read (200).'],
+  ])('says that a call was %s, and nothing of what was said', async (kind, status, does, why) => {
+    vi.useFakeTimers();
+    send.mockImplementation(does);
+
+    const failure = await ask().catch((error) => error);
+
+    expect(failure).toMatchObject({ kind, status, message: `The provider ${why}` });
+    expect(`${failure.stack}${failure.cause}`).not.toMatch(/Bronagh|Acacia|bill/);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('waits for the whole reply as long as it was told to and no longer', async () => {
+    vi.useFakeTimers();
+    send.mockImplementation(
+      async (_, init) =>
+        new Response(
+          new ReadableStream({
+            start: (stream) =>
+              init?.signal?.addEventListener('abort', () => stream.error(new Error(WORDS))),
+          }),
+        ),
+    );
+    const failed = vi.fn();
+    const asking = ask().catch(failed);
+
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(failed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await asking;
+
+    expect(failed.mock.calls[0]?.[0]).toMatchObject({
+      kind: 'timeout',
+      status: null,
+      message: 'The provider did not reply in time.',
+    });
+  });
 });
 
 describe('reportFailedCall', () => {

@@ -4,6 +4,7 @@ import type { Id } from '../_generated/dataModel';
 import type { ActionCtx } from '../_generated/server';
 import { paidCall } from './paidCall';
 import { toRedacted } from './redacted';
+import { ProviderFailure, postJson } from './report';
 
 /** The settings of the deployment. */
 declare const process: { readonly env: Readonly<Record<string, string | undefined>> };
@@ -88,16 +89,22 @@ export async function readJobPost(
     { service: 'firecrawl_scrape', session, worst: { credit: 1 } },
     async (spent) => {
       spent({ credit: 1 });
-      const body = await scrape(url, apiKey);
+      const { status, body } = await scrape(url, apiKey);
       const bought = read(read(read(body, 'data'), 'metadata'), 'provider');
       const credits = read(bought, 'creditsCost');
       if (typeof credits === 'number' && credits > 1) {
         spent({ credit: credits });
       }
-      return body;
+      return readPage(body, status);
     },
-  );
-  const text = cut(toRedacted(toPlainText(readPage(page))));
+  ).catch((error: unknown) => {
+    throw error instanceof ProviderFailure ? new ConvexError(UNREADABLE) : error;
+  });
+  if (!page || page.markdown.length > MAX_PAGE_LENGTH) {
+    throw new ConvexError(UNREADABLE);
+  }
+  readPublicLink(page.address);
+  const text = cut(toRedacted(toPlainText(page.markdown)));
   if (text.length < MIN_POST_LENGTH) {
     throw new ConvexError(UNREADABLE);
   }
@@ -109,60 +116,56 @@ export async function readJobPost(
  *
  * @param url - The address, already checked.
  * @param apiKey - The key.
- * @returns The JSON of the reply, or undefined when there is none to use.
+ * @returns The HTTP status and the JSON of the reply.
+ * @throws {ProviderFailure} When there is no JSON to read.
  */
-async function scrape(url: string, apiKey: string): Promise<unknown> {
-  const deadline = new AbortController();
-  const timer = setTimeout(() => deadline.abort(), WAIT_MS);
-  try {
-    const response = await fetch(SCRAPE, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      signal: deadline.signal,
-      body: JSON.stringify({
-        url,
-        formats: [{ type: 'markdown', includeLinks: false, includeImages: false }],
-        onlyMainContent: true,
-        parsers: [{ type: 'pdf', maxPages: 1 }],
-        timeout: READ_MS,
-        storeInCache: false,
-      }),
-    });
-    return response.ok ? await response.json() : undefined;
-  } catch {
-    // The reason can repeat the link, so it is not passed on.
-    return undefined;
-  } finally {
-    clearTimeout(timer);
-  }
+async function scrape(url: string, apiKey: string): ReturnType<typeof postJson> {
+  return await postJson('Firecrawl', {
+    url: SCRAPE,
+    authorization: `Bearer ${apiKey}`,
+    body: {
+      url,
+      formats: [{ type: 'markdown', includeLinks: false, includeImages: false }],
+      onlyMainContent: true,
+      parsers: [{ type: 'pdf', maxPages: 1 }],
+      timeout: READ_MS,
+      storeInCache: false,
+    },
+    waitMs: WAIT_MS,
+  });
 }
 
 /**
- * Finds the text of the page in a reply, once the page is known to have loaded and to be public.
+ * Finds the page in a reply. That a page did not load is no failure of Firecrawl.
  *
  * @param body - The JSON of the reply.
- * @throws ConvexError when it did not load, when it led on to an address that is refused, or when the
- *   reply does not say where it led.
+ * @param status - The HTTP status it came with.
+ * @returns The text and where the link led, or null when the page did not load.
+ * @throws {ProviderFailure} When Firecrawl says that it failed, or the reply does not say what it was
+ *   asked for.
  */
-function readPage(body: unknown): string {
+function readPage(
+  body: unknown,
+  status: number,
+): { readonly markdown: string; readonly address: string } | null {
+  if (read(body, 'success') === false) {
+    throw new ProviderFailure('Firecrawl', 'refused', status);
+  }
   const data = read(body, 'data');
   const metadata = read(data, 'metadata');
   const markdown = read(data, 'markdown');
-  const status = read(metadata, 'statusCode');
   const address = read(metadata, 'url');
-  const isLoaded =
-    typeof status === 'number' && ((status >= 200 && status < 300) || status === 304);
-  if (
-    read(body, 'success') !== true ||
-    !isLoaded ||
-    typeof address !== 'string' ||
-    typeof markdown !== 'string' ||
-    markdown.length > MAX_PAGE_LENGTH
-  ) {
-    throw new ConvexError(UNREADABLE);
+  const loaded = read(metadata, 'statusCode');
+  if (read(body, 'success') !== true || typeof loaded !== 'number') {
+    throw new ProviderFailure('Firecrawl', 'unreadable', status);
   }
-  readPublicLink(address);
-  return markdown;
+  if ((loaded < 200 || loaded >= 300) && loaded !== 304) {
+    return null;
+  }
+  if (typeof address !== 'string' || typeof markdown !== 'string') {
+    throw new ProviderFailure('Firecrawl', 'unreadable', status);
+  }
+  return { markdown, address };
 }
 
 /**

@@ -4,6 +4,7 @@ import { internal } from './_generated/api';
 import { action, internalQuery } from './_generated/server';
 import { requireSession } from './lib/owner';
 import { paidCall } from './lib/paidCall';
+import { ProviderFailure, postJson } from './lib/report';
 
 /** The settings of the deployment. */
 declare const process: { readonly env: Readonly<Record<string, string | undefined>> };
@@ -100,31 +101,23 @@ export const findOpenAnswer = internalQuery({
  *
  * @param apiKey - The key of the account.
  * @returns The token.
- * @throws Error when there is none. It says no more than the status, as a reply could repeat the key.
+ * @throws {ProviderFailure} When there is none.
  */
 async function requestToken(apiKey: string): Promise<string> {
-  const patience = new AbortController();
-  const timer = setTimeout(() => patience.abort(), REPLY_MS);
-  try {
-    const response = await fetch(`${TRANSCRIPTION.token}/v1/token`, {
-      method: 'POST',
-      headers: { Authorization: apiKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        product: 'streaming',
-        expires_in_seconds: TOKEN_SECONDS,
-        max_session_duration_seconds: CONNECTION_SECONDS,
-        access: NOTHING_ELSE,
-      }),
-      signal: patience.signal,
-    }).catch(() => null);
-    const reply: unknown = response?.ok ? await response.json().catch(() => null) : null;
-    const made =
-      typeof reply === 'object' && reply !== null && 'token' in reply ? reply.token : null;
-    if (typeof made !== 'string' || made === '') {
-      throw new Error(`AssemblyAI gave no token (${response?.status ?? 'no reply'}).`);
-    }
-    return made;
-  } finally {
-    clearTimeout(timer);
+  const { status, body } = await postJson('AssemblyAI', {
+    url: `${TRANSCRIPTION.token}/v1/token`,
+    authorization: apiKey,
+    body: {
+      product: 'streaming',
+      expires_in_seconds: TOKEN_SECONDS,
+      max_session_duration_seconds: CONNECTION_SECONDS,
+      access: NOTHING_ELSE,
+    },
+    waitMs: REPLY_MS,
+  });
+  const made = typeof body === 'object' && body !== null && 'token' in body ? body.token : null;
+  if (typeof made !== 'string' || made === '') {
+    throw new ProviderFailure('AssemblyAI', 'unreadable', status);
   }
+  return made;
 }

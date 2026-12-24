@@ -7,6 +7,84 @@ declare const process: { readonly env: Readonly<Record<string, string | undefine
 /** How long a report may keep the failure it is about from whoever waits for the call. */
 const PATIENCE_MS = 2000;
 
+/** How a call to a provider can fail, in the words that `readCallCode` knows. */
+export type FailureKind = 'refused' | 'unreachable' | 'unreadable' | 'timeout';
+
+const REASONS: Readonly<Record<FailureKind, string>> = {
+  refused: 'refused the call',
+  unreachable: 'could not be reached',
+  unreadable: 'gave a reply that cannot be read',
+  timeout: 'did not reply in time',
+};
+
+/**
+ * A call to a provider that gave nothing to use. Throw it inside the `Call` of `paidCall`, which
+ * reports its kind and status. Its message is a sentence of our own: what a provider or the network
+ * says can repeat a link or a key, so that is left behind.
+ */
+export class ProviderFailure extends Error {
+  readonly kind: FailureKind;
+  /** The HTTP status, or null when there was none. */
+  readonly status: number | null;
+
+  /**
+   * @param provider - The name of the provider.
+   * @param kind - What went wrong.
+   * @param status - The HTTP status, if there was one.
+   */
+  constructor(provider: string, kind: FailureKind, status: number | null) {
+    super(`${provider} ${REASONS[kind]}${status === null ? '.' : ` (${status}).`}`);
+    this.kind = kind;
+    this.status = status;
+  }
+}
+
+/**
+ * Posts JSON to a provider and reads the JSON of its reply.
+ *
+ * @param provider - The name of the provider, for the message of a failure.
+ * @param request - The address, the value of the `Authorization` header, what to send, and how long
+ *   to wait for the whole reply, in milliseconds.
+ * @returns The HTTP status and the value that was read, which can be anything.
+ * @throws {ProviderFailure} When there is no JSON to read.
+ */
+export async function postJson(
+  provider: string,
+  request: {
+    readonly url: string;
+    readonly authorization: string;
+    readonly body: unknown;
+    readonly waitMs: number;
+  },
+): Promise<{ readonly status: number; readonly body: unknown }> {
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), request.waitMs);
+  let response: Response;
+  let text: string;
+  try {
+    response = await fetch(request.url, {
+      method: 'POST',
+      headers: { Authorization: request.authorization, 'Content-Type': 'application/json' },
+      signal: deadline.signal,
+      body: JSON.stringify(request.body),
+    });
+    text = response.ok ? await response.text() : '';
+  } catch {
+    throw new ProviderFailure(provider, deadline.signal.aborted ? 'timeout' : 'unreachable', null);
+  } finally {
+    clearTimeout(timer);
+  }
+  const { ok, status } = response;
+  if (!ok) {
+    throw new ProviderFailure(provider, 'refused', status);
+  }
+  try {
+    return { status, body: JSON.parse(text) };
+  } catch {
+    throw new ProviderFailure(provider, 'unreadable', status);
+  }
+}
+
 /**
  * Reports a failed call to a provider to Sentry. With no `SENTRY_DSN` it does nothing.
  *
