@@ -271,7 +271,9 @@ export async function removeHolds(ctx: MutationCtx, session: Id<'sessions'>): Pr
     .withIndex('by_session', (q) => q.eq('session', session))
     .collect();
   for (const hold of holds) {
-    await changeHold(ctx, hold, {}, true);
+    if (hold.settledMicros === undefined) {
+      await changeHold(ctx, hold, {}, true);
+    }
     await ctx.db.delete(hold._id);
   }
 }
