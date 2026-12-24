@@ -140,7 +140,7 @@ function oneOf(list: string, form: 'capital' | 'either'): string {
 /** A word with a capital, or in a script that has none, that could be a name. */
 const CAPITAL =
   `(?!(?:${oneOf(NOT_NAMES, 'capital')}|\\p{Lu}{2,})${END})` +
-  `(?:\\p{Lu}\\p{L}+(?:${APOSTROPHE}\\p{Lu}\\p{L}+|-\\p{L}+)*|\\p{Lo}[\\p{Lo}\\p{M}]*)${END}`;
+  `(?:\\p{Lu}(?:${APOSTROPHE}\\p{Lu})?\\p{L}+(?:${APOSTROPHE}\\p{Lu}\\p{L}+|-\\p{L}+)*|\\p{Lo}[\\p{Lo}\\p{M}]*)${END}`;
 const SURNAMES = `(?:${S}(?:(?:van|von|der|den|de|da|del|dos|bin|binte|al|el)${S})*${CAPITAL}){0,2}`;
 const FULL_NAME = `(?:${CAPITAL}${SURNAMES})`;
 
@@ -371,6 +371,7 @@ const TO_NUMBER =
 /** Words that say how to reach somebody. */
 const REACHES = new RegExp(
   `(?<![\\[\\p{L}])(?:(?:call|text|ring|reach|contact|phone|message|whatsapp) (?:me|us|him|her|them)|` +
+    '(?:best|direct|contact|office|work|home) (?:contact |phone )?(?:number|line)|' +
     '(?:get|find|try|catch) (?:me|us) (?:on|at|via)|(?:hold of|touch with) (?:me|us)|' +
     '(?:my|our|his|her|their) (?:(?:work|home|personal|office|direct|new|old|other|contact|mobile|phone|' +
     'cell|telephone|whatsapp) )*(?:number|phone|mobile|cell|cellphone|landline|whatsapp|telegram|' +
@@ -380,7 +381,7 @@ const REACHES = new RegExp(
 /** The same without saying whom, so that a counted thing after the number outweighs them. */
 const CALLS = new RegExp(
   `(?<![\\[\\p{L}])(?:(?<!(?<!\\p{L})(?:the|an?|each|every|per|one|this|that) )(?:call|text|cell|contact|ring)|dial|` +
-    'phone|tel|telephone|mobile|cellphone|handphone|hp|landline|whatsapp|telegram|sms|fax|hotline|' +
+    'phone|ph|mob|tel|telephone|mobile|cellphone|handphone|hp|landline|whatsapp|telegram|sms|fax|hotline|' +
     `helpline)${TO_NUMBER}`,
   'iu',
 );
@@ -389,7 +390,7 @@ const THING = new RegExp(
   '(?:#|[$£€¥₹] ?|(?<![\\p{L}\\p{N}])(?:(?:usd|sgd|gbp|eur|inr|rs|rm)\\.? ?|' +
     '(?:orders?|tickets?|invoices?|prs?|crs?|mrs?|pull requests?|merge requests?|builds?|versions?|' +
     'revisions?|commits?|ports?|pages?|lines|rows|isbn|sku|batch|patent|transactions?|flight|seed|' +
-    'offset|timestamp|checksum|' +
+    'offset|timestamp|checksum|room|code|' +
     '(?:serial|case|claim|part|issue|bug|job|model|reference|item|product|error|tracking) ' +
     '(?=(?:number|no|id|code)))(?: ?(?:number|no|id|code)\\.?(?::| is| was)?| is| was)? ))$',
   'iu',
@@ -402,7 +403,7 @@ const MEASURES = new RegExp(
     '(?:from|between) [$£€]?\\d[\\d., -]*(?: \\p{L}+)? (?:to|and)|' +
     '(?:processed|handled|served|sold|reached|hit|grew|rose|fell|dropped|earned|raised|spent|saved|cost|' +
     'paid|totalled|averaged|peaked|generated|counted|shipped|scored|measured|revenue|profit|turnover|' +
-    'budget|total|count|sum|average|median|population|sales|volume|traffic|load|throughput|balance|' +
+    'budget|bill|costs|expenses|income|total|count|sum|average|median|population|sales|volume|traffic|load|throughput|balance|' +
     'salary|price|score|value|figure|result|output|limit|maximum|minimum)' +
     '(?: (?:was|is|were|are|of|to|at|by|from|about|came|stood|hit|reached|over|up|down)){0,3}):? ))$',
   'iu',
@@ -422,12 +423,12 @@ const NOT_COUNTED =
   'days|weekdays|weekends|mornings|afternoons|evenings|nights|hours|mondays|tuesdays|wednesdays|' +
   'thursdays|fridays|saturdays|sundays';
 const UNITS =
-  'percent|per|k|m|bn|km|kg|cm|mm|ms|[KMGT]B|kWh|MAU|DAU|USD|SGD|GBP|EUR|thousand|million|billion|people|' +
+  'percent|per|k|m|bn|km|kg|cm|mm|ms|[KMGT]B|kWh|MAU|DAU|USD|SGD|GBP|EUR|yen|yuan|won|baht|ringgit|thousand|million|billion|people|' +
   'staff|children|data|hours|days|an? (?:second|minute|hour|day|week|month|quarter|year)(?! \\p{L})|' +
   'in (?:revenue|sales|profit|savings|costs|funding|total|all)';
 /** After a quantity: a unit, or a counted thing with at most two words before it. */
 const COUNTS = new RegExp(
-  `^(?: ?%|\\+? (?:(?:${UNITS})${END}|(?:(?!(?:${NOT_ADJECTIVES})${END})[\\p{L}'’-]+ ){0,2}` +
+  `^(?: ?%|\\+? (?:(?:${UNITS})${END}|(?:(?!(?:${NOT_ADJECTIVES})${END})\\p{L}[\\p{L}\\p{N}'’-]* ){0,2}` +
     `(?!(?:${NOT_ADJECTIVES}|${NOT_COUNTED})${END})\\p{Ll}+(?<!ss|us|is)s${END}))`,
   'u',
 );
@@ -688,7 +689,7 @@ function countTaken(groups: readonly Digits[], start: number, marked: Marked): n
   }
   let upToMost = 0;
   let total = 0;
-  for (const { digits } of groups.slice(start)) {
+  for (const { digits } of groups.slice(start, start + MAX_DIGITS + 2)) {
     total += digits.length;
     if (total > MAX_DIGITS + 2) {
       break;
