@@ -263,6 +263,73 @@ describe('answers and timings nobody would plan for', () => {
   });
 });
 
+describe('a time shown beside a limit', () => {
+  const TOO_LITTLE = 'Words a minute are counted from 2 words and 1 second of speaking.';
+  const LEFT_OUT = 'Silences longer than 1 second are left out.';
+
+  /**
+   * Describes three words, spoken without a silence between them unless one is given.
+   *
+   * @param speakingMs - From the first word to the last, without the silence.
+   * @param silenceMs - The silence before the last word.
+   * @returns The facts.
+   */
+  function describeThreeWords(speakingMs: number, silenceMs = 0): Fact[] {
+    const words = [
+      { text: 'Yes,', start: 600, end: 900 },
+      { text: 'I', start: 900, end: 1100 },
+      { text: 'did.', start: 1100 + silenceMs, end: 600 + speakingMs + silenceMs },
+    ];
+    return describeDelivery(measureDelivery({ words, specifics: null, countFillers: true }));
+  }
+
+  it.each([
+    [949, '3 words in 0.9 seconds of speaking.', TOO_LITTLE],
+    [950, '3 words in 0.9 seconds of speaking.', TOO_LITTLE],
+    [960, '3 words in 0.9 seconds of speaking.', TOO_LITTLE],
+    [999, '3 words in 0.9 seconds of speaking.', TOO_LITTLE],
+    [999.9, '3 words in 0.9 seconds of speaking.', TOO_LITTLE],
+    [1000, '3 words in 1 second of speaking, which is 180 words a minute.', LEFT_OUT],
+    [1001, '3 words in 1 second of speaking, which is 180 words a minute.', LEFT_OUT],
+  ])('never reads as the second of speaking it fell short of, at %d ms', (ms, sentence, note) => {
+    expect(describeThreeWords(ms)[0]).toMatchObject({ sentence, note });
+  });
+
+  it.each([
+    [1000, '3 words in 2 seconds of speaking, which is 90 words a minute.'],
+    [1001, '3 words in 1 second of speaking, which is 180 words a minute.'],
+  ])(
+    'leaves out a silence only when it is longer than the second named, at %d ms',
+    (ms, sentence) => {
+      const [pace, pauses] = describeThreeWords(1000, ms);
+
+      expect(pace).toMatchObject({ sentence, note: LEFT_OUT });
+      expect(pauses?.sentence).toBe('No pause of 2 seconds or longer between words.');
+    },
+  );
+
+  it.each([
+    [1949, 'No pause of 2 seconds or longer between words.', []],
+    [1950, 'No pause of 2 seconds or longer between words.', []],
+    [1999, 'No pause of 2 seconds or longer between words.', []],
+    [
+      2000,
+      '1 pause of 2 seconds or longer. It lasted 2 seconds.',
+      ['2 seconds between “I” and “did.”'],
+    ],
+    [
+      2001,
+      '1 pause of 2 seconds or longer. It lasted 2 seconds.',
+      ['2 seconds between “I” and “did.”'],
+    ],
+  ])(
+    'gives the length of a pause only from the two seconds named, at %d ms',
+    (ms, sentence, from) => {
+      expect(describeThreeWords(1000, ms)[1]).toMatchObject({ sentence, from });
+    },
+  );
+});
+
 describe('every sentence', () => {
   const JUDGING =
     /confiden|nerv|fluen|\b(good|great|well|poor|bad|strong|weak|clear|better|best|worse|worst|too|only|just|score|rating|mark|average|most people|other people|normal|ideal|should)\b/i;

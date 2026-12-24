@@ -21,13 +21,17 @@ export interface Fact {
 }
 
 /**
- * Writes a length of time.
+ * Writes a length of time. A time that falls short of a limit named beside it is never rounded up to
+ * that limit: 960 ms beside a limit of one second is "0.9 seconds".
  *
  * @param ms - The time in milliseconds.
+ * @param limitMs - The limit the reader sees beside it, if there is one.
  * @returns Seconds, to a tenth, such as "3.2 seconds".
  */
-function seconds(ms: number): string {
-  return plural(Math.round(ms / 100) / 10, 'second');
+function seconds(ms: number, limitMs = 0): string {
+  const nearest = Math.round(ms / 100) * 100;
+  const shown = ms < limitMs && nearest >= limitMs ? Math.floor(ms / 100) * 100 : nearest;
+  return plural(shown / 1000, 'second');
 }
 
 /**
@@ -68,7 +72,7 @@ function quoted(words: string): string {
  * @returns The fact, without words a minute when there is too little to count from.
  */
 function describePace({ wordCount, speakingMs, wordsPerMinute, ends }: Delivery): Fact {
-  const counted = `${plural(wordCount, 'word')} in ${seconds(speakingMs)} of speaking`;
+  const counted = `${plural(wordCount, 'word')} in ${seconds(speakingMs, PACE_NEEDS.speakingMs)} of speaking`;
   const needs = `${plural(PACE_NEEDS.words, 'word')} and ${seconds(PACE_NEEDS.speakingMs)}`;
   return {
     label: 'Pace',

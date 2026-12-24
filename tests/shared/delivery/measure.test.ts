@@ -256,6 +256,11 @@ describe('phrases', () => {
     ]);
   });
 
+  it('finds one written in full-width letters', () => {
+    expect(fillersIn('ＵＭ, it was late.')).toEqual(['um']);
+    expect(hedgesIn('Ｍａｙｂｅ it was late.')).toEqual(['maybe']);
+  });
+
   it('counts a phrase each time, in the order they were said', () => {
     expect(fillersIn('uh um um uh')).toEqual(['uh', 'um', 'um', 'uh']);
   });
