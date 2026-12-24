@@ -1,0 +1,352 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  classifyGaze,
+  continueLook,
+  type Direction,
+  isLookDone,
+  type Look,
+} from '../../shared/gaze/classify';
+import {
+  type GazeGap,
+  type GazeMeasures,
+  type GazeTally,
+  startGazeTally,
+} from '../../shared/gaze/summarise';
+import { readConsent } from '../session/consent';
+import { type FaceReader, loadFaceReader } from './faceLandmarker';
+
+/** Ten readings a second. */
+const READ_EVERY_MS = 100;
+/** The time to look up from the button before the three-second look is measured. */
+const LOOK_UP_MS = 1000;
+/** How long no face has to be found before the person is told. */
+const TELL_NO_FACE_MS = 1000;
+/** A tab out of sight for this long is taken to have been left. */
+export const LEFT_AFTER_MS = 10_000;
+
+/** What the camera is doing, or why it is off although it was asked for. */
+export type CameraState = 'off' | 'opening' | 'loading' | 'on' | CameraProblem;
+export type CameraProblem = 'refused' | 'missing' | 'busy' | 'stopped' | 'failed' | 'left';
+
+/** What the preview needs to know. */
+export interface CameraView {
+  readonly state: CameraState;
+  /** False once no face has been found for a while. */
+  readonly hasFace: boolean;
+  readonly look: 'todo' | 'looking' | 'done';
+  readonly isAnswering: boolean;
+}
+
+/** The camera, as the preview uses it. */
+export interface Camera extends CameraView {
+  /** Shows the picture in a video, which is also where it is read from. */
+  showIn(video: HTMLVideoElement | null): void;
+  /** Starts the three-second look at the camera, or takes it again. */
+  startLook(): void;
+  /** Asks for the camera again after a problem. */
+  tryAgain(): void;
+}
+
+/** What the camera is wanted for, and who is told what was counted. */
+export interface CameraUse {
+  /** Whether the camera may be on. It is opened only when the consent record says yes as well. */
+  readonly isWanted: boolean;
+  /** The number of the question being answered, or null. */
+  readonly answering: number | null;
+  /** Given what was counted when an answer ends. Not called for a person who said no to the camera. */
+  readonly onCounted: (question: number, counted: GazeMeasures | GazeGap) => void;
+  /** Loads what finds a face. Tests give their own. */
+  readonly load?: () => Promise<FaceReader>;
+}
+
+const OFF: CameraView = { state: 'off', hasFace: true, look: 'todo', isAnswering: false };
+
+/**
+ * Runs the camera: opens it once it is wanted and agreed to, counts each answer, and turns it off.
+ *
+ * The camera goes off when an answer ends, when it is no longer wanted, when the tab is closed or left
+ * out of sight, and when consent is withdrawn. After an answer it comes back on for the next one, or
+ * when `isWanted` has been false in between.
+ *
+ * @param use - What the camera is wanted for.
+ * @returns The camera, to give to the preview. Without a preview nothing can be read.
+ */
+export function useCamera({ isWanted, answering, onCounted, load }: CameraUse): Camera {
+  const [view, setView] = useState(OFF);
+  const tell = useRef(onCounted);
+  const [camera] = useState(() =>
+    createCamera(setView, (...counted) => tell.current(...counted), load ?? loadFaceReader),
+  );
+
+  useEffect(() => {
+    tell.current = onCounted;
+  }, [onCounted]);
+  useEffect(() => camera.start(), [camera]);
+  useEffect(() => camera.use(isWanted, answering), [camera, isWanted, answering]);
+
+  return { ...view, ...camera.controls };
+}
+
+/**
+ * Makes the camera behind the hook. What it holds between two pictures is the average direction of the
+ * three-second look and the counts of the answer that is going on, and nothing else that was measured.
+ *
+ * @param show - Given every change of what the preview shows.
+ * @param tell - Given what was counted in an answer.
+ * @param load - Loads what finds a face.
+ */
+function createCamera(
+  show: (view: CameraView) => void,
+  tell: CameraUse['onCounted'],
+  load: () => Promise<FaceReader>,
+) {
+  let view = OFF;
+  let isWanted = false;
+  let answering: number | null = null;
+  let video: HTMLVideoElement | null = null;
+  /** Goes up each time the camera is opened or closed, so that what arrives late can tell. */
+  let opening = 0;
+  let stream: MediaStream | null = null;
+  let reader: FaceReader | null = null;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let leaving: ReturnType<typeof setTimeout> | undefined;
+
+  let lookedAt: Direction | null = null;
+  let look: { readonly fromMs: number; soFar: Look | null } | null = null;
+  let tally: GazeTally | null = null;
+  let lastFaceMs = 0;
+  /** The place in the video of the last picture read, so that one that stands still is not read twice. */
+  let lastPicture = -1;
+
+  const update = (change: Partial<CameraView>): void => {
+    const next = { ...view, ...change };
+    if (Object.entries(next).some(([name, value]) => view[name as keyof CameraView] !== value)) {
+      view = next;
+      show(view);
+    }
+  };
+
+  const stopLook = (): void => {
+    look = null;
+    update({ look: lookedAt ? 'done' : 'todo' });
+  };
+
+  const close = (state: CameraState): void => {
+    opening += 1;
+    clearInterval(timer);
+    for (const track of stream?.getTracks() ?? []) {
+      track.stop();
+    }
+    stream = null;
+    if (video) {
+      video.srcObject = null;
+    }
+    const closing = reader;
+    reader = null;
+    lastPicture = -1;
+    stopLook();
+    update({ state, hasFace: true });
+    closing?.close();
+  };
+
+  /** Lets go of everything that was measured, and turns the camera off. */
+  const forget = (): void => {
+    lookedAt = null;
+    tally = null;
+    close('off');
+  };
+
+  const read = (): void => {
+    if (!readConsent().camera) {
+      forget();
+      return;
+    }
+    if (!reader || !video || document.hidden || video.readyState < video.HAVE_CURRENT_DATA) {
+      return;
+    }
+    if (video.currentTime === lastPicture) {
+      return;
+    }
+    lastPicture = video.currentTime;
+    const atMs = performance.now();
+    let seen: Direction | null;
+    try {
+      seen = reader.read(video, atMs);
+    } catch {
+      close('failed');
+      return;
+    }
+    if (seen) {
+      lastFaceMs = atMs;
+    }
+    update({ hasFace: atMs - lastFaceMs < TELL_NO_FACE_MS });
+    if (look && atMs >= look.fromMs) {
+      look.soFar = continueLook(look.soFar, seen, atMs);
+      if (look.soFar && isLookDone(look.soFar)) {
+        lookedAt = look.soFar.average;
+        stopLook();
+      }
+    }
+    if (tally && lookedAt) {
+      tally.addGaze(classifyGaze(seen, lookedAt), atMs);
+    }
+  };
+
+  const open = async (): Promise<void> => {
+    close('off');
+    if (!readConsent().camera) {
+      forget();
+      return;
+    }
+    const mine = opening;
+    const isStale = (): boolean => mine !== opening;
+    update({ state: 'opening' });
+    timer = setInterval(read, READ_EVERY_MS);
+    let opened: MediaStream;
+    try {
+      opened = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+      });
+    } catch (error) {
+      if (!isStale()) {
+        close(nameProblem(error));
+      }
+      return;
+    }
+    if (isStale() || !readConsent().camera) {
+      for (const track of opened.getTracks()) {
+        track.stop();
+      }
+      if (!isStale()) {
+        forget();
+      }
+      return;
+    }
+    stream = opened;
+    for (const track of opened.getTracks()) {
+      track.addEventListener('ended', () => {
+        if (!isStale()) {
+          close('stopped');
+        }
+      });
+    }
+    controls.showIn(video);
+    update({ state: 'loading' });
+    try {
+      const loaded = await load();
+      if (isStale()) {
+        loaded.close();
+        return;
+      }
+      reader = loaded;
+      lastFaceMs = performance.now();
+      update({ state: 'on' });
+    } catch {
+      if (!isStale()) {
+        close('failed');
+      }
+    }
+  };
+
+  const endAnswer = (): void => {
+    const counted = tally?.finishGaze(performance.now());
+    tally = null;
+    close('off');
+    if (!readConsent().camera) {
+      forget();
+    } else if (counted && answering !== null) {
+      tell(answering, lookedAt ? counted : 'noLookAtCamera');
+    }
+  };
+
+  const controls = {
+    showIn(shown: HTMLVideoElement | null): void {
+      video = shown;
+      if (video) {
+        video.srcObject = stream;
+      }
+    },
+    startLook(): void {
+      if (view.state === 'on' && !view.isAnswering) {
+        look = { fromMs: performance.now() + LOOK_UP_MS, soFar: null };
+        update({ look: 'looking' });
+      }
+    },
+    tryAgain(): void {
+      if (isWanted) {
+        void open();
+      }
+    },
+  };
+
+  const watchTab = (): void => {
+    clearTimeout(leaving);
+    if (document.hidden) {
+      leaving = setTimeout(leave, LEFT_AFTER_MS);
+    }
+  };
+  const leave = (): void => {
+    if (stream || view.state === 'opening') {
+      close('left');
+    }
+  };
+
+  return {
+    controls,
+    /** Watches the tab until the page takes the camera down again. */
+    start(): () => void {
+      document.addEventListener('visibilitychange', watchTab);
+      window.addEventListener('pagehide', leave);
+      return () => {
+        document.removeEventListener('visibilitychange', watchTab);
+        window.removeEventListener('pagehide', leave);
+        clearTimeout(leaving);
+        isWanted = false;
+        answering = null;
+        forget();
+      };
+    },
+    /** Takes in what the camera is wanted for now. */
+    use(nowWanted: boolean, nowAnswering: number | null): void {
+      if (answering !== null && nowAnswering !== answering) {
+        endAnswer();
+      }
+      const starts = nowAnswering !== null && nowAnswering !== answering;
+      const isAsked = nowWanted && (!isWanted || starts);
+      isWanted = nowWanted;
+      answering = nowAnswering;
+      if (starts) {
+        stopLook();
+        tally = isWanted && readConsent().camera ? startGazeTally(performance.now()) : null;
+      }
+      update({ isAnswering: answering !== null });
+      if (!isWanted) {
+        close('off');
+      } else if (isAsked && !stream && view.state !== 'opening') {
+        void open();
+      }
+    },
+  };
+}
+
+/**
+ * Tells why a browser did not open the camera.
+ *
+ * @param error - What it threw.
+ */
+function nameProblem(error: unknown): CameraProblem {
+  switch (error instanceof Error ? error.name : '') {
+    case 'NotAllowedError':
+    case 'SecurityError':
+      return 'refused';
+    case 'NotFoundError':
+    case 'OverconstrainedError':
+      return 'missing';
+    case 'NotReadableError':
+    case 'AbortError':
+      return 'busy';
+    default:
+      return 'failed';
+  }
+}
