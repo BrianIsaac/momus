@@ -475,6 +475,7 @@ describe('redact, on chains that are found one link at a time', () => {
       ...['Mark Obi and ', 'May and ', 'Grace Lee Tan and ', 'Will de Souza and Mark and '],
       ...['May Okafor and Mark, ', 'Mark Obi & ', 'Hope al-Sayed and\u00a0', 'May 王 and Obi and '],
       ...['5550199 or ', '91234567.', '@foo_1', 'jane@foo_1', 'com.', 'Mark@foo_1 and '],
+      ...['Sarah Mark Health and '],
     ];
     const ends = ['Sarah.', 'I left.', 'May Obi said so.', 'nobody.', ''];
     for (const link of links) {
@@ -486,6 +487,16 @@ describe('redact, on chains that are found one link at a time', () => {
         }
       }
     }
+  });
+
+  it.each([
+    [
+      'We met Sarah and May Okafor Rob S/O Kumar and Mark Obi and Sarah.',
+      'We met [name] and [name] S/O Kumar and [name] and [name].',
+    ],
+    ['I told May Okafor Rob Obi and I left.', 'I told [name] [name] and I left.'],
+  ])('takes from "%s" what it took link by link', (given, left) => {
+    expect(redact(given)).toBe(left);
   });
 
   it.each(['@foo_1', '91234567.'])(

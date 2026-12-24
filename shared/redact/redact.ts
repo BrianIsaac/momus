@@ -2,11 +2,17 @@ const NAME_MARK = '[name]';
 const CONTACT_MARK = '[contact]';
 
 /**
- * The most times the rules are applied. A name that is found can show that its neighbour is one too,
- * so they are applied until nothing changes. Ordinary text settles in two or three; the bound only
- * makes sure that it ends.
+ * How many times the rules may be applied to any text, however long it is. A name that is found can
+ * show that its neighbour is one too, so they are applied until nothing changes. Ordinary text
+ * settles in two or three.
  */
 export const MAX_PASSES = 10;
+/**
+ * How many characters the rules may read in all before a text that has had `MAX_PASSES` and still
+ * changes is given up. It bounds the time that a text made to be slow can take: one of 1,000
+ * characters may have about 100 passes, and one of 10,000 about 10.
+ */
+const MAX_READ = 100_000;
 
 /** What the page knows and the backend does not. */
 export interface RedactOptions {
@@ -525,6 +531,18 @@ type Marked = 'contact' | 'figure' | 'nothing';
 const NEXT = `(?:,${S}(?:and${S})?|${S}(?:and|&)${S})`;
 const DOUBTFUL = `${DOUBTFUL_NAME}${END}${NOT_FIRM}${SURNAMES}`;
 
+/** What follows the last of several joined names and shows that all of them are names. */
+const JOINED_SIGN = `${S}(?:and${S}I|and${S}\\[name\\]|said|told|asked${S}me|suggested|agreed)(?![\\p{L}\\p{N}_])`;
+/**
+ * As in "Mark Obi and May and I": a name that is also a word, before a sure sign or before "and" and
+ * another such name. The groups are its surnames and, when what follows is no sign by itself, the
+ * "and".
+ */
+const JOINED_NAME = new RegExp(
+  `${START}${DOUBTFUL_NAME}(${SURNAMES})(?=${JOINED_SIGN}|(${S}and${S})${DOUBTFUL_NAME}${END})`,
+  'gu',
+);
+
 /** Several names in a row. The first group is kept, and every name in the second is replaced. */
 interface NameList {
   readonly list: RegExp;
@@ -597,11 +615,6 @@ const NAMES: readonly Rule[] = [
     NAME_MARK,
     `${START}(?<!${START}(?:St|Saint|San|Santa|São|Sao)\\.?${S})${NOT_EMPLOYER}${FIRST_NAME}${END}${NOT_FIRM}${SURNAMES}`,
   ),
-  rule(
-    NAME_MARK,
-    `${START}${DOUBTFUL_NAME}${SURNAMES}` +
-      `(?=(?:${S}and${S}${DOUBTFUL_NAME}${END})*${S}(?:and${S}I|and${S}\\[name\\]|said|told|asked${S}me|suggested|agreed)(?![\\p{L}\\p{N}_]))`,
-  ),
 ];
 
 /**
@@ -609,7 +622,8 @@ const NAMES: readonly Rule[] = [
  *
  * It goes by the words around a name, by a list of first names and by the shape of an address or a
  * number. It misses some: a rare name with nothing around it to announce it stays. Doing it twice
- * changes nothing more, so the page and the backend can both do it and hold the same words.
+ * changes nothing more, so the page and the backend can both do it and hold the same words. A long
+ * text made of links that are found one at a time is given up, and only `[contact]` is left of it.
  *
  * @param text - What was said or typed.
  * @param options - What else is known.
@@ -622,10 +636,12 @@ export function redact(text: string, options: RedactOptions = {}): string {
 /**
  * Applies the rules until the text stops changing.
  *
+ * Every pass that changes something removes a part of what was said, so it always ends. A text that
+ * takes too much work is replaced as a whole, because what is left of it may still hold a name.
+ *
  * @param text - What was said or typed.
  * @param options - What else is known.
- * @returns The text, and how many times the rules were applied. The last time changed nothing, unless
- *   that was `MAX_PASSES` times.
+ * @returns The text, which the rules leave as it is, and how many times they were applied.
  */
 export function settle(
   text: string,
@@ -633,10 +649,15 @@ export function settle(
 ): { readonly text: string; readonly passes: number } {
   const own = ownNamePattern(ownName);
   let before = text.normalize('NFC');
+  let read = 0;
   for (let passes = 1; ; passes += 1) {
     const after = applyAll(before, own);
-    if (after === before || passes === MAX_PASSES) {
+    if (after === before) {
       return { text: after, passes };
+    }
+    read += before.length;
+    if (passes >= MAX_PASSES && read >= MAX_READ) {
+      return { text: CONTACT_MARK, passes };
     }
     before = after;
   }
@@ -667,7 +688,9 @@ function applyAll(text: string, own: RegExp | null): string {
   }
   left = applyList(left, COLLEAGUES);
   left = applyRules(left, NAMES);
-  return applyList(left, DOUBTFUL_LIST);
+  left = redactJoined(left, 'first names');
+  left = applyList(left, DOUBTFUL_LIST);
+  return redactJoined(left, 'full names');
 }
 
 /**
@@ -681,6 +704,29 @@ function applyList(text: string, { list, name }: NameList): string {
     list,
     (_whole, before: string, found: string) => before + found.replace(name, NAME_MARK),
   );
+}
+
+/**
+ * Replaces names that are also words and are joined to one another by "and" up to a sure sign. It
+ * goes from the last to the first, so that a chain of any length is taken at once.
+ *
+ * @param text - The text to change.
+ * @param through - Which names a chain may run through. Lists are looked for between the two, because
+ *   a name that stands in a list ends where the list says.
+ */
+function redactJoined(text: string, through: 'first names' | 'full names'): string {
+  let left = text;
+  let sure = -1;
+  for (const { 0: found, 1: surnames, 2: and, index } of [
+    ...text.matchAll(JOINED_NAME),
+  ].reverse()) {
+    const end = index + found.length;
+    if (and === undefined || end + and.length === sure) {
+      left = left.slice(0, index) + NAME_MARK + left.slice(end);
+      sure = through === 'full names' || surnames === '' ? index : -1;
+    }
+  }
+  return left;
 }
 
 /**
@@ -911,6 +957,7 @@ function isDate(groups: readonly Digits[]): boolean {
  *
  * A part that is also a word, such as "Will", counts only with a capital. A part that is a small
  * word, such as "So", counts only with a capital inside a sentence, or within the whole name.
+ * The marks are left alone, or somebody called "Name" would be marked again in every pass.
  *
  * @param ownName - The name as typed.
  * @returns The pattern, or null when no name was given.
@@ -934,7 +981,7 @@ function ownNamePattern(ownName: string): RegExp | null {
     });
   const whole = parts.map(inAnyCase).join('\\s+');
   const any = [whole, ...forms].join('|');
-  return new RegExp(`${START}(?:${any})(?:${S}(?:${any}))*${END}`, 'gu');
+  return new RegExp(`${START}(?!(?:name|contact)\\])(?:${any})(?:${S}(?:${any}))*${END}`, 'gu');
 }
 
 /**
