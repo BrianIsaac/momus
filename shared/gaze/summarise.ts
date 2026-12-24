@@ -37,10 +37,8 @@ const GAZE_SEEN_SHARE = 0.9;
  * @returns The count.
  */
 export function startGazeTally(startMs: number): GazeTally {
-  // Whole milliseconds, so that sums taken in another order still come to the same.
-  const fromMs = Math.round(startMs);
-  let seenMs = 0;
   let facedMs = 0;
+  let awayMs = 0;
   let absentMs = 0;
   let awayTimes = 0;
   let last: { readonly gaze: Gaze; readonly atMs: number } | null = null;
@@ -53,8 +51,9 @@ export function startGazeTally(startMs: number): GazeTally {
       facedMs += run.ms;
     } else if (run?.gaze === 'absent') {
       absentMs += run.ms;
-    } else if (run && run.ms > LOOKED_AWAY_MS) {
-      awayTimes += 1;
+    } else if (run) {
+      awayMs += run.ms;
+      awayTimes += run.ms > LOOKED_AWAY_MS ? 1 : 0;
     }
     run = null;
   };
@@ -67,7 +66,6 @@ export function startGazeTally(startMs: number): GazeTally {
   };
 
   const spend = (gaze: Gaze, ms: number): void => {
-    seenMs += ms;
     run ??= { gaze, ms: 0 };
     if (gaze === run.gaze) {
       takeBack();
@@ -98,17 +96,17 @@ export function startGazeTally(startMs: number): GazeTally {
   };
 
   return {
-    addGaze(gaze, readMs) {
-      const atMs = Math.round(readMs);
+    addGaze(gaze, atMs) {
       passTime(atMs);
       last = { gaze, atMs };
     },
-    finishGaze(endMs) {
-      const atMs = Math.round(endMs);
+    finishGaze(atMs) {
       passTime(atMs);
       takeBack();
       endRun();
-      if (seenMs === 0 || seenMs < (atMs - fromMs) * GAZE_SEEN_SHARE) {
+      // Added up here from the same sums, so that an answer spent facing the camera is exactly 100%.
+      const seenMs = facedMs + awayMs + absentMs;
+      if (seenMs === 0 || seenMs < (atMs - startMs) * GAZE_SEEN_SHARE) {
         return 'tooLittleSeen';
       }
       const facedCameraPercent = toGazePercent(facedMs / seenMs);

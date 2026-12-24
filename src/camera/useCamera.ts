@@ -163,9 +163,8 @@ function createCamera(
     closing?.close();
   };
 
-  /** Lets go of everything that was measured, and turns the camera off. */
+  /** Turns the camera off and drops the count. The look goes with the consent: see `readLook`. */
   const forget = (): void => {
-    keptLook = null;
     tally = null;
     close('off');
   };
@@ -340,7 +339,7 @@ function createCamera(
         endAnswer()?.();
       }
       const starts = nowAnswering !== null && nowAnswering !== answering;
-      const isAsked = nowWanted && (!isWanted || starts);
+      const isAsked = !isWanted || starts;
       isWanted = nowWanted;
       answering = nowAnswering;
       if (starts) {
