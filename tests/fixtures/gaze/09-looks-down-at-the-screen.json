@@ -1,0 +1,21 @@
+{
+  "worked": "10 s with the head 8 degrees and the eyes 12 degrees below the look",
+  "look": {
+    "matrix": [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0, -1.8, -39, 1],
+    "eyes": [0.3, 0.3, 0.05, 0.05, 0.05, 0.05, 0.03, 0.03]
+  },
+  "answer": [
+    {
+      "ms": 10000,
+      "matrix": [
+        1.0, 0.0, 0.0, 0.0, 0.0, 0.9903, 0.1392, 0.0, 0.0, -0.1392, 0.9903, 0.0, 0, -1.8, -39, 1
+      ],
+      "eyes": [0.7, 0.7, 0.05, 0.05, 0.05, 0.05, 0.03, 0.03]
+    }
+  ],
+  "sentences": [
+    "Faced the camera for 100% of this answer",
+    "Looked away for more than three seconds, 0 times",
+    "Out of the picture for 0% of this answer"
+  ]
+}

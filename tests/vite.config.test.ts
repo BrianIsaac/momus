@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build, createServer, type InlineConfig, type Rolldown } from 'vite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { contentPolicy } from '../shared/policy/contentPolicy.ts';
-import config, { listPages, writePolicy } from '../vite.config';
+import config, { copyFaceEngine, listPages, writePolicy } from '../vite.config';
 
 const ADDRESSES = {
   convexUrl: 'https://made-up-otter-1.convex.cloud',
@@ -146,6 +146,66 @@ describe('writePolicy', () => {
     await server.close();
 
     expect(html).not.toContain('Content-Security-Policy');
+  });
+});
+
+describe('copyFaceEngine', () => {
+  const PACKAGE = 'node_modules/@mediapipe/tasks-vision';
+  const COPIES = [
+    ['mediapipe/vision_wasm_internal.js', 'wasm/vision_wasm_internal.js', 'text/javascript'],
+    ['mediapipe/vision_wasm_internal.wasm', 'wasm/vision_wasm_internal.wasm', 'application/wasm'],
+    ['mediapipe/LICENSE', 'LICENSE', 'text/plain'],
+    ['mediapipe/NOTICE', 'NOTICE', 'text/plain'],
+  ] as const;
+
+  it('puts the engine and its licence into the build, unchanged', async () => {
+    writeFileSync(join(root, 'index.html'), '<head></head>');
+    const outDir = join(root, 'dist');
+    await build({
+      configFile: false,
+      root,
+      plugins: [copyFaceEngine()],
+      logLevel: 'silent',
+      build: { outDir },
+    });
+
+    for (const [name, source] of COPIES) {
+      const isSame = readFileSync(join(outDir, name)).equals(readFileSync(join(PACKAGE, source)));
+      expect(isSame, name).toBe(true);
+    }
+  });
+
+  it('is part of the build of the page', () => {
+    const plugins = config({ command: 'build', mode: 'production' }).plugins?.flat() ?? [];
+
+    expect(plugins.map((plugin) => plugin && 'name' in plugin && plugin.name)).toContain(
+      copyFaceEngine().name,
+    );
+  });
+
+  it('gives the development server the same files, and leaves it the rest', async () => {
+    const server = await createServer({
+      configFile: false,
+      root,
+      plugins: [copyFaceEngine()],
+      logLevel: 'silent',
+      server: { host: '127.0.0.1', port: 0, ws: false },
+    });
+    await server.listen();
+    const address = server.httpServer?.address();
+    const base = `http://127.0.0.1:${typeof address === 'object' ? address?.port : ''}`;
+
+    for (const [name, source, type] of COPIES) {
+      const reply = await fetch(`${base}/${name}?x`);
+      expect(reply.headers.get('content-type')).toBe(type);
+      const isSame = Buffer.from(await reply.arrayBuffer()).equals(
+        readFileSync(join(PACKAGE, source)),
+      );
+      expect(isSame, name).toBe(true);
+    }
+    const other = await fetch(`${base}/mediapipe/other.js`);
+    expect(other.headers.get('content-type')).not.toBe('application/wasm');
+    await server.close();
   });
 });
 

@@ -1,0 +1,27 @@
+.camera {
+  margin-top: 2rem;
+}
+
+/* The picture is turned round, as in a mirror. Only the page does this: the camera is read as it is. */
+.camera-picture {
+  display: block;
+  width: min(100%, 20rem);
+  aspect-ratio: 4 / 3;
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+  background: var(--rule);
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+.camera-picture[hidden] {
+  display: none;
+}
+
+.camera-line {
+  margin: 0.75rem 0 0;
+}
+
+.camera button {
+  margin-top: 0.75rem;
+}

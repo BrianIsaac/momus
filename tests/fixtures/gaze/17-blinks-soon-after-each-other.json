@@ -1,0 +1,29 @@
+{
+  "worked": "20 s of facing with a blink of 0.2 s in every second, the eyes read as pointing down",
+  "look": {
+    "matrix": [1.0, 0, -0.0, 0, 0, 1, 0, 0, 0.0, 0, 1.0, 0, 0, -1.8, -39, 1],
+    "eyes": [0.3, 0.3, 0.05, 0.05, 0.05, 0.05, 0.03, 0.03]
+  },
+  "answer": [
+    {
+      "repeat": 20,
+      "answer": [
+        {
+          "ms": 800,
+          "matrix": [1.0, 0, -0.0, 0, 0, 1, 0, 0, 0.0, 0, 1.0, 0, 0, -1.8, -39, 1],
+          "eyes": [0.3, 0.3, 0.05, 0.05, 0.05, 0.05, 0.03, 0.03]
+        },
+        {
+          "ms": 200,
+          "matrix": [1.0, 0, -0.0, 0, 0, 1, 0, 0, 0.0, 0, 1.0, 0, 0, -1.8, -39, 1],
+          "eyes": [1.2, 1.2, 0.05, 0.05, 0.05, 0.05, 0.03, 0.03]
+        }
+      ]
+    }
+  ],
+  "sentences": [
+    "Faced the camera for 100% of this answer",
+    "Looked away for more than three seconds, 0 times",
+    "Out of the picture for 0% of this answer"
+  ]
+}
