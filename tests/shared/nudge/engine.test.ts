@@ -109,6 +109,25 @@ class Driver {
   }
 }
 
+/**
+ * Plays somebody who takes a breath of 800 ms at a steady interval, then stops talking.
+ *
+ * @param driver - The driver to play it on.
+ * @param every - The time from one breath to the next.
+ * @param breaths - How many breaths come before the last pause.
+ * @param rest - How long the last pause is played for.
+ * @returns The words. The first is `part0x0`: stretch 0, word 0.
+ */
+function breathe(driver: Driver, every: number, breaths: number, rest = 3_000): Word[] {
+  let words: Word[] = [];
+  for (let index = 0; index <= breaths; index++) {
+    const until = (index + 1) * every - 800;
+    words = [...words, ...speak(index * every, until, 15, `part${index}x`)];
+    driver.pause(words, until + (index < breaths ? 790 : rest));
+  }
+  return words;
+}
+
 describe('a stall with a part missing', () => {
   it('shows the nudge once the silence is long enough, whichever is slower', () => {
     const quick = new Driver(NOTHING_SAID, 100);
@@ -660,17 +679,172 @@ describe('a call is made only where a nudge could come', () => {
   ])('so a breath every $every ms leaves a call for the real pause', (speaker) => {
     const { every, breaths, calls } = speaker;
     const driver = new Driver(NOTHING_SAID);
-    let words: Word[] = [];
-    for (let index = 0; index <= breaths; index++) {
-      const until = (index + 1) * every - 800;
-      words = [...words, ...speak(index * every, until, 15, `part${index}x`)];
-      driver.pause(words, until + (index < breaths ? 790 : 3_000));
-    }
+    const words = breathe(driver, every, breaths);
 
     expect(driver.nudges.map(({ kind, afterWord }) => [kind, afterWord])).toEqual([
       ['wrap_up', words.length - 1],
     ]);
     expect(driver.engine.counts.calls).toBe(calls);
+  });
+});
+
+describe('what earlier replies found', () => {
+  const OWN_PART = { ownPart: 'part0x1 part0x2' };
+  const SPECIFICS = { specifics: 'part0x4' };
+  const RESULT = { result: 'part0x7 part0x8' };
+  const ALL_SAID_IN_WORDS: Said = { ownPart: 'word1', specifics: 'word2', result: 'word3' };
+  const ALL_SAID: Said = { ...OWN_PART, ...SPECIFICS, ...RESULT };
+  /** With a breath every 5 seconds: when the judge would be asked at each, from the first on. */
+  const AT_EACH_BREATH = Array.from({ length: 15 }, (_, index) => 24_800 + index * 5_000);
+
+  it('spares every breath before 90 seconds once all is said, so an end is asked for', () => {
+    const driver = new Driver(ALL_SAID);
+    const words = breathe(driver, 5_000, 19);
+
+    expect(driver.asked.map(({ at }) => at)).toEqual([24_800, 89_800, 94_800, 99_800]);
+    expect(driver.nudges.map(({ kind, afterWord }) => [kind, afterWord])).toEqual([
+      ['wrap_up', words.length - 1],
+    ]);
+  });
+
+  it.each([
+    { found: OWN_PART, from: 29_800 },
+    { found: SPECIFICS, from: 29_800 },
+    { found: RESULT, from: 29_800 },
+    { found: { ...OWN_PART, ...RESULT }, from: 29_800 },
+    { found: { ...SPECIFICS, ...RESULT }, from: 29_800 },
+    { found: { ...OWN_PART, ...SPECIFICS }, from: 39_800 },
+  ])('still asks about the parts not found when $found is, from $from ms', ({ found, from }) => {
+    const driver = new Driver({ ...NOTHING_SAID, ...found });
+    breathe(driver, 5_000, 16);
+
+    expect(driver.asked.map(({ at }) => at)).toEqual([
+      24_800,
+      ...AT_EACH_BREATH.filter((at) => at >= from && at < 86_000),
+    ]);
+  });
+
+  it('asks again once a quote has been rewritten out of the transcript', () => {
+    const driver = new Driver((call) => ({
+      outcome: { said: call === 1 ? ALL_SAID : { ...ALL_SAID, specifics: null } },
+      after: 400,
+    }));
+    const words = breathe(driver, 5_000, 9);
+    const before = driver.asked.map(({ at }) => at);
+    const rewritten = words.map((word) =>
+      word.text === 'part0x4' ? { ...word, text: 'other' } : word,
+    );
+    driver.pause([...rewritten, ...speak(53_000, 60_000, 15, 'more')], 63_000);
+
+    expect(before).toEqual([24_800]);
+    expect(driver.asked.map(({ at }) => at)).toEqual([24_800, 60_600]);
+    expect(driver.nudges.map(({ kind }) => kind)).toEqual(['missing_specifics']);
+  });
+
+  it('looks for the quote again while the pause lasts', () => {
+    const driver = new Driver(ALL_SAID);
+    const words = breathe(driver, 5_000, 9, 700);
+    driver.engine.hear(
+      words.map((word) => (word.text === 'part0x1' ? { ...word, text: 'other' } : word)),
+    );
+    driver.run(52_000);
+
+    expect(driver.asked.map(({ at }) => at)).toEqual([24_800, 49_910]);
+  });
+
+  it('knows a part again when its quote comes back', () => {
+    const driver = new Driver(ALL_SAID);
+    const words = breathe(driver, 5_000, 5);
+    const without = words.filter(({ text }) => text !== 'part0x4');
+    driver.engine.hear(without);
+    driver.engine.hear(words);
+    driver.pause([...words, ...speak(33_000, 50_000, 15, 'more')], 53_000);
+
+    expect(driver.asked.map(({ at }) => at)).toEqual([24_800]);
+  });
+
+  it('keeps a part known by one quote when another quote of it is rewritten', () => {
+    const second = { ...NOTHING_SAID, ...OWN_PART, specifics: 'part5x4' };
+    const driver = new Driver((call) => ({
+      outcome: { said: call === 1 ? { ...NOTHING_SAID, ...SPECIFICS } : second },
+      after: 400,
+    }));
+    const words = breathe(driver, 5_000, 5);
+    const rewritten = words.map((word) =>
+      word.text === 'part5x4' ? { ...word, text: 'other' } : word,
+    );
+    driver.pause([...rewritten, ...speak(33_000, 37_000, 15, 'more')], 40_000);
+
+    expect(driver.asked.map(({ at }) => at)).toEqual([24_800, 29_800]);
+    expect(driver.nudges).toEqual([]);
+  });
+
+  it.each([
+    ['fails', { failure: 'error', reason: 'It broke.' }, 400],
+    ['cannot be read', { failure: 'malformed', reason: 'Not JSON.' }, 400],
+    ['is given up', { said: ALL_SAID }, 3_100],
+  ] as const)('learns nothing from a first reply that %s', (_, outcome, after) => {
+    const driver = new Driver((call) =>
+      call === 1 ? { outcome, after } : { outcome: { said: ALL_SAID }, after: 400 },
+    );
+    breathe(driver, 5_000, 10);
+
+    expect(driver.asked.map(({ at }) => at)).toEqual([24_800, 29_800]);
+  });
+
+  it('goes on asking at every breath while every reply fails', () => {
+    const driver = new Driver({ failure: 'error', reason: 'It broke.' });
+    breathe(driver, 5_000, 19);
+
+    expect(driver.asked.map(({ at }) => at)).toEqual(AT_EACH_BREATH);
+    expect(driver.nudges).toEqual([]);
+  });
+
+  it('learns from a reply that came too late for a nudge', () => {
+    const driver = new Driver(ALL_SAID, 2_500);
+    breathe(driver, 5_000, 10);
+
+    expect(driver.asked.map(({ at }) => at)).toEqual([24_800]);
+  });
+
+  it('learns the parts that were found from a reply with a quote nobody said', () => {
+    const driver = new Driver((call) => ({
+      outcome: { said: call === 1 ? { ...ALL_SAID, specifics: 'made up' } : ALL_SAID },
+      after: 400,
+    }));
+    breathe(driver, 5_000, 10);
+    const unsure = new Driver({ ...ALL_SAID, ownPart: 'made up' }, 400, ['ownPart', 'result']);
+    breathe(unsure, 5_000, 6);
+
+    expect(driver.asked.map(({ at }) => at)).toEqual([24_800, 29_800]);
+    expect(unsure.asked.map(({ at }) => at)).toEqual([24_800, 29_800, 34_800]);
+  });
+
+  it('asks for no part that an earlier reply found, though a later one says it is unsaid', () => {
+    const driver = new Driver((call) => ({
+      outcome: { said: call === 1 ? { ...NOTHING_SAID, ...OWN_PART, ...RESULT } : NOTHING_SAID },
+      after: 400,
+    }));
+    breathe(driver, 5_000, 9);
+
+    expect(driver.nudges.map(({ kind }) => kind)).toEqual(['missing_specifics']);
+  });
+
+  it.each([
+    { since: 39, calls: 1, kinds: [] },
+    { since: 40, calls: 2, kinds: ['wrap_up'] },
+  ])('counts $since words from a result found before, and shows $kinds', (expected) => {
+    const { since, calls, kinds } = expected;
+    const first = speak(0, 60_000, 100);
+    const driver = new Driver((call) => ({
+      outcome: { said: call === 1 ? { ...ALL_SAID_IN_WORDS, result: 'word99' } : NOTHING_SAID },
+      after: 400,
+    }));
+    driver.pause(first, 62_900);
+    driver.pause([...first, ...speak(63_000, 91_000, since, 'more')], 94_000);
+
+    expect(driver.asked).toHaveLength(calls);
+    expect(driver.nudges.map(({ kind }) => kind)).toEqual(kinds);
   });
 });
 
