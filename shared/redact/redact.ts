@@ -92,7 +92,9 @@ const WORDY_ENDINGS = 'me|in|is|it|to|us|be|so|no|at|my|gg|tv|ly|page|link|blog'
 const SOFTWARE = new Set(['asp.net', 'ado.net', 'vb.net', 'ml.net', 'socket.io', 'draw.io']);
 
 /** A few spaces. Never a line break, because a name does not run on to the next line. */
-const S = '[ \\t]{1,5}';
+const S = '[ \\t\\u00a0]{1,5}';
+/** The same, or nothing. */
+const S0 = '[ \\t\\u00a0]{0,5}';
 const START = '(?<![\\p{L}\\p{N}_])';
 const END = '(?![\\p{L}\\p{N}_])';
 const APOSTROPHE = "['’]";
@@ -174,10 +176,20 @@ const STREET =
   'Boulevard|Blvd|Parkway|Pkwy|Gardens|Grove|Hill|Row|Mews|Highway|Quay|Walk|Rise|Parade)';
 const PLACE_WORD = "(?:\\p{Lu}[\\p{L}'’-]*|\\d{1,3}(?:st|nd|rd|th))";
 const STREET_NAME = `(?!Google${S}Drive)(?:${PLACE_WORD}${S}){1,4}${STREET}${END}`;
-/** Postcodes of the United Kingdom, the United States with a state, and Singapore with its name. */
-const POSTCODE =
-  `(?:${START}[A-Z]{1,2}\\d[A-Z\\d]? ?\\d(?!GB|TB)[ABD-HJLNP-UW-Z]{2}${END}|` +
-  `${START}[A-Z]{2} \\d{5}(?:-\\d{4})?${END}|${START}Singapore \\d{6}${END})`;
+/** A street that is named to say what kind of shop is meant. */
+const NOT_SHOPS = `(?!${S}(?:shops?|stores?|branch|branches|brands?|retailers?|banks?|outlets?|chains?)${END})`;
+/** States of the United States. `ID` is left out, because it stands before the number of a thing. */
+const STATE =
+  '(?:A[KLRZ]|C[AOT]|D[CE]|FL|GA|HI|I[ALN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])';
+const ZIP = '\\d{5}(?:-\\d{4})?';
+/** Postcodes that say enough alone: of the United Kingdom, and of Singapore with its name. */
+const PLAIN_POSTCODE =
+  `(?:${START}(?:[BEGLMNSW]|[A-PR-UWYZ][A-HK-Y])\\d[A-Z\\d]? ?\\d(?!GB|TB|FA)[ABD-HJLNP-UW-Z]{2}${END}|` +
+  `${START}Singapore \\d{6}${END})`;
+/** Two capitals and five digits may be the number of a thing, so they need a town before them. */
+const POSTCODE = `(?:${PLAIN_POSTCODE}|(?<=\\p{Lu}\\p{L}+, )${STATE} ${ZIP}${END})`;
+/** After a street the same letters can only be a state. */
+const LAST_POSTCODE = `(?:${PLAIN_POSTCODE}|${START}[A-Z]{2} ${ZIP}${END})`;
 const DWELLING = `(?:${anyCase('(?:flat|apartment|apt|unit|suite|block|blk|number|no)')}\\.?${S}\\p{L}?\\d{1,5}\\p{L}?|#\\d{1,3}-\\d{1,5})`;
 
 const DIGIT_WORD = `(?:${anyCase('(?:double|triple)')}${S})?${anyCase(
@@ -201,8 +213,19 @@ function rule(mark: string, found: string, before = ''): Rule {
   return { pattern: new RegExp(`(${before})(?:${found})`, 'gu'), mark };
 }
 
+/** "At" and "dot" as they are written to keep an address from being found, as in "jane [at] example". */
+const HIDDEN_AT = `(?:${S0}[\\[({<]${S0}${anyCase('at')}${S0}[\\])}>]${S0}|${S}@${S0}|@${S})`;
+const HIDDEN_DOT = `(?:${S0}[\\[({<]${S0}${anyCase('dot')}${S0}[\\])}>]${S0}|${DOT})`;
+/** An ending starts with a letter. After an `@`, digits are the version of a package. */
+const ENDING = '\\p{L}[\\p{L}\\p{N}-]{1,62}';
+
 const EMAILS: readonly Rule[] = [
-  rule(CONTACT_MARK, `${START}[\\p{L}\\p{N}._%+'-]{1,64}@${LABEL}(?:\\.${LABEL})+`),
+  rule(CONTACT_MARK, `${START}[\\p{L}\\p{N}._%+'-]{1,64}@(?:${LABEL}\\.)+${ENDING}`),
+  rule(
+    CONTACT_MARK,
+    `${START}[\\p{L}\\p{N}]+(?:(?:[_+-]|${HIDDEN_DOT})[\\p{L}\\p{N}]+){0,5}${HIDDEN_AT}` +
+      `${LABEL}(?:${HIDDEN_DOT}${LABEL}){0,3}${HIDDEN_DOT}${ENDING}${END}`,
+  ),
   rule(
     CONTACT_MARK,
     `(?:[\\p{L}\\p{N}_-]+(?:${LOCAL_JOIN}|${S})){0,9}?[\\p{L}\\p{N}_-]+${S}${anyCase('at')}${S}${DOMAIN}${END}`,
@@ -238,10 +261,10 @@ const BARE_ADDRESS = new RegExp(
 const ADDRESSES: readonly Rule[] = [
   rule(
     CONTACT_MARK,
-    `(?:(?:${DWELLING},?${S})?(?<![\\p{L}\\p{N}_.,-])(?<!${START}[Ii]n${S})\\d{1,5}\\p{L}?(?:[-/]\\d{1,5})?|${DWELLING}),?${S}${STREET_NAME}` +
+    `(?:(?:${DWELLING},?${S})?(?<![\\p{L}\\p{N}_.,-])(?<!${START}[Ii]n${S})\\d{1,5}\\p{L}?(?:[-/]\\d{1,5})?|${DWELLING}),?${S}${STREET_NAME}${NOT_SHOPS}` +
       `(?:${S}\\d{1,3}${END})?(?:,?${S}${DWELLING})?` +
-      `(?:,${S}${PLACE_WORD}(?:${S}${PLACE_WORD})?(?=[ \\t]*(?:$|[,.;!?\\n]|${POSTCODE})))?` +
-      `(?:,?[ \\t]*${POSTCODE})?`,
+      `(?:,${S}${PLACE_WORD}(?:${S}${PLACE_WORD})?(?=[ \\t]*(?:$|[,.;!?\\n]|${LAST_POSTCODE})))?` +
+      `(?:,?[ \\t]*${LAST_POSTCODE})?`,
     START,
   ),
   rule(
@@ -260,32 +283,138 @@ const HOME = new RegExp(
   'u',
 );
 const HOME_PARTS: readonly Rule[] = [
-  rule(CONTACT_MARK, `${START}(?:${DWELLING}|${STREET_NAME})${END}`),
+  rule(CONTACT_MARK, `${START}(?:${DWELLING}|${STREET_NAME}|${STATE} ${ZIP})${END}`),
 ];
 
-const NUMBER = '\\d(?:[ ().-]{0,3}\\d)';
-const NOT_IN_NUMBER = '(?<![\\p{L}\\p{N}.,/-])(?<!\\d )';
-const AFTER_NUMBER = '(?![\\p{L}\\p{N}]|[.,/-]\\d| \\d)';
-const PHONES: readonly Rule[] = [
-  rule(CONTACT_MARK, `(?<![\\p{L}\\p{N}])\\+[ (]{0,2}${NUMBER}{7,14}`),
-  rule(CONTACT_MARK, `${NOT_IN_NUMBER}\\(?0\\d(?:[ ()-]{0,2}\\d){7,9}${AFTER_NUMBER}`),
+/** Numbers that show who somebody is, and telephone numbers spoken as words. */
+const SPOKEN_AND_OFFICIAL: readonly Rule[] = [
   rule(
     CONTACT_MARK,
-    `${NOT_IN_NUMBER}(?:1[ .-])?(?:\\(\\d{3}\\) ?|\\d{3}[ .-])\\d{3}[ .-]\\d{4}${AFTER_NUMBER}`,
-  ),
-  rule(CONTACT_MARK, `${NOT_IN_NUMBER}[689]\\d{3}[ -]\\d{4}${AFTER_NUMBER}`),
-  rule(
-    CONTACT_MARK,
-    `${NUMBER}{6,14}${AFTER_NUMBER}`,
-    `${START}${anyCase(
-      '(?:my number|(?:phone|mobile|cell|whatsapp)(?: number)?|(?:call|text|ring|reach) me)',
-    )}(?:${S}(?:is|was|on|at)|${APOSTROPHE}s|:)${S}`,
+    `${START}(?:[STFGM]\\d{7}[A-Z]|[A-CEGHJ-PR-TW-Z]{2} ?\\d{2} ?\\d{2} ?\\d{2} ?[A-D])${END}`,
   ),
   rule(
     CONTACT_MARK,
-    `${START}(?:${anyCase('plus')}${S})?${DIGIT_WORD}(?:[ ,-]{1,3}${DIGIT_WORD}){6,}${END}`,
+    `\\p{L}{0,3}\\d(?:[ -]?\\d){4,18}\\p{L}?${END}`,
+    `${START}${anyCase('(?:my|his|her|their)')}${S}(?:[\\p{L}-]+${S}){0,2}?` +
+      `${anyCase('(?:passport|nric|fin|id|ic|licence|license|account|tax|insurance|security|card)')}` +
+      `(?:${S}${anyCase('(?:number|no)')}\\.?)?(?:${S}(?:is|was)|:|${APOSTROPHE}s|(?<=[rRoO.]))${S}`,
+  ),
+  rule(
+    CONTACT_MARK,
+    `${START}(?:${anyCase('plus')}${S})?${DIGIT_WORD}(?:[ ,.-]{1,3}${DIGIT_WORD}){6,}${END}`,
   ),
 ];
+
+/**
+ * What tells a telephone number from a figure. The words around a number are asked first and its
+ * shape second:
+ *
+ * 1. The number of a thing, an amount of money, a date and the address of a machine are kept.
+ * 2. A number that starts with `+`, `00` or `0`, as only a telephone number does, is removed.
+ * 3. "Call me on", "my number is" and the like before it: removed.
+ * 4. A counted thing or a unit after it: kept.
+ * 5. "WhatsApp", "phone:" and the like before it: removed.
+ * 6. "About", "revenue was", "range" and the like before it, or the look of a range, of a round
+ *    number or of thousands in groups of three: kept.
+ * 7. With no word to go by, it is removed when it is grouped as telephone numbers are. A number that
+ *    has gone out cannot be called back, and a figure that was taken shows as `[contact]`.
+ */
+const GAP = '(?:[ \\u00a0]{1,2}|[ ]?[-‐‑–—][ ]?|\\.|[ ]?\\(|\\)[ -]?)';
+/** Digits with a few marks between them, not a part of a word, a decimal, a time or a path. */
+const DIGIT_RUN = new RegExp(
+  `(?<![\\p{L}\\p{N}_/]|\\p{L}-|\\d[.,:])(?:\\+[ (]{0,2}|\\((?=\\d{1,4}\\)))?\\d+(?:${GAP}\\d+)*` +
+    `(?![\\p{L}\\p{N}_]|[.,/:]\\d|-\\p{L})`,
+  'gu',
+);
+/** The fewest and the most digits of a telephone number that words announce. */
+const MIN_DIGITS = 7;
+const MAX_DIGITS = 15;
+
+/** Small words that may stand between "call me" and the number itself. */
+const TO_NUMBER =
+  `(?:[\\s,:;=("'’-]+(?:is|was|are|s|it|its|this|on|at|via|through|using|or|and|now|still|also|again|` +
+  'just|directly|please|any|time|anytime|today|tomorrow|tonight|after|before|here|the|number|no|phone|' +
+  `mobile|cell|whatsapp|\\d{1,2}(?:am|pm)?)(?![\\p{L}\\p{N}]))*[\\s,:;=("'’.-]*$`;
+/** Words that say how to reach somebody. */
+const REACHES = new RegExp(
+  `(?<![\\[\\p{L}])(?:(?:call|text|ring|reach|contact|phone|message|whatsapp) (?:me|us|him|her|them)|` +
+    '(?:get|find|try|catch) (?:me|us) (?:on|at|via)|(?:hold of|touch with) (?:me|us)|' +
+    '(?:my|our|his|her|their) (?:(?:work|home|personal|office|direct|new|old|other|contact|mobile|phone|' +
+    'cell|telephone|whatsapp) )*(?:number|phone|mobile|cell|cellphone|landline|whatsapp|telegram|' +
+    `telephone|tel|handphone|hp|fax|line))${TO_NUMBER}`,
+  'iu',
+);
+/** The same without saying whom, so that a counted thing after the number outweighs them. */
+const CALLS = new RegExp(
+  `(?<![\\[\\p{L}])(?:(?<!(?<!\\p{L})(?:the|an?|each|every|per|one|this|that) )(?:call|text|cell|contact|ring)|dial|` +
+    'phone|tel|telephone|mobile|cellphone|handphone|hp|landline|whatsapp|telegram|sms|fax|hotline|' +
+    `helpline)${TO_NUMBER}`,
+  'iu',
+);
+/** Before the number of a thing, or an amount of money. */
+const THING = new RegExp(
+  '(?:#|[$£€¥₹] ?|(?<![\\p{L}\\p{N}])(?:(?:usd|sgd|gbp|eur|inr|rs|rm)\\.? ?|' +
+    '(?:orders?|tickets?|invoices?|prs?|crs?|mrs?|pull requests?|merge requests?|builds?|versions?|' +
+    'revisions?|commits?|ports?|pages?|lines|rows|isbn|sku|batch|patent|transactions?|flight|seed|' +
+    'offset|timestamp|checksum|' +
+    '(?:serial|case|claim|part|issue|bug|job|model|reference|item|product|error|tracking) ' +
+    '(?=(?:number|no|id|code)))(?: ?(?:number|no|id|code)\\.?(?::| is| was)?| is| was)? ))$',
+  'iu',
+);
+/** Before a quantity. */
+const MEASURES = new RegExp(
+  '(?:[~≈<>=≤≥×] ?|(?<![\\p{L}\\p{N}])(?:(?:about|around|roughly|approximately|nearly|almost|over|under|' +
+    'above|below|exactly|up to|at least|at most|than|of|by|times|equals|' +
+    '(?:range|ranges|ranged|ranging)(?: is| was| of| from| between)?|' +
+    '(?:from|between) [$£€]?\\d[\\d., -]*(?: \\p{L}+)? (?:to|and)|' +
+    '(?:processed|handled|served|sold|reached|hit|grew|rose|fell|dropped|earned|raised|spent|saved|cost|' +
+    'paid|totalled|averaged|peaked|generated|counted|shipped|scored|measured|revenue|profit|turnover|' +
+    'budget|total|count|sum|average|median|population|sales|volume|traffic|load|throughput|balance|' +
+    'salary|price|score|value|figure|result|output)' +
+    '(?: (?:was|is|were|are|of|to|at|by|from|about|came|stood|hit|reached|over|up|down)){0,3}):? ))$',
+  'iu',
+);
+/** Before a range only: "from 6000-8000" and "from 6000 to", but not "I wrote from 91234567". */
+const STARTS_RANGE = /(?<![\p{L}\p{N}])(?:from|between) $/iu;
+const ENDS_RANGE = /^ (?:to|and) [$£€]?\d/u;
+
+/** Words that end the search for a counted thing. */
+const NOT_ADJECTIVES =
+  'and|or|if|for|on|at|in|to|with|from|by|but|so|after|before|when|while|until|because|during|between|' +
+  'within|outside|is|was|are|were|will|would|can|could|should|may|might|must|has|have|had|do|does|did|' +
+  'the|a|an|my|your|our|his|her|their|its|it|he|she|they|we|you|that|this|these|those|who|which|what|' +
+  'where|how|not|no|both|then|than|as|also|just|only|still|too|via|please|anytime|leave|ask|press|call|' +
+  'text|say|send|try|office|working|business|opening';
+/** Words that end in "s" and are not a counted thing: verbs, small words, and times to call. */
+const NOT_COUNTED =
+  'has|as|always|sometimes|perhaps|afterwards|besides|unless|towards|yes|plus|yours|ours|theirs|hers|does|' +
+  'goes|gets|works|helps|lets|rings|reaches|stays|remains|means|answers|belongs|thanks|regards|cheers|' +
+  'days|weekdays|weekends|mornings|afternoons|evenings|nights|hours|mondays|tuesdays|wednesdays|' +
+  'thursdays|fridays|saturdays|sundays';
+const UNITS =
+  'percent|per|k|m|bn|km|kg|cm|mm|ms|[KMGT]B|kWh|MAU|DAU|USD|SGD|GBP|EUR|thousand|million|billion|people|' +
+  'staff|children|data|hours|days|an? (?:second|minute|hour|day|week|month|quarter|year)(?! \\p{L})|' +
+  'in (?:revenue|sales|profit|savings|costs|funding|total|all)';
+/** After a quantity: a unit, or a counted thing with at most two words before it. */
+const COUNTS = new RegExp(
+  `^(?: ?%|\\+? (?:(?:${UNITS})${END}|(?:(?!(?:${NOT_ADJECTIVES})${END})[\\p{L}'’-]+ ){0,2}` +
+    `(?!(?:${NOT_ADJECTIVES}|${NOT_COUNTED})${END})\\p{Ll}+(?<!ss|us|is)s${END}))`,
+  'u',
+);
+
+/** How telephone numbers are grouped, as the number of digits in each group. */
+const PHONE_GROUPS = new Set(
+  '3-3-4 1-3-3-4 2-3-3-4 5-5 2-5-5 2-4-4 3-4-4 2-4-3-3 2-4-6'.split(' '),
+);
+
+/** One group of digits in a run, with what stands before it in the run. */
+interface Digits {
+  readonly gap: string;
+  readonly digits: string;
+}
+
+/** What the words around a run of digits say it is. */
+type Marked = 'contact' | 'figure' | 'nothing';
 
 /** What stands between the names of a list. */
 const NEXT = `(?:,${S}(?:and${S})?|${S}(?:and|&)${S})`;
@@ -418,7 +547,8 @@ function applyAll(text: string, own: RegExp | null): string {
   left = left.replace(/[^.!?\n]+/g, (sentence) =>
     HOME.test(sentence) ? applyRules(sentence, HOME_PARTS) : sentence,
   );
-  left = applyRules(left, PHONES);
+  left = applyRules(left, SPOKEN_AND_OFFICIAL);
+  left = left.replace(DIGIT_RUN, (run: string, at: number, all: string) => redactRun(run, at, all));
   if (own) {
     left = left.replace(own, NAME_MARK);
   }
@@ -448,6 +578,184 @@ function applyList(text: string, { list, name }: NameList): string {
  */
 function applyRules(text: string, rules: readonly Rule[]): string {
   return rules.reduce((left, { pattern, mark }) => left.replace(pattern, `$1${mark}`), text);
+}
+
+/**
+ * Removes the telephone numbers from a run of digits, by the rule above `GAP`.
+ *
+ * @param run - The digits, with the marks between them.
+ * @param at - Where the run starts.
+ * @param text - The whole text, for the words around the run.
+ */
+function redactRun(run: string, at: number, text: string): string {
+  const before = text.slice(Math.max(0, at - 80), at);
+  if (run.replace(/\D/g, '').length < MIN_DIGITS || THING.test(before)) {
+    return run;
+  }
+  const groups = Array.from(run.matchAll(/(\D*)(\d+)/g), ([, gap = '', digits = '']) => ({
+    gap,
+    digits,
+  }));
+  const marked = readWords(before, text.slice(at + run.length, at + run.length + 80), groups);
+  if (isMachine(groups) || (marked !== 'contact' && isThousands(groups))) {
+    return run;
+  }
+  let left = '';
+  for (let start = 0; start < groups.length; ) {
+    const dated = isDate(groups.slice(start, start + 3)) ? 3 : 0;
+    const taken = dated === 0 ? countTaken(groups, start, marked) : 0;
+    const kept = groups.slice(start, start + (dated || 1));
+    // The mark at the front of a run belongs to the number. The one between two is kept.
+    left +=
+      taken > 0
+        ? (start === 0 ? '' : (groups[start]?.gap ?? '')) + CONTACT_MARK
+        : kept.map(({ gap, digits }) => gap + digits).join('');
+    start += taken || kept.length;
+  }
+  return left;
+}
+
+/**
+ * Asks the words around a run of digits what it is.
+ *
+ * @param before - The text before the run.
+ * @param after - The text after it.
+ * @param groups - The run.
+ */
+function readWords(before: string, after: string, groups: readonly Digits[]): Marked {
+  if (REACHES.test(before)) {
+    return 'contact';
+  }
+  if (COUNTS.test(after)) {
+    return 'figure';
+  }
+  if (CALLS.test(before)) {
+    return 'contact';
+  }
+  const isPair = groups.length === 2 && /[-‐‑–—]/.test(groups[1]?.gap ?? '');
+  const isRange = STARTS_RANGE.test(before) && (isPair || ENDS_RANGE.test(after));
+  return MEASURES.test(before) || isRange ? 'figure' : 'nothing';
+}
+
+/**
+ * Counts how many groups, from one on, are a telephone number.
+ *
+ * @param groups - The run.
+ * @param start - The group to start from.
+ * @param marked - What the words around the run say.
+ * @returns The number of groups, or 0 when none starts here.
+ */
+function countTaken(groups: readonly Digits[], start: number, marked: Marked): number {
+  let upToMost = 0;
+  let total = 0;
+  for (const { digits } of groups.slice(start)) {
+    total += digits.length;
+    if (total > MAX_DIGITS + 2) {
+      break;
+    }
+    upToMost += 1;
+  }
+  for (let count = upToMost; count > 0; count -= 1) {
+    const some = groups.slice(start, start + count);
+    const looksRight =
+      marked === 'figure'
+        ? hasOwnSign(some)
+        : hasOwnSign(some) ||
+          (hasPhoneShape(some, count === groups.length) &&
+            (marked === 'contact' || !looksLikeFigure(some)));
+    if (looksRight) {
+      return count;
+    }
+  }
+  const announced = groups.slice(start, start + upToMost);
+  return marked === 'contact' && joinDigits(announced).length >= MIN_DIGITS ? upToMost : 0;
+}
+
+/** Writes the digits of some groups without what stands between them. */
+function joinDigits(groups: readonly Digits[]): string {
+  return groups.map(({ digits }) => digits).join('');
+}
+
+/** Tells a number written as only a telephone or social security number is, whatever is around it. */
+function hasOwnSign(groups: readonly Digits[]): boolean {
+  const [first] = groups;
+  const all = joinDigits(groups);
+  const lengths = groups.map(({ digits }) => digits.length).join('-');
+  const isPunctuated = groups.slice(1).some(({ gap }) => /[^\s]/.test(gap));
+  return (
+    (first?.gap.includes('+') === true && all.length >= 8 && all.length <= MAX_DIGITS) ||
+    ((first?.digits.length ?? 0) > 1 && /^(?:00[1-9]\d{7,14}|0[1-9]\d{7,9})$/.test(all)) ||
+    (/^(?:(?:1-)?3-3-4|3-2-4)$/.test(lengths) && isPunctuated && !looksLikeFigure(groups))
+  );
+}
+
+/**
+ * Tells whether digits are grouped as those of a telephone number, for want of any word.
+ *
+ * @param groups - The digits.
+ * @param isAll - Whether nothing else is in the run. Digits one by one count only then, or a
+ *   countdown would be taken.
+ */
+function hasPhoneShape(groups: readonly Digits[], isAll: boolean): boolean {
+  const all = joinDigits(groups);
+  const lengths = groups.map(({ digits }) => digits.length).join('-');
+  const isEight = /^[689]\d{7}$/.test(all);
+  if (groups.length === 1) {
+    return isEight || /^(?:[2-9]\d{9}|[1-9]\d{10}|(?!(?:19|20)\d\d[01])[1-9]\d{11})$/.test(all);
+  }
+  if (groups.every(({ digits }) => digits.length === 1)) {
+    return isAll && (isEight || (all.length >= 10 && all.length <= 12));
+  }
+  return (
+    (lengths === '4-4' && isEight) ||
+    (lengths === '3-4' && /[-‐‑–—]/.test(groups[1]?.gap ?? '')) ||
+    PHONE_GROUPS.has(lengths)
+  );
+}
+
+/** Tells a round number, several round numbers and a range such as 8000-8999. */
+function looksLikeFigure(groups: readonly Digits[]): boolean {
+  if (groups.length === 1) {
+    return /000$/.test(joinDigits(groups));
+  }
+  const [low, high] = groups.map(({ digits }) => digits);
+  const isRange =
+    groups.length === 2 &&
+    /00$/.test(low ?? '') &&
+    /99$/.test(high ?? '') &&
+    Number(low) < Number(high);
+  return isRange || groups.every(({ digits }) => /(?:^\d{0,2}0|00)$/.test(digits));
+}
+
+/** Tells the address of a machine, such as 192.168.100.200. */
+function isMachine(groups: readonly Digits[]): boolean {
+  return (
+    groups.length === 4 &&
+    groups.slice(1).every(({ gap }) => gap === '.') &&
+    groups.every(({ digits }) => Number(digits) <= 255 && !/^0\d/.test(digits))
+  );
+}
+
+/** Tells thousands written in groups of three, such as 10 000 000. */
+function isThousands(groups: readonly Digits[]): boolean {
+  const [first, ...rest] = groups;
+  return (
+    rest.length > 0 &&
+    first !== undefined &&
+    /^[1-9]\d{0,2}$/.test(first.digits) &&
+    first.gap === '' &&
+    rest.every(({ gap, digits }) => digits.length === 3 && !/\S/.test(gap))
+  );
+}
+
+/** Tells a date such as 2023-10-14 or 14.10.2023. */
+function isDate(groups: readonly Digits[]): boolean {
+  const [, second, third] = groups;
+  const written = groups.map(({ digits }) => digits).join('-');
+  return (
+    second?.gap === third?.gap &&
+    /^(?:(?:19|20)\d\d-[01]?\d-[0-3]?\d|[0-3]?\d-[0-3]?\d-(?:19|20)\d\d)$/.test(written)
+  );
 }
 
 /**
