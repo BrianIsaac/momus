@@ -342,6 +342,149 @@ describe('startGazeTally', () => {
   });
 });
 
+/** What an answer is made of, and the facing, the looks away and the time out of the picture told. */
+type Limit = readonly [
+  name: string,
+  answer: readonly (readonly [Gaze, number])[],
+  told: readonly [facing: number, looks: number, out: number],
+];
+
+/**
+ * Puts 5 seconds of facing on each side of some stretches.
+ *
+ * @param stretches - What was seen between the two.
+ */
+function between(...stretches: readonly (readonly [Gaze, number])[]): (readonly [Gaze, number])[] {
+  return [['facing', 5000], ...stretches, ['facing', 5000]];
+}
+
+/*
+ * What the settling costs, held as it is and not as it should be. A change to the settling turns some
+ * of these red: then the figures here and in the handover of unit 10 are to be measured again.
+ */
+describe('the limits of the settling, as it is today', () => {
+  const blink = (ms: number, gaze: Gaze = 'away') => [gaze, ms] as const;
+  const back = (ms: number) => ['facing', ms] as const;
+  const limits: readonly Limit[] = [
+    ['a blink of 0.3 s in every second', repeat(20, [back(700), blink(300)]), [70, 0, 0]],
+    ['a blink of 0.2 s in every second', repeat(20, [back(800), blink(200)]), [100, 0, 0]],
+    ['0.3 s away after every 1.2 s of facing', repeat(40, [back(1200), blink(300)]), [100, 0, 0]],
+    ['an answer that opens with a blink of 0.1 s', [blink(100), back(5000)], [98, 0, 0]],
+    ['an answer that opens with a blink of 0.2 s', [blink(200), back(5000)], [96, 0, 0]],
+    ['an answer that opens with a blink of 0.3 s', [blink(300), back(5000)], [94, 0, 0]],
+    [
+      'a very short answer with a third of it lost',
+      [back(100), blink(300, 'absent'), back(1200), blink(300, 'absent')],
+      [100, 0, 0],
+    ],
+    ['two blinks of 0.2 s, 0.3 s apart', between(blink(200), back(300), blink(200)), [96, 0, 0]],
+    ['two blinks of 0.1 s, 0.2 s apart', between(blink(100), back(200), blink(100)), [100, 0, 0]],
+    [
+      'two slips of 0.3 s, 2 s apart, that come to 0.6 s in all',
+      between(blink(300), back(2000), blink(300)),
+      [100, 0, 0],
+    ],
+    [
+      'seven times 0.4 s away with one reading of facing between',
+      between(...repeat(7, [blink(400), back(100)])),
+      [75, 1, 0],
+    ],
+    [
+      'six times 0.4 s away with one reading of facing between',
+      between(...repeat(6, [blink(400), back(100)])),
+      [78, 0, 0],
+    ],
+    ['10 s of 0.4 s away and 0.1 s facing', repeat(20, [blink(400), back(100)]), [0, 1, 0]],
+    ['30 s of 0.4 s away and 0.1 s facing', repeat(60, [blink(400), back(100)]), [0, 1, 0]],
+    [
+      '10 s of 0.4 s without a face and 0.1 s facing',
+      repeat(20, [blink(400, 'absent'), back(100)]),
+      [0, 0, 100],
+    ],
+    [
+      '10 s away with one reading of facing in every 2',
+      between(...repeat(50, [blink(100), back(100)])),
+      [76, 0, 0],
+    ],
+    [
+      '10 s away with one reading of facing in every 3',
+      between(...repeat(33, [blink(200), back(100)])),
+      [67, 0, 0],
+    ],
+    [
+      '10 s away with one reading of facing in every 4',
+      between(...repeat(25, [blink(300), back(100)])),
+      [63, 0, 0],
+    ],
+    [
+      '10 s away with one reading of facing in every 5',
+      between(...repeat(20, [blink(400), back(100)])),
+      [51, 1, 0],
+    ],
+    [
+      '10 s away with one reading of facing in every 8',
+      between(...repeat(13, [blink(700), back(100)])),
+      [50, 1, 0],
+    ],
+    [
+      '10 s away with one reading of facing in every 10',
+      between(...repeat(10, [blink(900), back(100)])),
+      [51, 1, 0],
+    ],
+    [
+      'two returns of 0.2 s, 0.1 s apart, in the middle of 10 s away',
+      between(blink(4800), back(200), blink(100), back(200), blink(4700)),
+      [52, 2, 0],
+    ],
+    [
+      'two returns of 0.2 s, 0.1 s apart, in the middle of 5.5 s away',
+      between(blink(2500), back(200), blink(100), back(200), blink(2500)),
+      [67, 0, 0],
+    ],
+    [
+      'a look of 3.2 s with a slip of 0.3 s in it',
+      between(blink(1600), back(300), blink(1300)),
+      [76, 1, 0],
+    ],
+    [
+      '3.1 s from the first reading away to the return, 3 s of them read as away',
+      between(blink(300), back(100), blink(2700)),
+      [77, 0, 0],
+    ],
+    [
+      '0.3 s away, 1.1 s back to facing and 2.8 s away',
+      between(blink(300), back(1100), blink(2800)),
+      [78, 1, 0],
+    ],
+  ];
+
+  it.each(limits)('tells %s', (_name, answer, [facing, looks, out]) => {
+    expect(count(answer)).toEqual({
+      facedCameraPercent: facing,
+      lookedAwayTimes: looks,
+      outOfPicturePercent: out,
+    });
+  });
+
+  it('tells a blink of 0.2 s in every second as 82% to 96% when readings are 99 to 101 ms apart', () => {
+    const told: number[] = [];
+    for (let run = 1; run <= 200; run += 1) {
+      let seed = run * 7919;
+      const tally = startGazeTally(0);
+      let atMs = 0;
+      for (let reading = 0; reading < 200; reading += 1) {
+        tally.addGaze(reading % 10 < 8 ? 'facing' : 'away', atMs);
+        seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+        atMs += 99 + (2 * seed) / 2_147_483_648;
+      }
+      const counted = tally.finishGaze(atMs);
+      told.push(typeof counted === 'string' ? Number.NaN : counted.facedCameraPercent);
+    }
+
+    expect([Math.min(...told), Math.max(...told)]).toEqual([82, 96]);
+  });
+});
+
 describe('describeGaze', () => {
   it('fills the figures into the three sentences of the plan', () => {
     expect(
