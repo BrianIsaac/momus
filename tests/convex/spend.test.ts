@@ -8,27 +8,31 @@ import type { Amounts, Price, Service } from '../../shared/spend/prices';
 import { modules } from './modules';
 
 /** Made-up prices, so that these tests hold whatever the real ones become. */
-vi.mock('../../shared/spend/prices', async (importOriginal) => {
+const { PRICES } = vi.hoisted(() => {
   const source = { page: 'https://example.com/pricing', readOn: '2026-12-24' };
   const text: Price = { rates: { outputToken: { micros: 1, per: 1 } }, source };
   const PRICES: Record<Service, Price | null> = {
     hedra_questions: { ...text, model: 'made-up-model' },
     hedra_judge: text,
     hedra_feedback: text,
-    hedra_speech: null,
+    hedra_speech: { rates: { character: { micros: 1, per: 1 } }, source },
     assemblyai_transcription: { rates: { second: { micros: 10, per: 1 } }, source },
     firecrawl_scrape: { rates: { credit: { micros: 100, per: 1 } }, source },
     nothing: { rates: {}, source: null },
   };
-  return { ...(await importOriginal<object>()), PRICES };
+  return { PRICES };
 });
+vi.mock('../../shared/spend/prices', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  PRICES,
+}));
 
 type Backend = ReturnType<typeof openBackend>;
 
 /** One made-up cent, in millionths of a dollar. */
 const CENT = 10_000;
 const NOON = Date.parse('2026-12-24T12:00:00Z');
-const FULL = 'Everything that may be spent today has been spent. Try again tomorrow.';
+const FULL = 'momus has reached what it may spend today. Try again tomorrow.';
 const USED_UP = 'This interview has used all it may of one of its services.';
 const ENDED = 'This interview has ended or its two hours are up.';
 
@@ -132,6 +136,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 describe('the cap', () => {
@@ -480,6 +485,7 @@ describe('the limits for one session', () => {
 
   const perSession: { service: Service; calls: number; worst: Amounts; model?: string }[] = [
     { service: 'firecrawl_scrape', calls: 1, worst: { credit: 1 } },
+    { service: 'hedra_speech', calls: 6, worst: { character: 1 } },
     {
       service: 'hedra_questions',
       calls: 2,
@@ -502,10 +508,6 @@ describe('the limits for one session', () => {
     });
   });
 
-  it('allow the voices of six questions', () => {
-    expect(spend.LIMITS.hedra_speech).toEqual({ per: 'session', calls: 6 });
-  });
-
   it('count every call a hold covers, not the hold', async () => {
     const backend = openBackend();
     const answer = await holdJudge(backend, 14, 1);
@@ -524,7 +526,7 @@ describe('the limits for one session', () => {
 
     await expect(
       backend.mutation(internal.spend.startCall, { ...order, worst: { second: 181 } }),
-    ).rejects.toThrow(USED_UP);
+    ).rejects.toThrow('assemblyai_transcription may last 180 seconds at most.');
     await backend.mutation(internal.spend.startCall, { ...order, worst: { second: 180 } });
   });
 
@@ -583,6 +585,7 @@ describe('a price', () => {
   it('has to be known before a service is called', async () => {
     const backend = openBackend();
     const session = await addSession(backend);
+    vi.spyOn(PRICES, 'hedra_speech', 'get').mockReturnValue(null);
 
     await expect(
       backend.mutation(internal.spend.startCall, {

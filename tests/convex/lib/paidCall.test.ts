@@ -106,7 +106,7 @@ describe('paidCall', () => {
     const order = { ...orderFeedback(answer), worst: { outputToken: 10_001 } };
 
     await expect(backend.action((ctx) => paidCall(ctx, order, call))).rejects.toThrow(
-      'Everything that may be spent today has been spent.',
+      'momus has reached what it may spend today.',
     );
 
     expect(call).not.toHaveBeenCalled();

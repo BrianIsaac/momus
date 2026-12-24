@@ -1,7 +1,7 @@
 import { ConvexError, type Infer, v } from 'convex/values';
 import { JUDGE_CALLS_PER_ANSWER, MAX_QUESTIONS } from '../shared/interview/types';
 import { costOf, worstCaseOf } from '../shared/spend/estimate';
-import { type Amounts, PRICES, type Price, type Service } from '../shared/spend/prices';
+import { PRICES, type Price, type Service } from '../shared/spend/prices';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalMutation, type MutationCtx, type QueryCtx, query } from './_generated/server';
 import { service } from './schema';
@@ -11,11 +11,12 @@ declare const process: { readonly env: Readonly<Record<string, string | undefine
 
 const MICROS_PER_CENT = 10_000;
 
-/** How often a service may be called for one answer or one session, and the most of one call. */
+/** How often a service may be called for one answer or one session. */
 interface Limit {
   readonly per: 'answer' | 'session';
   readonly calls: number;
-  readonly most?: Amounts;
+  /** The longest one call may last. */
+  readonly seconds?: number;
 }
 
 /**
@@ -29,7 +30,7 @@ export const LIMITS: Readonly<Record<Service, Limit | null>> = {
   hedra_judge: { per: 'answer', calls: JUDGE_CALLS_PER_ANSWER },
   hedra_feedback: { per: 'answer', calls: 1 },
   hedra_speech: { per: 'session', calls: MAX_QUESTIONS },
-  assemblyai_transcription: { per: 'answer', calls: 2, most: { second: 180 } },
+  assemblyai_transcription: { per: 'answer', calls: 2, seconds: 180 },
   firecrawl_scrape: { per: 'session', calls: 1 },
   nothing: null,
 };
@@ -239,7 +240,7 @@ async function openHold(
   const heldMicros = calls * callMicros;
   const committedMicros = ((await findDay(ctx, day))?.committedMicros ?? 0) + heldMicros;
   if (committedMicros > cap) {
-    throw new ConvexError('Everything that may be spent today has been spent. Try again tomorrow.');
+    throw new ConvexError('momus has reached what it may spend today. Try again tomorrow.');
   }
   await writeDay(ctx, day, { committedMicros });
   const id = await ctx.db.insert('spendHolds', {
@@ -296,6 +297,9 @@ async function admit(
   if (!id) {
     throw new Error(`${wanted.service} needs its ${limit.per}.`);
   }
+  if (limit.seconds !== undefined && (wanted.worst.second ?? 0) > limit.seconds) {
+    throw new Error(`${wanted.service} may last ${limit.seconds} seconds at most.`);
+  }
   const answer = limit.per === 'answer' && wanted.answer ? await ctx.db.get(wanted.answer) : null;
   const sessionId = limit.per === 'answer' ? answer?.session : wanted.session;
   const session = sessionId ? await ctx.db.get(sessionId) : null;
@@ -309,9 +313,7 @@ async function admit(
         .withIndex('by_session', (q) => q.eq('session', session._id).eq('service', wanted.service))
         .collect();
   const covered = holds.reduce((total, hold) => total + hold.calls, 0);
-  const { most } = limit;
-  const isTooLong = most?.second !== undefined && (wanted.worst.second ?? 0) > most.second;
-  if (covered + calls > limit.calls || isTooLong) {
+  if (covered + calls > limit.calls) {
     throw new ConvexError('This interview has used all it may of one of its services.');
   }
   return { session: session._id, ...(answer && { answer: answer._id }) };

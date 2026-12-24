@@ -417,14 +417,14 @@ describe('the spending tables', () => {
       await ctx.db.insert('spendDays', { day, committedMicros: 30, recentStarts: [] });
       const hold = {
         day,
-        service: 'hedra_judge',
+        service: 'hedra_judge' as const,
         calls: 1,
         callsMade: 0,
         callsOpen: [],
         callMicros: 10,
         heldMicros: 10,
         knownMicros: 0,
-      } as const;
+      };
       await ctx.db.insert('spendHolds', hold);
       await ctx.db.insert('spendHolds', { ...hold, session });
       await ctx.db.insert('spendHolds', { ...hold, session, answer, settledMicros: 5 });
