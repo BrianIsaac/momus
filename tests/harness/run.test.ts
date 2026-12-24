@@ -2,89 +2,146 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type LabelledAnswer, loadAnswers } from '../../harness/fixtures.ts';
 import { main, measure, type Setup } from '../../harness/run.ts';
 import type { Fetch } from '../../shared/hedra/chat.ts';
 import { MOST_MISSED_NUDGES } from '../../shared/nudge/rules.ts';
 import { scriptedJudge } from '../../shared/nudge/scriptedJudge.ts';
-import { type FailureKind, type Judge, JudgeFailure } from '../../shared/nudge/types.ts';
+import type { Said } from '../../shared/nudge/types.ts';
 
 const ANSWERS = loadAnswers();
 const KEY = 'YOUR_KEY_HERE';
+const MISSED_NUDGES_COUNT = Number.isFinite(MOST_MISSED_NUDGES);
+/** Takes `import.meta.main` away before the command is read, as on a Node that never had it. */
+const WITHOUT_MAIN = `data:text/javascript,${encodeURIComponent(`
+  import { registerHooks } from 'node:module';
+  registerHooks({
+    load(url, context, nextLoad) {
+      const loaded = nextLoad(url, context);
+      return url.endsWith('/harness/run.ts')
+        ? { ...loaded, source: 'delete import.meta.main;' + loaded.source }
+        : loaded;
+    },
+  });
+`)}`;
+
+/** One call that the faked Hedra was sent. */
+interface HedraCall {
+  readonly question: string;
+  /** The words of the answer so far. */
+  readonly heard: string;
+  readonly signal: AbortSignal | null | undefined;
+  readonly pass: number;
+  /** Its number within the pass, counted from 1. */
+  readonly call: number;
+}
 
 /**
- * Measures the ten answers with a judge that differs from the scripted one.
+ * Measures with the scripted judge on a clock of its own.
  *
- * @param change - Makes the judge. It gets the scripted one, the pass, and the number of the call in
- *   that pass, counted from 1.
- * @param setup - Anything else to set.
+ * @param setup - What is to differ.
  * @returns Whether the pass mark was met, and what was printed.
  */
-async function measureWith(
-  change: (scripted: Judge, pass: number, nextCall: () => number) => Judge,
-  { takesMs = 600, ...setup }: Partial<Setup> & { takesMs?: number } = {},
-): Promise<{ met: boolean; output: string }> {
+async function measureWith(setup: Partial<Setup>): Promise<{ met: boolean; output: string }> {
   let time = 0;
   const wait = async (ms: number): Promise<void> => {
     time += ms;
   };
-  const calls = new Map<number, number>();
   const printed: string[] = [];
   const met = await measure({
     answers: ANSWERS,
     now: () => time,
     print: (text) => printed.push(text),
-    judgeFor: (answer: LabelledAnswer, pass: number) =>
-      change(scriptedJudge(answer, { wait, takesMs }), pass, () => {
-        const call = (calls.get(pass) ?? 0) + 1;
-        calls.set(pass, call);
-        return call;
-      }),
+    judgeFor: (answer) => scriptedJudge(answer, { wait }),
     ...setup,
   });
   return { met, output: printed.join('\n') };
 }
 
 /**
- * Fails chosen calls of every judge.
- *
- * @param kind - How they fail.
- * @param chosen - Says which calls, by pass and number.
- * @returns What `measureWith` needs.
- */
-function failing(kind: FailureKind, chosen: (pass: number, call: number) => boolean) {
-  return (scripted: Judge, pass: number, nextCall: () => number): Judge => ({
-    judge: async (input, signal) => {
-      if (chosen(pass, nextCall())) {
-        throw new JudgeFailure(kind, 'It broke.');
-      }
-      return scripted.judge(input, signal);
-    },
-  });
-}
-
-/**
  * Runs the command with a faked Hedra.
  *
- * @param options - The settings, the models offered, and what each completion replies.
+ * @param options - The settings, the models offered, and what each completion replies. Without a
+ *   reply every completion is refused.
  * @returns The exit code, what was printed, and the addresses called.
  */
 async function runLive(options: {
   env?: Record<string, string>;
   models?: Response;
-  complete?: () => Response;
+  complete?: (call: HedraCall) => Response | Promise<Response>;
 }) {
-  const { env = { HEDRA_API_KEY: KEY, HEDRA_TEXT_MODEL: 'one' }, complete } = options;
-  const { models = Response.json({ data: [{ id: 'one' }, { id: 'two' }] }) } = options;
+  const {
+    env = { HEDRA_API_KEY: KEY, HEDRA_TEXT_MODEL: 'one' },
+    models = Response.json({ data: [{ id: 'one' }, { id: 'two' }] }),
+    complete = () => new Response('', { status: 500 }),
+  } = options;
   const printed: string[] = [];
   const called: string[] = [];
-  const fetch: Fetch = async (url) => {
+  let last = { question: '', pass: 0, call: 0 };
+  const fetch: Fetch = async (url, { body, signal }) => {
     called.push(url.replace('https://api.hedra.com', ''));
-    return url.endsWith('/models') ? models : (complete?.() ?? new Response('', { status: 500 }));
+    if (url.endsWith('/models')) {
+      return models;
+    }
+    const { question, answerSoFar } = JSON.parse(JSON.parse(String(body)).messages[1].content);
+    const isNewPass = question !== last.question && question === ANSWERS.written[0]?.question;
+    last = isNewPass
+      ? { question, pass: last.pass + 1, call: 1 }
+      : { question, pass: last.pass, call: last.call + 1 };
+    return complete({ ...last, heard: answerSoFar, signal });
   };
   const code = await main({ args: ['--live'], env, fetch, print: (text) => printed.push(text) });
   return { code, output: printed.join('\n'), called };
+}
+
+/**
+ * Makes a completion of Hedra.
+ *
+ * @param content - What the model wrote.
+ * @returns The reply.
+ */
+function completion(content: string): Response {
+  return Response.json({
+    choices: [{ message: { content } }],
+    usage: { prompt_tokens: 10, completion_tokens: 1 },
+  });
+}
+
+/**
+ * Replies as a model that is always right would. The timers must be faked.
+ *
+ * @param call - What Hedra was sent.
+ * @param takesMs - How long it takes.
+ * @returns The reply, once that time has passed.
+ */
+async function replyRightly({ question, heard }: HedraCall, takesMs = 600): Promise<Response> {
+  const answer = ANSWERS.written.find((written) => written.question === question);
+  if (!answer) {
+    throw new Error(`No answer has the question "${question}".`);
+  }
+  const wait = async (ms: number): Promise<void> => {
+    await vi.advanceTimersByTimeAsync(ms);
+  };
+  const said = await scriptedJudge(answer, { takesMs, wait }).judge(
+    { question, asks: answer.asks, heard },
+    new AbortController().signal,
+  );
+  return completion(JSON.stringify(said));
+}
+
+/**
+ * Never replies, as a line that has gone dead. The timers must be faked.
+ *
+ * @param call - What Hedra was sent.
+ * @returns A promise that fails only when the caller stops waiting.
+ */
+function neverReply({ signal }: HedraCall): Promise<Response> {
+  const reply = new Promise<Response>((_, reject) => {
+    signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+  });
+  void vi.advanceTimersByTimeAsync(60_000);
+  return reply;
 }
 
 /**
@@ -131,110 +188,146 @@ describe('the command', () => {
       stdout: expect.stringContaining('--life'),
     });
   });
-});
-
-describe('the command on a Node that does not say which file was started', () => {
-  /** Takes `import.meta.main` away before the command is read, as in a Node that never had it. */
-  const WITHOUT_MAIN = `data:text/javascript,${encodeURIComponent(`
-    import { registerHooks } from 'node:module';
-    registerHooks({
-      load(url, context, nextLoad) {
-        const loaded = nextLoad(url, context);
-        return url.endsWith('/harness/run.ts')
-          ? { ...loaded, source: 'delete import.meta.main;' + loaded.source }
-          : loaded;
-      },
-    });
-  `)}`;
 
   it.each([
     { args: [], status: 0, says: 'PASSED: 3 of 3 passes' },
     { args: ['--live'], status: 1, says: 'HEDRA_API_KEY is missing' },
-  ])('still runs, and exits $status, with the arguments $args', ({ args, status, says }) => {
+  ])('runs with $args on a Node without import.meta.main, and exits $status', (expected) => {
+    const { args, status, says } = expected;
     const result = spawnCommand(['--import', WITHOUT_MAIN, 'harness/run.ts', ...args]);
 
     expect(result.stdout).toContain(says);
     expect(result.status).toBe(status);
   });
+
+  it('runs when it is started through a link', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'momus-run-'));
+    try {
+      const link = join(folder, 'measure.ts');
+      symlinkSync(resolve('harness/run.ts'), link);
+
+      expect(spawnCommand([link, '--live'])).toMatchObject({
+        status: 1,
+        stdout: expect.stringContaining('HEDRA_API_KEY is missing'),
+      });
+    } finally {
+      rmSync(folder, { recursive: true });
+    }
+  });
+
+  it('does nothing when it is only imported', () => {
+    const load = "await import('./harness/run.ts')";
+    const { status, stdout } = spawnCommand([
+      '--input-type=module',
+      '--eval',
+      load,
+      'no-such-file',
+    ]);
+
+    expect(stdout).toBe('');
+    expect(status).toBe(0);
+  });
 });
 
-it('runs when it is started through a link', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'momus-run-'));
-  try {
-    const link = join(folder, 'measure.ts');
-    symlinkSync(resolve('harness/run.ts'), link);
+describe('the exit code', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  });
 
-    expect(spawnCommand([link, '--live'])).toMatchObject({
-      status: 1,
-      stdout: expect.stringContaining('HEDRA_API_KEY is missing'),
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('is 0 when the model is always right', async () => {
+    const { code, output } = await runLive({ complete: (call) => replyRightly(call) });
+
+    expect(output).toContain('PASSED: 3 of 3 passes');
+    expect(output.match(/6 of 6 hit, 0 missed/g)).toHaveLength(3);
+    expect(output.match(/45 calls, middle 600 ms, slowest 600 ms/g)).toHaveLength(3);
+    expect(code).toBe(0);
+  });
+
+  it('is 0 when one call is lost in each pass', async () => {
+    const { code, output } = await runLive({
+      complete: (call) =>
+        call.call === 1 ? new Response('', { status: 500 }) : replyRightly(call),
     });
-  } finally {
-    rmSync(folder, { recursive: true });
-  }
-});
 
-it('does nothing when it is only imported', () => {
-  const { status, stdout } = spawnCommand([
-    '--input-type=module',
-    '--eval',
-    "await import('./harness/run.ts')",
-    'no-such-file',
-  ]);
+    expect(output.match(/Lost: 1 \(1 errors/g)).toHaveLength(3);
+    expect(output).toContain('PASSED: 3 of 3 passes');
+    expect(code).toBe(0);
+  });
 
-  expect(stdout).toBe('');
-  expect(status).toBe(0);
-});
+  it('is 1 when two calls are lost in one pass', async () => {
+    const { code, output } = await runLive({
+      complete: (call) =>
+        call.pass === 2 && call.call <= 2 ? new Response('', { status: 500 }) : replyRightly(call),
+    });
 
-describe('a run that must fail', () => {
-  it.each(['error', 'timeout', 'malformed'] as const)(
-    'fails when every call ends in %s',
-    async (kind) => {
-      const { met, output } = await measureWith(failing(kind, () => true));
+    expect(output.match(/NOT MET/g)).toHaveLength(1);
+    expect(output).toContain('Lost: 2 (2 errors');
+    expect(output).toContain('FAILED: 2 of 3 passes');
+    expect(code).toBe(1);
+  });
 
-      expect(met).toBe(false);
-      expect(output).toContain('NOT MET: at most 1 lost');
-      expect(output).toContain('FAILED: 0 of 3 passes');
+  it.each([
+    {
+      name: 'every call ends in an error',
+      complete: () => new Response('', { status: 500 }),
+      lost: 'Lost: 45 (45 errors, 0 timeouts, 0 malformed replies, 0 nudges',
     },
-  );
+    {
+      name: 'every call ends in a timeout',
+      complete: neverReply,
+      lost: 'Lost: 45 (0 errors, 45 timeouts, 0 malformed replies, 0 nudges',
+    },
+    {
+      name: 'every reply is malformed',
+      complete: () => completion('Nothing is missing.'),
+      lost: 'Lost: 45 (0 errors, 0 timeouts, 45 malformed replies, 0 nudges',
+    },
+    {
+      name: 'every right reply takes three seconds',
+      complete: (call: HedraCall) => replyRightly(call, 3_000),
+      lost: 'Lost: 45 (0 errors, 45 timeouts, 0 malformed replies, 0 nudges',
+    },
+    {
+      name: 'every right reply takes just under three seconds',
+      complete: (call: HedraCall) => replyRightly(call, 2_999),
+      lost: 'Lost: 8 (0 errors, 0 timeouts, 0 malformed replies, 8 nudges',
+    },
+  ])('is 1 when $name', async ({ complete, lost }) => {
+    const { code, output } = await runLive({ complete });
 
-  it.each([3_000, 3_100])('fails when every reply takes %i ms', async (takesMs) => {
-    const { met, output } = await measureWith((scripted) => scripted, { takesMs });
-
-    expect(met).toBe(false);
-    expect(output).toContain('met:     at most 1 false');
     expect(output).toContain('NOT MET: at most 1 lost');
+    expect(output.split(lost)).toHaveLength(4);
+    expect(output).toContain('FAILED: 0 of 3 passes');
+    expect(code).toBe(1);
   });
 
-  it('allows one lost in each pass, and fails on two in a single pass', async () => {
-    const one = await measureWith(failing('error', (_, call) => call === 1));
-    const two = await measureWith(failing('error', (pass, call) => pass === 2 && call <= 2));
-
-    expect(one.met).toBe(true);
-    expect(two.met).toBe(false);
-    expect(two.output).toContain('FAILED: 2 of 3 passes');
-  });
-
-  it.runIf(Number.isFinite(MOST_MISSED_NUDGES))(
-    'fails on missed nudges alone when the judge says everything has been said',
+  it.runIf(MISSED_NUDGES_COUNT)(
+    'is 1, for missed nudges alone, when the judge says everything has been said',
     async () => {
-      const { met, output } = await measureWith((scripted) => ({
-        judge: async (input, signal) => {
-          await scripted.judge(input, signal);
-          const quote = input.heard.split(' ').at(-1) as string;
-          return { ownPart: quote, specifics: quote, result: quote };
+      const { code, output } = await runLive({
+        complete: ({ heard }) => {
+          const quote = heard.split(' ').at(-1) as string;
+          const said: Said = { ownPart: quote, specifics: quote, result: quote };
+          return completion(JSON.stringify(said));
         },
-      }));
+      });
 
-      expect(met).toBe(false);
       expect(output).toContain('Lost: 0 ');
       expect(output).toContain('Quotes not found: 0');
       expect(output.match(/NOT MET/g)).toHaveLength(3);
       expect(output).toContain(`NOT MET: at most ${MOST_MISSED_NUDGES} missed`);
+      expect(code).toBe(1);
     },
   );
+});
 
-  it('fails, and ends, when the calls run out', async () => {
-    const { met, output } = await measureWith((scripted) => scripted, { stopped: () => true });
+describe('a run that is out of calls', () => {
+  it('ends there, and fails', async () => {
+    const { met, output } = await measureWith({ stopped: () => true });
 
     expect(met).toBe(false);
     expect(output).toContain('Stopped');
@@ -250,9 +343,7 @@ describe('recorded answers', () => {
       earnedAfterWord,
     }));
     const recorded = [{ ...first, id: 'spoken', origin: 'recorded' as const, expected }];
-    const { met, output } = await measureWith((scripted) => scripted, {
-      answers: { ...ANSWERS, recorded },
-    });
+    const { met, output } = await measureWith({ answers: { ...ANSWERS, recorded } });
 
     expect(met).toBe(true);
     expect(output).toContain('Recorded answers (1)');
@@ -308,18 +399,14 @@ describe('the live run', () => {
   });
 
   it('counts tokens, and finds quotes nobody said', async () => {
-    const { output } = await runLive({
-      complete: () =>
-        Response.json({
-          choices: [
-            { message: { content: '{"ownPart":null,"specifics":null,"result":"made up"}' } },
-          ],
-          usage: { prompt_tokens: 10, completion_tokens: 1 },
-        }),
+    const { code, output } = await runLive({
+      complete: () => completion('{"ownPart":null,"specifics":null,"result":"made up"}'),
     });
 
     expect(output).toContain('Lost: 0 ');
     expect(output).toMatch(/Quotes not found: [1-9]/);
     expect(output).toMatch(/Used (\d+) calls, \d+0 input tokens and \1 output tokens/);
+    // Only the limit on missed nudges stops a judge like this one.
+    expect(code).toBe(MISSED_NUDGES_COUNT ? 1 : 0);
   });
 });
