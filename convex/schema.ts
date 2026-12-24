@@ -72,6 +72,17 @@ export const feedback = v.object({
   ),
 });
 
+/** The services of `shared/spend/prices.ts`, each named by its provider and the job it does. */
+export const service = v.union(
+  v.literal('hedra_questions'),
+  v.literal('hedra_judge'),
+  v.literal('hedra_feedback'),
+  v.literal('hedra_speech'),
+  v.literal('assemblyai_transcription'),
+  v.literal('firecrawl_scrape'),
+  v.literal('nothing'),
+);
+
 /**
  * The tables momus keeps in Convex.
  *
@@ -121,16 +132,36 @@ export default defineSchema({
     day: v.string(),
     /** Every hold of the day: at its worst case until it is settled, then at its true cost. */
     committedMicros: v.number(),
-    /** When the last hour's sessions started. Kept here because a finished session is deleted. */
+    /**
+     * When the last hour's sessions started. Kept here because a finished session is deleted. Only
+     * the newest day has any, and every write to it drops those that are more than an hour old.
+     */
     recentStarts: v.array(v.number()),
   }).index('by_day', ['day']),
 
+  /** Room kept in a day's cap for one or more calls of one kind. `convex/spend.ts` alone writes it. */
   spendHolds: defineTable({
+    /**
+     * The day whose cap it counts against, even when it is settled on a later one. Calls that are
+     * left when the next is made on a later day go into a new hold, of that day.
+     */
     day: v.string(),
-    service: v.string(),
+    service,
+    /** How many calls it covers. */
     calls: v.number(),
+    /** How many of them have been started. */
+    callsMade: v.number(),
+    /** The started calls whose cost is not known yet, each by its place among the calls made. */
+    callsOpen: v.array(v.number()),
+    /** The worst case of one call. */
+    callMicros: v.number(),
+    /** The worst case of all of them, which is what was held. */
     heldMicros: v.number(),
+    /** What the calls with a known cost came to. */
+    knownMicros: v.number(),
+    /** What the hold came to, once no more calls can be started on it. */
     settledMicros: v.optional(v.number()),
+    /** Whom it is for. A hold that waits for its last call after its session is deleted names nobody. */
     session: v.optional(v.id('sessions')),
     answer: v.optional(v.id('answers')),
   })
