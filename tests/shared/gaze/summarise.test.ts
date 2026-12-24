@@ -485,6 +485,121 @@ describe('the limits of the settling, as it is today', () => {
   });
 });
 
+describe('a look away, timed by itself', () => {
+  const away = (ms: number) => ['away', ms] as const;
+  const back = (ms: number) => ['facing', ms] as const;
+  const lost = (ms: number) => ['absent', ms] as const;
+  const looks: readonly Limit[] = [
+    [
+      '3.1 s away on each side of a slip of 0.4 s',
+      between(away(3100), back(400), away(3100)),
+      [63, 2, 0],
+    ],
+    [
+      '2 s away on each side of a slip of 0.4 s',
+      between(away(2000), back(400), away(2000)),
+      [72, 0, 0],
+    ],
+    [
+      '2 s away on each side of 0.3 s facing and 0.1 s of no face',
+      between(away(2000), back(300), lost(100), away(2000)),
+      [72, 0, 1],
+    ],
+    [
+      '2 s away on each side of 0.2 s facing and 0.1 s of no face',
+      between(away(2000), back(200), lost(100), away(2000)),
+      [70, 1, 0],
+    ],
+    [
+      'an answer that ends 2.9 s away, 0.1 s facing, 0.3 s away',
+      [back(5000), away(2900), back(100), away(300)],
+      [60, 1, 0],
+    ],
+    ['an answer that ends 3 s away', [back(5000), away(3000)], [63, 0, 0]],
+    [
+      'an answer that ends 2.8 s away, 0.3 s of no face',
+      [back(5000), away(2800), lost(300)],
+      [62, 0, 0],
+    ],
+    ['an answer that is one look of 10 s', [away(10_000)], [0, 1, 0]],
+    ['an answer that is one look of 3 s', [away(3000)], [0, 0, 0]],
+    [
+      'an answer that is one look of 10 s with a slip of 0.3 s near each end',
+      [away(200), back(300), away(9000), lost(300), away(200)],
+      [0, 1, 0],
+    ],
+    [
+      'one look of 8.4 s with two slips of 0.3 s, 1.1 s apart',
+      between(away(2900), lost(300), away(1100), back(300), away(3800)),
+      [56, 1, 2],
+    ],
+    [
+      'an answer that is one look of 4.5 s with returns of 0.3, 0.2 and 0.1 s, then 0.3 s facing',
+      [away(900), back(300), away(200), back(200), away(200), back(100), away(2600), back(300)],
+      [13, 1, 0],
+    ],
+    [
+      'an answer of 1.6 s away, 0.4 s facing, 2.8 s away and 0.3 s facing',
+      [away(1600), back(400), away(2800), back(300)],
+      [8, 0, 0],
+    ],
+  ];
+
+  it.each(looks)('tells %s', (_name, answer, [facing, times, out]) => {
+    expect(count(answer)).toEqual({
+      facedCameraPercent: facing,
+      lookedAwayTimes: times,
+      outOfPicturePercent: out,
+    });
+  });
+
+  it('is told over 3 s from its first reading to its last, wherever one slip falls in it', () => {
+    const wrong: string[] = [];
+    for (const slip of ['facing', 'absent'] as const) {
+      for (const slipMs of [100, 200, 300]) {
+        for (let lookMs = 2800; lookMs <= 3600; lookMs += 100) {
+          for (let beforeMs = 100; beforeMs < lookMs - slipMs; beforeMs += 100) {
+            for (const after of [5000, 300, 0]) {
+              const counted = count([
+                ['facing', 5000],
+                ['away', beforeMs],
+                [slip, slipMs],
+                ['away', lookMs - slipMs - beforeMs],
+                ['facing', after],
+              ]);
+              const times = typeof counted === 'string' ? Number.NaN : counted.lookedAwayTimes;
+              if (times !== (lookMs > 3000 ? 1 : 0)) {
+                wrong.push(
+                  `${lookMs} with ${slipMs} ${slip} after ${beforeMs}, ${after}: ${times}`,
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+
+    expect(wrong).toEqual([]);
+  });
+
+  it('goes on while a late reading holds, for a second at most', () => {
+    const late = (unread: number) =>
+      count([['facing', 20_000], away(1500), [null, unread], away(1500), ['facing', 5000]]);
+
+    // The last reading before the hole began 0.1 s before it.
+    expect(late(900)).toMatchObject({ lookedAwayTimes: 1 });
+    expect(late(1000)).toMatchObject({ lookedAwayTimes: 0 });
+  });
+
+  it('ends when one reading of facing holds for 0.4 s because the next is late', () => {
+    const late = (unread: number) =>
+      count([['facing', 5000], away(2000), back(100), [null, unread], away(2000), back(5000)]);
+
+    expect(late(200)).toMatchObject({ lookedAwayTimes: 1 });
+    expect(late(300)).toMatchObject({ lookedAwayTimes: 0 });
+  });
+});
+
 describe('describeGaze', () => {
   it('fills the figures into the three sentences of the plan', () => {
     expect(
