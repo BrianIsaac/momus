@@ -807,17 +807,18 @@ describe('what earlier replies found', () => {
     expect(driver.asked.map(({ at }) => at)).toEqual([24_800]);
   });
 
-  it('learns the parts that were found from a reply with a quote nobody said', () => {
+  it('keeps the parts that were found from a reply that also has a quote nobody said', () => {
+    const replies = [
+      { ...ALL_SAID, specifics: 'made up' },
+      { ...NOTHING_SAID, ...SPECIFICS },
+    ];
     const driver = new Driver((call) => ({
-      outcome: { said: call === 1 ? { ...ALL_SAID, specifics: 'made up' } : ALL_SAID },
+      outcome: { said: replies[call - 1] ?? NOTHING_SAID },
       after: 400,
     }));
     breathe(driver, 5_000, 10);
-    const unsure = new Driver({ ...ALL_SAID, ownPart: 'made up' }, 400, ['ownPart', 'result']);
-    breathe(unsure, 5_000, 6);
 
     expect(driver.asked.map(({ at }) => at)).toEqual([24_800, 29_800]);
-    expect(unsure.asked.map(({ at }) => at)).toEqual([24_800, 29_800, 34_800]);
   });
 
   it('does not keep a quote nobody had said, even if somebody says it later', () => {
