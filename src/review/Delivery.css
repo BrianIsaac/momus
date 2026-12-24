@@ -1,0 +1,42 @@
+.delivery {
+  margin-top: 2rem;
+  overflow-wrap: anywhere;
+}
+
+.delivery h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.delivery dl {
+  margin: 1rem 0 0;
+}
+
+.delivery dl > div {
+  padding: 1rem 0;
+  border-top: 1px solid var(--rule);
+}
+
+.delivery dt {
+  font-weight: 600;
+}
+
+.delivery dd {
+  margin: 0.25rem 0 0;
+}
+
+.delivery ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.delivery li,
+.delivery-note {
+  color: var(--muted);
+}
+
+.delivery li + li {
+  margin-top: 0.25rem;
+}
