@@ -200,7 +200,7 @@ const ZIP = '\\d{5}(?:-\\d{4})?';
 /** Postcodes that say enough alone: of the United Kingdom, and of Singapore with its name. */
 const PLAIN_POSTCODE =
   `(?:${START}(?:[BEGLMNSW]|[A-PR-UWYZ][A-HK-Y])\\d[A-Z\\d]? ?\\d(?!GB|TB|FA)[ABD-HJLNP-UW-Z]{2}${END}|` +
-  `${START}Singapore \\d{6}${END})`;
+  `${START}(?:Singapore \\d{6}${END}|S ?\\(\\d{6}\\)))`;
 /** Two capitals and five digits may be the number of a thing, so they need a town before them. */
 const POSTCODE = `(?:${PLAIN_POSTCODE}|(?<=\\p{Lu}\\p{L}+, )${STATE} ${ZIP}${END})`;
 /** After a street the same letters can only be a state. */
@@ -300,7 +300,7 @@ const ADDRESSES: readonly Rule[] = [
   ),
   rule(
     CONTACT_MARK,
-    `\\d{1,5}\\p{L}?${S}(?:(?!(?:miles|minutes|mins|hours|years|months|km|metres|meters|down|the|from|on)${END})\\p{L}+${S}){1,3}?` +
+    `(?:${DWELLING},?${S})?\\d{1,5}\\p{L}?${S}(?:(?!(?:miles|minutes|mins|hours|years|months|km|metres|meters|down|the|from|on)${END})\\p{L}+${S}){1,3}?` +
       `(?:street|road|avenue|lane|close|crescent|drive|court|terrace|gardens|grove|way|place|square|hill)${END}`,
     `${START}(?:${anyCase('(?:live|lived|living|stay|staying|moved|address is)')})${S}(?:(?:at|on|to)${S})?`,
   ),
@@ -315,13 +315,15 @@ const HOME = new RegExp(
 );
 const HOME_PARTS: readonly Rule[] = [
   rule(CONTACT_MARK, `${START}(?:${DWELLING}|${STREET_NAME}|${STATE} ${ZIP})${END}`),
+  // A postcode as a transcript without capitals writes it.
+  rule(CONTACT_MARK, `${START}[a-z]{1,2}\\d[a-z\\d]? ?\\d[a-z]{2}${END}`),
 ];
 
 /** Numbers that show who somebody is, and telephone numbers spoken as words. */
 const SPOKEN_AND_OFFICIAL: readonly Rule[] = [
   rule(
     CONTACT_MARK,
-    `${START}(?:[STFGM]\\d{7}[A-Z]|[A-CEGHJ-PR-TW-Z]{2} ?\\d{2} ?\\d{2} ?\\d{2} ?[A-D])${END}`,
+    `${START}(?:[STFGMstfgm]\\d{7}[A-Za-z]|[A-CEGHJ-PR-TW-Z]{2} ?\\d{2} ?\\d{2} ?\\d{2} ?[A-D])${END}`,
   ),
   rule(
     CONTACT_MARK,
@@ -353,8 +355,8 @@ const SPOKEN_AND_OFFICIAL: readonly Rule[] = [
 const GAP = '(?:[ \\u00a0]{1,2}|[ ]?[-‐‑–—][ ]?|\\.|[ ]?\\(|\\)[ -]?)';
 /** Digits with a few marks between them, not a part of a word, a decimal, a time or a path. */
 const DIGIT_RUN = new RegExp(
-  `(?<![\\p{L}\\p{N}_/]|\\p{L}-|\\d[.,:])(?:\\+[ (]{0,2}|\\((?=\\d{1,4}\\)))?\\d+(?:${GAP}\\d+)*` +
-    `(?![\\p{L}\\p{N}_]|[.,/:]\\d|-\\p{L})`,
+  `(?<![\\p{L}\\p{N}_]|(?<!\\d{4})/|\\p{L}-|\\d[.,:])(?:\\+[ (]{0,2}|\\((?=\\d{1,4}\\)))?\\d+(?:${GAP}\\d+)*` +
+    `(?![\\p{L}\\p{N}_]|[.,:]\\d|/\\d{1,3}(?!\\d)|-\\p{L})`,
   'gu',
 );
 /** The fewest and the most digits of a telephone number that words announce. */
@@ -401,7 +403,7 @@ const MEASURES = new RegExp(
     '(?:processed|handled|served|sold|reached|hit|grew|rose|fell|dropped|earned|raised|spent|saved|cost|' +
     'paid|totalled|averaged|peaked|generated|counted|shipped|scored|measured|revenue|profit|turnover|' +
     'budget|total|count|sum|average|median|population|sales|volume|traffic|load|throughput|balance|' +
-    'salary|price|score|value|figure|result|output)' +
+    'salary|price|score|value|figure|result|output|limit|maximum|minimum)' +
     '(?: (?:was|is|were|are|of|to|at|by|from|about|came|stood|hit|reached|over|up|down)){0,3}):? ))$',
   'iu',
 );
@@ -410,7 +412,9 @@ const STARTS_RANGE = /(?<![\p{L}\p{N}])(?:from|between) $/iu;
 const ENDS_RANGE = /^ (?:to|and) [$£€]?\d/u;
 
 /** Words that end the search for a counted thing. */
-const NOT_ADJECTIVES = `${SMALL}|leave|ask|press|call|text|say|send|try|office|working|business|opening`;
+const NOT_ADJECTIVES =
+  `${SMALL}|I|me|us|him|them|any|some|most|all|every|each|never|about|regarding|re|got|get|leave|ask|press|` +
+  'call|text|say|send|try|office|working|business|opening';
 /** Words that end in "s" and are not a counted thing: verbs, small words, and times to call. */
 const NOT_COUNTED =
   'has|as|always|sometimes|perhaps|afterwards|besides|unless|towards|yes|plus|yours|ours|theirs|hers|does|' +
@@ -521,7 +525,7 @@ const NAMES: readonly Rule[] = [
   rule(
     NAME_MARK,
     `${START}${oneOf(DOUBTFUL_NAMES, 'capital')}${SURNAMES}` +
-      `(?=${S}(?:and${S}I|and${S}\\[name\\]|said|told|asked${S}me|suggested|agreed)(?![\\p{L}\\p{N}_]))`,
+      `(?=(?:${S}and${S}${oneOf(DOUBTFUL_NAMES, 'capital')}${END})*${S}(?:and${S}I|and${S}\\[name\\]|said|told|asked${S}me|suggested|agreed)(?![\\p{L}\\p{N}_]))`,
   ),
 ];
 
@@ -679,6 +683,9 @@ function readWords(before: string, after: string, groups: readonly Digits[]): Ma
  * @returns The number of groups, or 0 when none starts here.
  */
 function countTaken(groups: readonly Digits[], start: number, marked: Marked): number {
+  if (start > 0 && groups[start]?.gap === '.') {
+    return 0;
+  }
   let upToMost = 0;
   let total = 0;
   for (const { digits } of groups.slice(start)) {
