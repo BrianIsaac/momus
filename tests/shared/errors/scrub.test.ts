@@ -55,16 +55,50 @@ afterEach(() => {
 });
 
 /**
+ * Writes what would be sent as one text to search. The number and the time that the report made itself
+ * are left out, because they can hold any digits. Any other value in their place is not left out.
+ *
+ * @param sent - What would be sent.
+ */
+function toSearched(sent: unknown): string {
+  return JSON.stringify(sent, (key, value) => (key in OWN && value === OWN[key] ? '' : value));
+}
+
+/**
  * Lists the words of a person that are in what would be sent.
  *
  * @param sent - What would be sent.
  */
 function findPrivate(sent: unknown): string[] {
-  const text = JSON.stringify(sent).toLowerCase();
+  const text = toSearched(sent).toLowerCase();
   const words = EVERYTHING.toLowerCase()
     .split(/[^a-z0-9_]+/)
     .filter((word) => word.length > 3 && !['http', 'https', 'streaming'].includes(word));
   return words.filter((word) => text.includes(word));
+}
+
+/**
+ * Plants a word in what would be sent, in one part at a time.
+ *
+ * @param sent - What would be sent.
+ * @returns The name of each part, and what would be sent with the word in it.
+ */
+function plantInEach(sent: unknown): { readonly part: string; readonly planted: unknown }[] {
+  const isPart = (value: unknown): boolean => typeof value !== 'object';
+  const parts: string[] = [];
+  JSON.stringify(sent, (key, value) => {
+    if (isPart(value)) {
+      parts.push(key);
+    }
+    return value;
+  });
+  return parts.map((part, place) => {
+    let passed = 0;
+    const text = JSON.stringify(sent, (_, value) =>
+      isPart(value) && passed++ === place ? 'posts/8841' : value,
+    );
+    return { part, planted: JSON.parse(text) };
+  });
 }
 
 /**
@@ -93,6 +127,28 @@ it('makes its number and its time itself', () => {
 
   expect({ ...header, timestamp: report.timestamp }).toEqual(OWN);
   expect(report.event_id).toBe(OWN.event_id);
+});
+
+it.each([
+  [
+    'the page',
+    () => reportPage(collect(), BUILD),
+    'event_id sent_at type event_id timestamp platform level code release type value filename ' +
+      'lineno colno in_app name version infer_ip',
+  ],
+  [
+    'a call',
+    () => reportCall('hedra_judge', new HedraError('refused', '', 402)),
+    'event_id sent_at type event_id timestamp platform level code status name version infer_ip ' +
+      'transaction 0 1 2 3 type value',
+  ],
+])('finds a word that is planted in any part of a report of %s', (_, make, parts) => {
+  const sent = wrapReport(make());
+  const each = plantInEach(sent);
+
+  expect(findPrivate(sent)).toEqual([]);
+  expect(each.map(({ part }) => part).sort()).toEqual(parts.split(' ').sort());
+  expect(each.filter(({ planted }) => findPrivate(planted).length !== 2)).toEqual([]);
 });
 
 describe('reportPage', () => {
@@ -197,7 +253,7 @@ describe('reportPage', () => {
 
     expect(findPrivate(event)).not.toEqual([]);
     expect(findPrivate(report)).toEqual([]);
-    expect(JSON.stringify(report)).not.toMatch(/coffee|c0ffee|91234567/);
+    expect(toSearched(report)).not.toMatch(/coffee|c0ffee|91234567/);
     expect(Object.keys(report).sort()).toEqual(
       'event_id exception level platform release sdk tags timestamp'.split(' '),
     );
@@ -207,9 +263,9 @@ describe('reportPage', () => {
     const value = `They pay me\n    at ${HERE.filename}:85000:1`;
     const frames = [{ ...HERE, lineno: 85000, colno: 1 }];
 
-    expect(
-      JSON.stringify(reportPage(collect({ value, stacktrace: { frames } }), BUILD)),
-    ).not.toMatch(/85000|stacktrace/);
+    expect(toSearched(reportPage(collect({ value, stacktrace: { frames } }), BUILD))).not.toMatch(
+      /85000|stacktrace/,
+    );
   });
 
   it.each([
