@@ -431,6 +431,43 @@ describe('Setup', () => {
     expect(screen.getByLabelText('Your name')).toHaveProperty('value', '');
   });
 
+  it('fills a new form with what was kept at the last "Start again", not with what was typed since', async () => {
+    vi.stubEnv('HEDRA_API_KEY', '');
+    await open();
+    fill('Text of the job post', FIXTURE.post);
+    fill('Notes on your work', 'The first notes.');
+    await submit();
+    fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
+    await screen.findByText('none');
+    cleanup();
+    await open();
+    fill('Notes on your work', 'The second notes.');
+    cleanup();
+
+    await open();
+
+    expect(screen.getByLabelText('Notes on your work')).toHaveProperty('value', 'The first notes.');
+  });
+
+  it('still reads a link when no try at the questions is left', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    send.mockImplementation(async () => new Response(hedraBody('No.')));
+    await open();
+    fill('Text of the job post', FIXTURE.post);
+    await submit();
+    expect(send).toHaveBeenCalledTimes(2);
+    openPage();
+    fireEvent.click(screen.getByLabelText('Give a link to it'));
+    fill('Link to the job post', LINK);
+
+    await submit();
+
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(screen.getByRole('alert').textContent).toBe(
+      'This interview has no try left. Press Start again. What you filled in stays in this tab.',
+    );
+  });
+
   it('sends nothing after a reload until the person has agreed again', async () => {
     withdrawConsent();
     await open();

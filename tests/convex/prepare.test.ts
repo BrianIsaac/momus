@@ -204,8 +204,12 @@ describe('prepare.writeQuestions', () => {
   it('finds a contact detail that is broken by characters nobody can see', async () => {
     const { write } = await startSession();
 
-    await write({ post: `${FIXTURE.post}\nRing +65 9123\u200b4567 or 9123\u00ad4567.` });
+    await write({
+      company: 'Fernhollow 9123\u200b4567',
+      post: `${FIXTURE.post}\nRing +65 9123\u200b4567 or 9123\u00ad4567.`,
+    });
 
+    expect(sentToHedra()[0]?.[1]).toBe('Fernhollow [contact]');
     expect(sentToHedra()[0]?.[2]).toMatch(/\nRing \[contact\] or \[contact\]\.$/);
   });
 
@@ -438,16 +442,17 @@ describe('prepare.readLink', () => {
       'momus reads public pages only, from a link that starts with https://. Paste the text instead.',
     ],
     [
-      'led on to a site that is refused',
-      { url: 'https://www.linkedin.com/authwall' },
+      'was given by a short link and led on to a site that is refused',
+      { link: 'https://lnkd.in/abc', url: 'https://www.linkedin.com/in/somebody' },
       'momus does not read this page, because it is on Instagram, TikTok, X or LinkedIn. Paste the text instead.',
     ],
-  ])('says after a page that %s that the one try is used', async (_, page, sentence) => {
+  ])('says after a page that %s that the one try is used', async (_, given, sentence) => {
+    const { link = LINK, ...page }: { link?: string } = given;
     openPage(page);
     const { backend, secret } = await startSession();
-    await expect(
-      backend.action(api.prepare.readLink, { secret, link: LINK }),
-    ).rejects.toMatchObject({ data: sentence });
+    await expect(backend.action(api.prepare.readLink, { secret, link })).rejects.toMatchObject({
+      data: sentence,
+    });
 
     await expect(
       backend.action(api.prepare.readLink, { secret, link: LINK }),
