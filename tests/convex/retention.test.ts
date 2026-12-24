@@ -137,11 +137,18 @@ describe('sweep', () => {
   });
 
   it('goes on by itself when there are more than it removes at a time', async () => {
-    for (let count = 0; count <= SWEEP_SIZE; count += 1) {
-      await backend.action(api.sessions.start, {});
-    }
-    // The clock of `convex-test` moves on a little with every session.
-    vi.setSystemTime(START + SESSION_LIFETIME_MS + 1000);
+    // Written as rows, because only so many sessions may be started in an hour.
+    await backend.run(async (ctx) => {
+      for (let count = 0; count <= SWEEP_SIZE; count += 1) {
+        await ctx.db.insert('sessions', {
+          secretHash: `made up ${count}`,
+          state: { stage: 'preparing' },
+          sample: false,
+          expiresAt: START + SESSION_LIFETIME_MS,
+        });
+      }
+    });
+    vi.setSystemTime(START + SESSION_LIFETIME_MS);
 
     await backend.mutation(internal.retention.sweep, {});
     expect((await countKept()).sessions).toBe(1);
