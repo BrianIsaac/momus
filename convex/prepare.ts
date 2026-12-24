@@ -12,6 +12,7 @@ import { readJobPost } from './lib/firecrawl';
 import { hedraText, TextFailure, type TextRequest } from './lib/hedraText';
 import { requireSession } from './lib/owner';
 import { toRedacted } from './lib/redacted';
+import { ProviderFailure, reportFailedCall } from './lib/report';
 import { questionFields, round, service } from './schema';
 import { LIMITS } from './spend';
 
@@ -198,8 +199,21 @@ async function askForQuestions(
 ): Promise<NewQuestion[]> {
   const hasTryLeft = (): Promise<boolean> =>
     ctx.runQuery(internal.prepare.hasCallLeft, request.job);
-  const ask = async (): Promise<NewQuestion[]> =>
-    parseQuestions(await hedraText(ctx, request), { post, instructions: request.instructions });
+  const ask = async (): Promise<NewQuestion[]> => {
+    const reply = await hedraText(ctx, request);
+    try {
+      return parseQuestions(reply, { post, instructions: request.instructions });
+    } catch (error) {
+      if (error instanceof UnreadableReply) {
+        // The call itself went well and is settled, so `paidCall` has nothing to report.
+        await reportFailedCall(
+          request.job.service,
+          new ProviderFailure('Hedra', 'unreadable', null),
+        );
+      }
+      throw error;
+    }
+  };
   if (!(await hasTryLeft())) {
     throw new ConvexError(`This interview ${START_AGAIN}`);
   }
