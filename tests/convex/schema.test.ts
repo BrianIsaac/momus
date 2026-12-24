@@ -226,6 +226,17 @@ function isJudgement(name: string): boolean {
   return words.some((word) => JUDGEMENTS.has(word.toLowerCase()));
 }
 
+/**
+ * Lists what the tripwire finds in a table.
+ *
+ * @param table - The name of the table.
+ * @param fields - Its fields, as `listFields` gives them.
+ * @returns The name of the table or of a field, for each that holds a judging word.
+ */
+function listJudgements(table: string, fields: [string, GenericValidator][]): string[] {
+  return [table, ...fields.map(([path]) => `${table}.${path}`)].filter(isJudgement);
+}
+
 describe('the tables', () => {
   const tables = Object.entries(schema.tables).map(([table, definition]) => ({
     table,
@@ -260,13 +271,8 @@ describe('the tables', () => {
     expect(listChoices(fields)).toEqual(Object.fromEntries(known));
   });
 
-  it('hold no judging word in a name', () => {
-    const names = tables.flatMap(({ table, fields }) => [
-      table,
-      ...fields.map(([path]) => `${table}.${path}`),
-    ]);
-
-    expect(names.filter(isJudgement)).toEqual([]);
+  it('hold no judging word, in a name or in a fixed choice', () => {
+    expect(tables.flatMap(({ table, fields }) => listJudgements(table, fields))).toEqual([]);
   });
 });
 
@@ -346,6 +352,43 @@ describe('the tripwire', () => {
     'errorAtEdge',
   ])('does not take "%s" for one', (name) => {
     expect(isJudgement(name)).toBe(false);
+  });
+
+  it.each([
+    {
+      what: 'a choice of two feelings',
+      planted: { tone: v.optional(v.union(v.literal('nervous'), v.literal('calm'))) },
+      found: ['answers.tone takes "nervous"', 'answers.tone takes "calm"'],
+    },
+    {
+      what: 'a choice of two levels',
+      planted: { delivery: v.union(v.literal('low_confidence'), v.literal('high_confidence')) },
+      found: [
+        'answers.delivery takes "low_confidence"',
+        'answers.delivery takes "high_confidence"',
+      ],
+    },
+    {
+      what: 'one judging word among honest ones, inside a list',
+      planted: {
+        nudges: v.array(
+          v.object({ kind: v.union(v.literal('wrap_up'), v.literal('low_confidence')) }),
+        ),
+      },
+      found: ['answers.nudges[].kind takes "low_confidence"'],
+    },
+    {
+      what: 'a judging name over an honest word',
+      planted: { mood: v.literal('gap') },
+      found: ['answers.mood'],
+    },
+    {
+      what: 'nothing in an honest choice',
+      planted: { source: v.union(v.literal('notes'), v.literal('gap')) },
+      found: [],
+    },
+  ])('finds $what', ({ planted, found }) => {
+    expect(listJudgements('answers', listFields(v.object(planted)))).toEqual(found);
   });
 });
 
