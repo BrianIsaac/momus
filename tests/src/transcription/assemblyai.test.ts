@@ -252,7 +252,18 @@ describe('the end of an answer', () => {
       phase: 'over',
       problem: 'The last words may be missing. You can type them.',
     });
+    expect(socket().said).toEqual(['Terminate', 'close']);
     expect(FakeSocket.open).toEqual([]);
+  });
+
+  it('does not take a click for words that are missing', async () => {
+    await open();
+    await hear(200);
+    await hear(1000, 0);
+    void stream.finish();
+    socket().drop(1000);
+
+    expect(latest()).toMatchObject({ phase: 'over', problem: null });
   });
 
   it('comes by itself at three minutes', async () => {

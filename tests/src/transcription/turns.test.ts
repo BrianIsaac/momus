@@ -120,6 +120,8 @@ describe('the words of an answer', () => {
 
   it('stand in the order of the turns, whatever order the messages come in', () => {
     expect(textOf(play('08', [0], 3))).toBe('First I Then I');
+    expect(textOf(play('08', [0], 4))).toBe('First I asked. Then I');
+    expect(textOf(logOf(makeTurn(1, 'Then'), makeTurn(0, 'First')))).toBe('First Then');
     expect(textOf(play('08'))).toBe('First I asked. Then I wrote.');
   });
 
