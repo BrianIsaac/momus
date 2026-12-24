@@ -13,12 +13,12 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-24T02:12:31+08:00
-- **Last updated:** 2026-12-24T22:10:31+08:00
+- **Last updated:** 2026-12-24T22:10:48+08:00
 
 ## Partner evidence
 
-- **Convex:** a schema with five indexed tables, an action that starts a session, mutations that move it on, and a query the page subscribes to that says which step the interview is at (`convex/schema.ts`, `convex/sessions.ts`, `convex/questions.ts`, `convex/answers.ts`, `src/session/useSession.ts`, `src/renderApp.tsx`)
-- **Hedra:** build tooling, off by default: a text client that only the nudge harness uses, when it is run with `--live` and a key. No live run has been made, and the app does not call it (`shared/hedra/chat.ts`, `harness/hedraJudge.ts`, `harness/run.ts`)
+- **Convex:** a schema with five indexed tables, two of them for a spending cap that is not built yet, an action that starts a session, mutations that move it on, and a query the page subscribes to that says which step the interview is at (`convex/schema.ts`, `convex/sessions.ts`, `convex/questions.ts`, `convex/answers.ts`, `src/session/useSession.ts`, `src/renderApp.tsx`)
+- **Hedra:** build tooling, off by default: a text client that only the nudge harness uses, when it is run with `--live` and a key. It has never been run against Hedra itself, and the app does not call it (`shared/hedra/chat.ts`, `harness/hedraJudge.ts`, `harness/run.ts`)
 
 ## Log
 
@@ -42,20 +42,21 @@ what is wrong with the address and which setting holds it (`src/config.ts`,
 ### 2026-12-24 - 5eadd43
 Made the build plan more exact; no code changed. A pass of the nudge engine is now
 to fail when more than one call or nudge is lost, because a coach that never speaks
-would show no false nudge and no late one. The plan also sets a rule for the camera
-part, which is not built yet: a file that touches the camera does not send anything
-(`docs/plans/build-2026-12-24.md`).
+shows no false nudge and no late one, and would otherwise pass. The plan also sets a
+rule for the camera part, which is not built yet: a file that touches the camera does
+not send anything (`docs/plans/build-2026-12-24.md`).
 
 ### 2026-12-24 - 9a89f26
-The nudge engine exists. From the words heard, the sound and the time, it decides
-when to show one of four fixed sentences, such as "You have not said the result
-yet." (`shared/nudge/engine.ts`, `shared/nudge/rules.ts`). `node harness/run.ts` plays
-the ten labelled answers to it on a simulated clock, with a scripted judge that reads
-the labels and calls no model: each of three passes shows the six expected nudges and
-no false one (`harness/run.ts`, `shared/nudge/scriptedJudge.ts`). A `--live` option
-would ask a text model on Hedra instead; it needs a key, has been tested only against
-a fake, and has not been run (`shared/hedra/chat.ts`, `tests/harness/run.test.ts`). No
-page uses the engine yet.
+The nudge engine exists. From the words heard, the sound and the time, it decides when
+to ask a judge what has been said so far, and whether to show one of four fixed
+sentences, such as "You have not said the result yet." (`shared/nudge/engine.ts`,
+`shared/nudge/rules.ts`). `node harness/run.ts` plays the ten labelled answers to it on
+a simulated clock, with a scripted judge that reads the labels and calls no model: each
+of three passes shows the six expected nudges and no false one (`harness/run.ts`,
+`shared/nudge/scriptedJudge.ts`). A `--live` option would ask a text model on Hedra
+instead; it needs a key, has been tested only against a fake, and has never been run
+against Hedra itself (`shared/hedra/chat.ts`, `tests/harness/run.test.ts`). No page uses
+the engine yet.
 
 ### 2026-12-24 - bc882e0
 The backend now keeps interview sessions with their questions and answers. A random
@@ -63,9 +64,9 @@ secret, given to the page once, opens a session for two hours, and the backend k
 only its SHA-256 (`convex/sessions.ts`, `convex/lib/owner.ts`). The page has a screen for
 each step from consent to finished, all placeholders that say "This screen is not
 built yet.", and a reload comes back to the same step (`src/App.tsx`, `src/screens/`,
-`src/session/useSession.ts`). It follows the session instead of the health query, and
-`src/BackendStatus.tsx` is gone. The backend functions are tested in memory, not on a
-deployment (`tests/convex/`). Convex features: schema, indexes, queries, mutations,
+`src/session/useSession.ts`). It follows the session instead of the health query, so
+`src/BackendStatus.tsx` is gone, and the backend functions are tested in memory, not on
+a deployment (`tests/convex/`). Convex features: schema, indexes, queries, mutations,
 action, realtime query.
 
 ### 2026-12-24 - faa9d29
