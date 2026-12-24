@@ -12,7 +12,7 @@ import {
   type GazeTally,
   startGazeTally,
 } from '../../shared/gaze/summarise';
-import { readConsent } from '../session/consent';
+import { type ConsentRecord, readConsent } from '../session/consent';
 import { type FaceReader, loadFaceReader } from './faceLandmarker';
 
 /** Ten readings a second. */
@@ -59,14 +59,28 @@ export interface CameraUse {
   readonly load?: () => Promise<FaceReader>;
 }
 
+/**
+ * Where the person looked in the three-second look, as two angles, and the consent it was taken under.
+ * It is kept in memory for the whole interview, because each screen shows a preview of its own.
+ */
+let keptLook: { readonly consent: ConsentRecord; readonly direction: Direction } | null = null;
+
+/** Reads the three-second look. One taken before consent was asked again is forgotten. */
+function readLook(): Direction | null {
+  if (keptLook?.consent !== readConsent()) {
+    keptLook = null;
+  }
+  return keptLook?.direction ?? null;
+}
+
 const OFF: CameraView = { state: 'off', hasFace: true, look: 'todo', isAnswering: false };
 
 /**
  * Runs the camera: opens it once it is wanted and agreed to, counts each answer, and turns it off.
  *
  * The camera goes off when an answer ends, when it is no longer wanted, when the tab is closed or left
- * out of sight, and when consent is withdrawn. After an answer it comes back on for the next one, or
- * when `isWanted` has been false in between.
+ * out of sight, when the screen that uses this is left, and when consent is withdrawn. After an answer
+ * it comes back on for the next one, or when `isWanted` has been false in between.
  *
  * @param use - What the camera is wanted for.
  * @returns The camera, to give to the preview. Without a preview nothing can be read.
@@ -88,8 +102,8 @@ export function useCamera({ isWanted, answering, onCounted, load }: CameraUse): 
 }
 
 /**
- * Makes the camera behind the hook. What it holds between two pictures is the average direction of the
- * three-second look and the counts of the answer that is going on, and nothing else that was measured.
+ * Makes the camera behind the hook. All it holds of what was measured is the counts of the answer that
+ * is going on, when a face was last found, and the average so far of a three-second look.
  *
  * @param show - Given every change of what the preview shows.
  * @param tell - Given what was counted in an answer.
@@ -110,8 +124,8 @@ function createCamera(
   let reader: FaceReader | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;
   let leaving: ReturnType<typeof setTimeout> | undefined;
+  let telling: ReturnType<typeof setTimeout> | undefined;
 
-  let lookedAt: Direction | null = null;
   let look: { readonly fromMs: number; soFar: Look | null } | null = null;
   let tally: GazeTally | null = null;
   let lastFaceMs = 0;
@@ -128,7 +142,7 @@ function createCamera(
 
   const stopLook = (): void => {
     look = null;
-    update({ look: lookedAt ? 'done' : 'todo' });
+    update({ look: readLook() ? 'done' : 'todo' });
   };
 
   const close = (state: CameraState): void => {
@@ -151,7 +165,7 @@ function createCamera(
 
   /** Lets go of everything that was measured, and turns the camera off. */
   const forget = (): void => {
-    lookedAt = null;
+    keptLook = null;
     tally = null;
     close('off');
   };
@@ -183,10 +197,11 @@ function createCamera(
     if (look && atMs >= look.fromMs) {
       look.soFar = continueLook(look.soFar, seen, atMs);
       if (look.soFar && isLookDone(look.soFar)) {
-        lookedAt = look.soFar.average;
+        keptLook = { consent: readConsent(), direction: look.soFar.average };
         stopLook();
       }
     }
+    const lookedAt = readLook();
     if (tally && lookedAt) {
       tally.addGaze(classifyGaze(seen, lookedAt), atMs);
     }
@@ -196,6 +211,10 @@ function createCamera(
     close('off');
     if (!readConsent().camera) {
       forget();
+      return;
+    }
+    if (document.hidden) {
+      close('left');
       return;
     }
     const mine = opening;
@@ -249,15 +268,18 @@ function createCamera(
     }
   };
 
-  const endAnswer = (): void => {
+  /** Ends the answer and turns the camera off. Gives what there is to tell, if anything. */
+  const endAnswer = (): (() => void) | null => {
+    const question = answering;
     const counted = tally?.finishGaze(performance.now());
     tally = null;
     close('off');
     if (!readConsent().camera) {
       forget();
-    } else if (counted && answering !== null) {
-      tell(answering, lookedAt ? counted : 'noLookAtCamera');
+      return null;
     }
+    const result = readLook() ? counted : 'noLookAtCamera';
+    return counted && result && question !== null ? () => tell(question, result) : null;
   };
 
   const controls = {
@@ -298,19 +320,24 @@ function createCamera(
     start(): () => void {
       document.addEventListener('visibilitychange', watchTab);
       window.addEventListener('pagehide', leave);
+      clearTimeout(telling);
       return () => {
         document.removeEventListener('visibilitychange', watchTab);
         window.removeEventListener('pagehide', leave);
         clearTimeout(leaving);
+        const report = endAnswer();
         isWanted = false;
         answering = null;
-        forget();
+        if (report) {
+          // Strict mode takes the camera down and starts it again at once, which ends no answer.
+          telling = setTimeout(report, 0);
+        }
       };
     },
     /** Takes in what the camera is wanted for now. */
     use(nowWanted: boolean, nowAnswering: number | null): void {
       if (answering !== null && nowAnswering !== answering) {
-        endAnswer();
+        endAnswer()?.();
       }
       const starts = nowAnswering !== null && nowAnswering !== answering;
       const isAsked = nowWanted && (!isWanted || starts);

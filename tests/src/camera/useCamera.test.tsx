@@ -301,6 +301,22 @@ describe("the camera's light goes off", () => {
     expect(camera().state).toBe('left');
   });
 
+  it('and stays off when the next answer starts in a tab that is out of sight', async () => {
+    const { use, camera } = start();
+    await pass(500);
+    hide(true);
+    await pass(LEFT_AFTER_MS);
+    use({ answering: 1 });
+    await pass(500);
+    expect(countLit()).toBe(0);
+    expect(camera().state).toBe('left');
+
+    hide(false);
+    act(() => camera().tryAgain());
+    await pass(500);
+    expect(countLit()).toBe(1);
+  });
+
   it('not when the tab is out of sight for a moment, though nothing is read meanwhile', async () => {
     start();
     await pass(500);
@@ -400,6 +416,57 @@ describe('the three-second look', () => {
     act(() => camera().startLook());
 
     expect(camera().look).toBe('done');
+  });
+});
+
+describe('a screen that is left', () => {
+  it('in the middle of an answer still gives its count, and turns the camera off', async () => {
+    const { use, unmount, onCounted } = await startWithLook();
+    use({ answering: 1 });
+    await pass(5000);
+    unmount();
+    expect(countLit()).toBe(0);
+    await pass(0);
+
+    expect(onCounted).toHaveBeenCalledExactlyOnceWith(1, {
+      facedCameraPercent: 100,
+      lookedAwayTimes: 0,
+      outOfPicturePercent: 0,
+    });
+  });
+
+  it('gives no count when consent was withdrawn before', async () => {
+    const { use, unmount, onCounted } = await startWithLook();
+    use({ answering: 1 });
+    await pass(5000);
+    withdrawConsent();
+    unmount();
+    await pass(0);
+
+    expect(onCounted).not.toHaveBeenCalled();
+  });
+
+  it('leaves the three-second look to the next one, under the same consent only', async () => {
+    (await startWithLook()).unmount();
+    const next = start();
+    await pass(200);
+    expect(next.camera().look).toBe('done');
+    next.unmount();
+
+    agreeTo({ microphone: true, camera: true });
+    const later = start();
+    await pass(200);
+    expect(later.camera().look).toBe('todo');
+  });
+
+  it('is not what strict mode does when it mounts twice', async () => {
+    const onCounted = vi.fn();
+    renderHook(() => useCamera({ isWanted: true, answering: 1, onCounted, load }), {
+      wrapper: StrictMode,
+    });
+    await pass(1000);
+
+    expect(onCounted).not.toHaveBeenCalled();
   });
 });
 
