@@ -1,0 +1,198 @@
+{
+  "origin": "made by hand",
+  "follows": "https://assemblyai.com/docs/streaming/turn-detection.md",
+  "readOn": "2026-12-25",
+  "about": "A telephone number, made up, with a pause that ends the turn in the middle of it.",
+  "connections": [
+    [
+      {
+        "at": 200,
+        "message": {
+          "type": "Begin",
+          "id": "00000000-0000-4000-8000-000000000000",
+          "expires_at": 1798156800,
+          "configuration": {
+            "model": "assemblyai-stt-3-7-realtime-agent",
+            "mode": "balanced",
+            "api_version": "2025-05-12",
+            "speaker_labels": false,
+            "redact_pii": false,
+            "filter_profanity": false,
+            "domain": null,
+            "voice_focus": null
+          }
+        }
+      },
+      {
+        "at": 1800,
+        "message": {
+          "type": "SpeechStarted",
+          "timestamp": 300
+        }
+      },
+      {
+        "at": 1800,
+        "message": {
+          "turn_order": 0,
+          "turn_is_formatted": true,
+          "end_of_turn": false,
+          "transcript": "You can call me on 9123",
+          "words": [
+            {
+              "start": 300,
+              "end": 420,
+              "text": "You",
+              "word_is_final": false
+            },
+            {
+              "start": 460,
+              "end": 600,
+              "text": "can",
+              "word_is_final": false
+            },
+            {
+              "start": 640,
+              "end": 860,
+              "text": "call",
+              "word_is_final": false
+            },
+            {
+              "start": 900,
+              "end": 1000,
+              "text": "me",
+              "word_is_final": false
+            },
+            {
+              "start": 1040,
+              "end": 1160,
+              "text": "on",
+              "word_is_final": false
+            },
+            {
+              "start": 1200,
+              "end": 2100,
+              "text": "9123",
+              "word_is_final": false
+            }
+          ],
+          "utterance": "",
+          "type": "Turn"
+        }
+      },
+      {
+        "at": 3500,
+        "message": {
+          "turn_order": 0,
+          "turn_is_formatted": true,
+          "end_of_turn": true,
+          "transcript": "You can call me on 9123.",
+          "words": [
+            {
+              "start": 300,
+              "end": 420,
+              "text": "You",
+              "word_is_final": true
+            },
+            {
+              "start": 460,
+              "end": 600,
+              "text": "can",
+              "word_is_final": true
+            },
+            {
+              "start": 640,
+              "end": 860,
+              "text": "call",
+              "word_is_final": true
+            },
+            {
+              "start": 900,
+              "end": 1000,
+              "text": "me",
+              "word_is_final": true
+            },
+            {
+              "start": 1040,
+              "end": 1160,
+              "text": "on",
+              "word_is_final": true
+            },
+            {
+              "start": 1200,
+              "end": 2100,
+              "text": "9123.",
+              "word_is_final": true
+            }
+          ],
+          "utterance": "You can call me on 9123.",
+          "type": "Turn"
+        }
+      },
+      {
+        "at": 4700,
+        "message": {
+          "type": "SpeechStarted",
+          "timestamp": 3600
+        }
+      },
+      {
+        "at": 4700,
+        "message": {
+          "turn_order": 1,
+          "turn_is_formatted": true,
+          "end_of_turn": false,
+          "transcript": "4567",
+          "words": [
+            {
+              "start": 3600,
+              "end": 4500,
+              "text": "4567",
+              "word_is_final": false
+            }
+          ],
+          "utterance": "",
+          "type": "Turn"
+        }
+      },
+      {
+        "at": 5900,
+        "message": {
+          "turn_order": 1,
+          "turn_is_formatted": true,
+          "end_of_turn": true,
+          "transcript": "4567 after six.",
+          "words": [
+            {
+              "start": 3600,
+              "end": 4500,
+              "text": "4567",
+              "word_is_final": true
+            },
+            {
+              "start": 4600,
+              "end": 4900,
+              "text": "after",
+              "word_is_final": true
+            },
+            {
+              "start": 4940,
+              "end": 5300,
+              "text": "six.",
+              "word_is_final": true
+            }
+          ],
+          "utterance": "4567 after six.",
+          "type": "Turn"
+        }
+      },
+      {
+        "at": 6500,
+        "message": {
+          "type": "Termination",
+          "audio_duration_seconds": 6,
+          "session_duration_seconds": 7
+        }
+      }
+    ]
+  ]
+}

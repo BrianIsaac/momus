@@ -1,0 +1,136 @@
+{
+  "origin": "made by hand",
+  "follows": "https://assemblyai.com/docs/streaming/message-sequence.md",
+  "readOn": "2026-12-25",
+  "about": "The example of the page: a partial turn, then the same turn formatted and over. Two words more in between.",
+  "connections": [
+    [
+      {
+        "at": 200,
+        "message": {
+          "type": "Begin",
+          "id": "00000000-0000-4000-8000-000000000000",
+          "expires_at": 1798156800,
+          "configuration": {
+            "model": "assemblyai-stt-3-7-realtime-agent",
+            "mode": "balanced",
+            "api_version": "2025-05-12",
+            "speaker_labels": false,
+            "redact_pii": false,
+            "filter_profanity": false,
+            "domain": null,
+            "voice_focus": null
+          }
+        }
+      },
+      {
+        "at": 1900,
+        "message": {
+          "type": "SpeechStarted",
+          "timestamp": 1216
+        }
+      },
+      {
+        "at": 1900,
+        "message": {
+          "turn_order": 0,
+          "turn_is_formatted": true,
+          "end_of_turn": false,
+          "transcript": "My name",
+          "words": [
+            {
+              "start": 1216,
+              "end": 1627,
+              "text": "My",
+              "word_is_final": false
+            },
+            {
+              "start": 1668,
+              "end": 2490,
+              "text": "name",
+              "word_is_final": false
+            }
+          ],
+          "utterance": "",
+          "type": "Turn"
+        }
+      },
+      {
+        "at": 3400,
+        "message": {
+          "turn_order": 0,
+          "turn_is_formatted": true,
+          "end_of_turn": false,
+          "transcript": "My name is",
+          "words": [
+            {
+              "start": 1216,
+              "end": 1627,
+              "text": "My",
+              "word_is_final": false
+            },
+            {
+              "start": 1668,
+              "end": 2490,
+              "text": "name",
+              "word_is_final": false
+            },
+            {
+              "start": 2531,
+              "end": 3067,
+              "text": "is",
+              "word_is_final": false
+            }
+          ],
+          "utterance": "",
+          "type": "Turn"
+        }
+      },
+      {
+        "at": 4500,
+        "message": {
+          "turn_order": 0,
+          "turn_is_formatted": true,
+          "end_of_turn": true,
+          "transcript": "My name is Sonny.",
+          "words": [
+            {
+              "start": 1216,
+              "end": 1635,
+              "text": "My",
+              "word_is_final": true
+            },
+            {
+              "start": 1676,
+              "end": 2515,
+              "text": "name",
+              "word_is_final": true
+            },
+            {
+              "start": 2556,
+              "end": 2975,
+              "text": "is",
+              "word_is_final": true
+            },
+            {
+              "start": 3016,
+              "end": 4155,
+              "text": "Sonny.",
+              "word_is_final": true
+            }
+          ],
+          "utterance": "My name is Sonny.",
+          "type": "Turn"
+        }
+      },
+      {
+        "at": 5600,
+        "message": {
+          "type": "Termination",
+          "audio_duration_seconds": 5,
+          "session_duration_seconds": 6
+        }
+      }
+    ]
+  ]
+}

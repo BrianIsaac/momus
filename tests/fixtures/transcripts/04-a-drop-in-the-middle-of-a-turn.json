@@ -1,0 +1,208 @@
+{
+  "origin": "made by hand",
+  "follows": "https://assemblyai.com/docs/streaming/message-sequence.md",
+  "readOn": "2026-12-25",
+  "about": "The first connection is lost while a turn is open. The times of the second start again from nothing.",
+  "connections": [
+    [
+      {
+        "at": 200,
+        "message": {
+          "type": "Begin",
+          "id": "00000000-0000-4000-8000-000000000000",
+          "expires_at": 1798156800,
+          "configuration": {
+            "model": "assemblyai-stt-3-7-realtime-agent",
+            "mode": "balanced",
+            "api_version": "2025-05-12",
+            "speaker_labels": false,
+            "redact_pii": false,
+            "filter_profanity": false,
+            "domain": null,
+            "voice_focus": null
+          }
+        }
+      },
+      {
+        "at": 1700,
+        "message": {
+          "type": "SpeechStarted",
+          "timestamp": 500
+        }
+      },
+      {
+        "at": 1700,
+        "message": {
+          "turn_order": 0,
+          "turn_is_formatted": true,
+          "end_of_turn": true,
+          "transcript": "I led the move.",
+          "words": [
+            {
+              "start": 500,
+              "end": 600,
+              "text": "I",
+              "word_is_final": true
+            },
+            {
+              "start": 640,
+              "end": 900,
+              "text": "led",
+              "word_is_final": true
+            },
+            {
+              "start": 940,
+              "end": 1060,
+              "text": "the",
+              "word_is_final": true
+            },
+            {
+              "start": 1100,
+              "end": 1500,
+              "text": "move.",
+              "word_is_final": true
+            }
+          ],
+          "utterance": "I led the move.",
+          "type": "Turn"
+        }
+      },
+      {
+        "at": 2800,
+        "message": {
+          "type": "SpeechStarted",
+          "timestamp": 2000
+        }
+      },
+      {
+        "at": 2800,
+        "message": {
+          "turn_order": 1,
+          "turn_is_formatted": true,
+          "end_of_turn": false,
+          "transcript": "We cut the",
+          "words": [
+            {
+              "start": 2000,
+              "end": 2140,
+              "text": "We",
+              "word_is_final": false
+            },
+            {
+              "start": 2180,
+              "end": 2460,
+              "text": "cut",
+              "word_is_final": false
+            },
+            {
+              "start": 2500,
+              "end": 2600,
+              "text": "the",
+              "word_is_final": false
+            }
+          ],
+          "utterance": "",
+          "type": "Turn"
+        }
+      },
+      {
+        "at": 3000,
+        "close": {
+          "code": 1006,
+          "reason": ""
+        }
+      }
+    ],
+    [
+      {
+        "at": 200,
+        "message": {
+          "type": "Begin",
+          "id": "00000000-0000-4000-8000-000000000000",
+          "expires_at": 1798156800,
+          "configuration": {
+            "model": "assemblyai-stt-3-7-realtime-agent",
+            "mode": "balanced",
+            "api_version": "2025-05-12",
+            "speaker_labels": false,
+            "redact_pii": false,
+            "filter_profanity": false,
+            "domain": null,
+            "voice_focus": null
+          }
+        }
+      },
+      {
+        "at": 1400,
+        "message": {
+          "type": "SpeechStarted",
+          "timestamp": 100
+        }
+      },
+      {
+        "at": 1400,
+        "message": {
+          "turn_order": 0,
+          "turn_is_formatted": true,
+          "end_of_turn": false,
+          "transcript": "cost by",
+          "words": [
+            {
+              "start": 100,
+              "end": 480,
+              "text": "cost",
+              "word_is_final": false
+            },
+            {
+              "start": 520,
+              "end": 640,
+              "text": "by",
+              "word_is_final": false
+            }
+          ],
+          "utterance": "",
+          "type": "Turn"
+        }
+      },
+      {
+        "at": 2200,
+        "message": {
+          "turn_order": 0,
+          "turn_is_formatted": true,
+          "end_of_turn": true,
+          "transcript": "cost by half.",
+          "words": [
+            {
+              "start": 100,
+              "end": 480,
+              "text": "cost",
+              "word_is_final": true
+            },
+            {
+              "start": 520,
+              "end": 640,
+              "text": "by",
+              "word_is_final": true
+            },
+            {
+              "start": 680,
+              "end": 1100,
+              "text": "half.",
+              "word_is_final": true
+            }
+          ],
+          "utterance": "cost by half.",
+          "type": "Turn"
+        }
+      },
+      {
+        "at": 3000,
+        "message": {
+          "type": "Termination",
+          "audio_duration_seconds": 3,
+          "session_duration_seconds": 3
+        }
+      }
+    ]
+  ]
+}

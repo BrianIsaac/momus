@@ -1,0 +1,166 @@
+{
+  "origin": "made by hand",
+  "follows": "https://assemblyai.com/docs/streaming/message-sequence.md",
+  "readOn": "2026-12-25",
+  "about": "The same words come first with word_is_final false and then true, corrected in one place.",
+  "connections": [
+    [
+      {
+        "at": 200,
+        "message": {
+          "type": "Begin",
+          "id": "00000000-0000-4000-8000-000000000000",
+          "expires_at": 1798156800,
+          "configuration": {
+            "model": "assemblyai-stt-3-7-realtime-agent",
+            "mode": "balanced",
+            "api_version": "2025-05-12",
+            "speaker_labels": false,
+            "redact_pii": false,
+            "filter_profanity": false,
+            "domain": null,
+            "voice_focus": null
+          }
+        }
+      },
+      {
+        "at": 1500,
+        "message": {
+          "type": "SpeechStarted",
+          "timestamp": 400
+        }
+      },
+      {
+        "at": 1500,
+        "message": {
+          "turn_order": 0,
+          "turn_is_formatted": true,
+          "end_of_turn": false,
+          "transcript": "I moved the bill",
+          "words": [
+            {
+              "start": 400,
+              "end": 520,
+              "text": "I",
+              "word_is_final": false
+            },
+            {
+              "start": 560,
+              "end": 900,
+              "text": "moved",
+              "word_is_final": false
+            },
+            {
+              "start": 940,
+              "end": 1060,
+              "text": "the",
+              "word_is_final": false
+            },
+            {
+              "start": 1100,
+              "end": 1400,
+              "text": "bill",
+              "word_is_final": false
+            }
+          ],
+          "utterance": "",
+          "type": "Turn"
+        }
+      },
+      {
+        "at": 2600,
+        "message": {
+          "turn_order": 0,
+          "turn_is_formatted": true,
+          "end_of_turn": false,
+          "transcript": "I moved the billing service",
+          "words": [
+            {
+              "start": 400,
+              "end": 520,
+              "text": "I",
+              "word_is_final": true
+            },
+            {
+              "start": 560,
+              "end": 900,
+              "text": "moved",
+              "word_is_final": true
+            },
+            {
+              "start": 940,
+              "end": 1060,
+              "text": "the",
+              "word_is_final": true
+            },
+            {
+              "start": 1100,
+              "end": 1500,
+              "text": "billing",
+              "word_is_final": false
+            },
+            {
+              "start": 1540,
+              "end": 2100,
+              "text": "service",
+              "word_is_final": false
+            }
+          ],
+          "utterance": "",
+          "type": "Turn"
+        }
+      },
+      {
+        "at": 3300,
+        "message": {
+          "turn_order": 0,
+          "turn_is_formatted": true,
+          "end_of_turn": true,
+          "transcript": "I moved the billing service.",
+          "words": [
+            {
+              "start": 400,
+              "end": 520,
+              "text": "I",
+              "word_is_final": true
+            },
+            {
+              "start": 560,
+              "end": 900,
+              "text": "moved",
+              "word_is_final": true
+            },
+            {
+              "start": 940,
+              "end": 1060,
+              "text": "the",
+              "word_is_final": true
+            },
+            {
+              "start": 1100,
+              "end": 1500,
+              "text": "billing",
+              "word_is_final": true
+            },
+            {
+              "start": 1540,
+              "end": 2120,
+              "text": "service.",
+              "word_is_final": true
+            }
+          ],
+          "utterance": "I moved the billing service.",
+          "type": "Turn"
+        }
+      },
+      {
+        "at": 4000,
+        "message": {
+          "type": "Termination",
+          "audio_duration_seconds": 4,
+          "session_duration_seconds": 4
+        }
+      }
+    ]
+  ]
+}

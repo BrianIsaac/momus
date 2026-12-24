@@ -1,0 +1,75 @@
+{
+  "origin": "made by hand",
+  "follows": "https://assemblyai.com/docs/streaming/common-session-errors-and-closures.md",
+  "readOn": "2026-12-25",
+  "about": "The provider gives up on a session, says so and closes.",
+  "connections": [
+    [
+      {
+        "at": 200,
+        "message": {
+          "type": "Begin",
+          "id": "00000000-0000-4000-8000-000000000000",
+          "expires_at": 1798156800,
+          "configuration": {
+            "model": "assemblyai-stt-3-7-realtime-agent",
+            "mode": "balanced",
+            "api_version": "2025-05-12",
+            "speaker_labels": false,
+            "redact_pii": false,
+            "filter_profanity": false,
+            "domain": null,
+            "voice_focus": null
+          }
+        }
+      },
+      {
+        "at": 1500,
+        "message": {
+          "type": "SpeechStarted",
+          "timestamp": 300
+        }
+      },
+      {
+        "at": 1500,
+        "message": {
+          "turn_order": 0,
+          "turn_is_formatted": true,
+          "end_of_turn": false,
+          "transcript": "It went",
+          "words": [
+            {
+              "start": 300,
+              "end": 400,
+              "text": "It",
+              "word_is_final": false
+            },
+            {
+              "start": 440,
+              "end": 700,
+              "text": "went",
+              "word_is_final": false
+            }
+          ],
+          "utterance": "",
+          "type": "Turn"
+        }
+      },
+      {
+        "at": 1700,
+        "message": {
+          "type": "Error",
+          "error_code": 3005,
+          "error": "Session Cancelled: An error occurred"
+        }
+      },
+      {
+        "at": 1710,
+        "close": {
+          "code": 3005,
+          "reason": "See Error message for details"
+        }
+      }
+    ]
+  ]
+}
