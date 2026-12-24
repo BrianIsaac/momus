@@ -49,6 +49,10 @@ const CAUGHT: readonly (readonly [given: string, left: string])[] = [
   ['My email is jane at example dot com.', 'My email is [contact].'],
   ['my email is k o f i at example dot co dot uk', 'my email is [contact]'],
   ['It is jane dot smith at example dot com, thanks.', 'It is [contact], thanks.'],
+  ['Email me: jane [at] example [dot] com', 'Email me: [contact]'],
+  ['It is jane(at)example(dot)com.', 'It is [contact].'],
+  ['It is jane.smith {at} mail.example.museum today.', 'It is [contact] today.'],
+  ['It is jane @ example.com.', 'It is [contact].'],
   // Phone numbers.
   ['Call me on 07700 900 123 after six.', 'Call me on [contact] after six.'],
   ['My number is +44 20 7946 0958.', 'My number is [contact].'],
@@ -58,6 +62,34 @@ const CAUGHT: readonly (readonly [given: string, left: string])[] = [
   ['ring oh seven seven double oh nine oh oh one two three', 'ring [contact]'],
   ['The desk is on 9123 4567.', 'The desk is on [contact].'],
   ['Call me on 91234567.', 'Call me on [contact].'],
+  // Numbers that words mark as a way to reach somebody.
+  ['You can get me on 91234567.', 'You can get me on [contact].'],
+  ['Contact me: 4155550132', 'Contact me: [contact]'],
+  ['WhatsApp 98765432', 'WhatsApp [contact]'],
+  ['Reach me on 555 0199 or by post.', 'Reach me on [contact] or by post.'],
+  ['Call me at 9 on 34567890 most evenings.', 'Call me at 9 on [contact] most evenings.'],
+  ['You can ring 5550199 after six.', 'You can ring [contact] after six.'],
+  ['My mobile is still 6500-8000.', 'My mobile is still [contact].'],
+  // Numbers that nothing marks, with the shape of a telephone number.
+  ['Here it is: 4155550132.', 'Here it is: [contact].'],
+  ['It is 81234567, thanks.', 'It is [contact], thanks.'],
+  ['0065 9123 4567', '[contact]'],
+  ['9123.4567', '[contact]'],
+  ['9123–4567', '[contact]'],
+  ['9 1 2 3 4 5 6 7', '[contact]'],
+  ['65 9123 4567', '[contact]'],
+  ['98765 43210', '[contact]'],
+  ['415.555.0132', '[contact]'],
+  ['555-0199', '[contact]'],
+  ['That was in 2023 9123 4567 is the desk.', 'That was in 2023 [contact] is the desk.'],
+  ['It is 06.12.34.56.78.', 'It is [contact].'],
+  ['Nine one two three. Four five six seven.', '[contact].'],
+  // Numbers that show who somebody is.
+  ['My NRIC is S1234567D.', 'My NRIC is [contact].'],
+  ['It says S1234567D on it.', 'It says [contact] on it.'],
+  ['My passport is 533380006.', 'My passport is [contact].'],
+  ['my account number is 12345678', 'my account number is [contact]'],
+  ['It was 123-45-6789 then.', 'It was [contact] then.'],
   // Web addresses.
   ['See www.example.museum today.', 'See [contact] today.'],
   ['I am on about.me/jane.', 'I am on [contact].'],
@@ -79,6 +111,8 @@ const CAUGHT: readonly (readonly [given: string, left: string])[] = [
   ],
   ['Block 123 Ang Mo Kio Avenue 6, Singapore 560123', '[contact]'],
   ['Our office was at PO Box 118.', 'Our office was at [contact].'],
+  ['It was in Austin, TX 78701.', 'It was in Austin, [contact].'],
+  ['I live in CA 94043.', 'I live in [contact].'],
 ];
 
 /** Sentences with nothing to hide, many of which look as though they had. */
@@ -114,6 +148,41 @@ const UNTOUCHED: readonly string[] = [
   'The MR was open for 200 ms, and nobody saw it.',
   'My role as an engineer, in Python, was to test.',
   'The order number is 2023-10-14.',
+  // Figures: a unit or a counted thing after them.
+  'We went from 6000-8000 daily users.',
+  'We had 6500 1200 rows.',
+  'We served 91234567 requests a day.',
+  'We tried 100 500 1000 users.',
+  'We tested 6123 7234 8345 users.',
+  'It wrote 9123-9567 MB in all.',
+  'Our call centre took 91234567 calls.',
+  'WhatsApp had 98765432 active daily users.',
+  'It was 91234567% of nothing.',
+  // Figures: what stands before them.
+  'The range 8000-8999 is reserved.',
+  'It went from 91234567 to 98765432.',
+  'It was between 9123-9567.',
+  'Revenue was 91234567.',
+  'We processed 4155550132 in a week.',
+  'We cut it to about 91234567.',
+  'It cost $91234567.',
+  'Our mobile revenue reached 91234567.',
+  // Figures: two that read as a range, round ones, thousands in groups of three.
+  'It was 6000-8000.',
+  'It came out at 65000000.',
+  'It came out at 912 345 678.',
+  // The number of a thing, a date, a version, the address of a machine.
+  'We reviewed PR 12345 and CR 10234.',
+  'Merged PR 12345 on the day.',
+  'I closed ticket 91234567.',
+  'My order number is 91234567.',
+  'The ticket was #91234567.',
+  'Reach me on 2023-10-14.',
+  'It ran on 192.168.100.200.',
+  'We pinned react@19.0.1.',
+  'In Q4 2FA went live.',
+  'We grew in 2019 2020 2021.',
+  'We visited 40 High Street shops.',
 ];
 
 /** What redaction is known to miss. The consent screen says that not every name is caught. */
@@ -123,6 +192,10 @@ const MISSED: readonly string[] = [
   'I worked with Kwabena and Yui.',
   'Kwabena told me it was late.',
   'Find me as @jane_smith.',
+  'You have it: 34567890.',
+  'It is 5550199.',
+  'It is 912 345 678, as I said.',
+  'It is ninety-one twenty-three forty-five sixty-seven.',
 ];
 
 describe('redact', () => {
