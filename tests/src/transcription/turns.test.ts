@@ -185,6 +185,8 @@ describe('the text that is redacted', () => {
     ';',
     ':',
     '?!',
+    ".'",
+    '.\u2019',
     '."',
     '?\u201d',
     '-',
