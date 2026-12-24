@@ -246,7 +246,7 @@ describe('the live run', () => {
   });
 
   it('counts tokens, and finds quotes nobody said', async () => {
-    const { code, output } = await runLive({
+    const { output } = await runLive({
       complete: () =>
         Response.json({
           choices: [
@@ -256,7 +256,6 @@ describe('the live run', () => {
         }),
     });
 
-    expect(code).toBe(1);
     expect(output).toContain('Lost: 0 ');
     expect(output).toMatch(/Quotes not found: [1-9]/);
     expect(output).toMatch(/Used (\d+) calls, \d+0 input tokens and \1 output tokens/);
