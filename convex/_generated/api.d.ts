@@ -23,6 +23,7 @@ import type * as questions from "../questions.js";
 import type * as retention from "../retention.js";
 import type * as sessions from "../sessions.js";
 import type * as spend from "../spend.js";
+import type * as transcription from "../transcription.js";
 
 /**
  * A utility for referencing Convex functions in your app's API.
@@ -43,6 +44,7 @@ declare const fullApi: ApiFromModules<{
   retention: typeof retention;
   sessions: typeof sessions;
   spend: typeof spend;
+  transcription: typeof transcription;
 }>;
 export declare const api: FilterApi<
   typeof fullApi,

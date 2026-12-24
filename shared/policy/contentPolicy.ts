@@ -8,7 +8,30 @@ export interface PageAddresses {
 
 const SELF = "'self'";
 const NOTHING = "'none'";
-const TRANSCRIPTION = 'wss://streaming.assemblyai.com';
+
+/** Where one zone of AssemblyAI listens, and where it gives out the tokens to connect with. */
+export interface TranscriptionAddresses {
+  readonly stream: string;
+  readonly token: string;
+}
+
+/**
+ * The zones of AssemblyAI that momus can use. `nearest` may handle the sound in the United States or
+ * in Europe, `europe` in Europe alone. A token is asked for in the zone that will be connected to.
+ */
+export const TRANSCRIPTION_ZONES = {
+  nearest: { stream: 'wss://streaming.assemblyai.com', token: 'https://token.assemblyai.com' },
+  europe: { stream: 'wss://streaming.eu.assemblyai.com', token: 'https://token.eu.assemblyai.com' },
+} as const satisfies Readonly<Record<string, TranscriptionAddresses>>;
+
+/**
+ * The zone in use. This one word decides where the page connects, what the policy allows and where
+ * the backend asks for a token, so the page and the backend have to be deployed together after it.
+ */
+const TRANSCRIPTION_ZONE: keyof typeof TRANSCRIPTION_ZONES = 'nearest';
+
+/** The addresses in use. */
+export const TRANSCRIPTION: TranscriptionAddresses = TRANSCRIPTION_ZONES[TRANSCRIPTION_ZONE];
 
 /**
  * Builds the content security policy of the page: what it may load, and where it may send.
@@ -37,7 +60,7 @@ export function contentPolicy({ convexUrl, sentryDsn }: PageAddresses): string {
       SELF,
       ...convex,
       ...convex.map((origin) => origin.replace(/^http/, 'ws')),
-      TRANSCRIPTION,
+      TRANSCRIPTION.stream,
       ...sentry,
     ],
     'form-action': [NOTHING],

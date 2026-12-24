@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { contentPolicy } from '../../../shared/policy/contentPolicy.ts';
+import {
+  contentPolicy,
+  TRANSCRIPTION,
+  TRANSCRIPTION_ZONES,
+} from '../../../shared/policy/contentPolicy.ts';
 
 const CONVEX = 'https://made-up-otter-1.convex.cloud';
 const SENTRY = 'https://0123abc@o1.ingest.example.com/42';
@@ -33,7 +37,7 @@ describe('contentPolicy', () => {
         "'self'",
         CONVEX,
         'wss://made-up-otter-1.convex.cloud',
-        'wss://streaming.assemblyai.com',
+        TRANSCRIPTION.stream,
         'https://o1.ingest.example.com',
       ],
       'form-action': ["'none'"],
@@ -47,7 +51,7 @@ describe('contentPolicy', () => {
     const policy = read(contentPolicy({ convexUrl: blank, sentryDsn: blank }));
 
     expect(policy['media-src']).toEqual(["'self'"]);
-    expect(policy['connect-src']).toEqual(["'self'", 'wss://streaming.assemblyai.com']);
+    expect(policy['connect-src']).toEqual(["'self'", TRANSCRIPTION.stream]);
   });
 
   it('allows a backend on this machine without encryption, and no other', () => {
@@ -81,5 +85,29 @@ describe('contentPolicy', () => {
 
   it('never holds the key that is part of the Sentry address', () => {
     expect(contentPolicy({ sentryDsn: SENTRY })).not.toContain('0123abc');
+  });
+});
+
+describe('the addresses of the transcriber', () => {
+  it('are those of its own pages, each stream beside the token host of its zone', () => {
+    expect(TRANSCRIPTION_ZONES).toEqual({
+      nearest: {
+        stream: 'wss://streaming.assemblyai.com',
+        token: 'https://token.assemblyai.com',
+      },
+      europe: {
+        stream: 'wss://streaming.eu.assemblyai.com',
+        token: 'https://token.eu.assemblyai.com',
+      },
+    });
+  });
+
+  it('are taken from one zone, and the policy allows the stream of no other', () => {
+    expect(Object.values(TRANSCRIPTION_ZONES)).toContain(TRANSCRIPTION);
+
+    const allowed = read(contentPolicy({}))['connect-src'] ?? [];
+    expect(allowed.filter((address) => address.includes('assemblyai'))).toEqual([
+      TRANSCRIPTION.stream,
+    ]);
   });
 });
