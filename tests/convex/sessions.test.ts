@@ -96,6 +96,92 @@ describe('sessions.start', () => {
   });
 });
 
+describe('the sessions started in an hour', () => {
+  const TOO_MANY = 'Many interviews have been started in the last hour. Try again a little later.';
+  const MINUTE = 60_000;
+
+  /**
+   * Starts sessions one after the other.
+   *
+   * @param backend - Where to start them.
+   * @param count - How many.
+   */
+  async function startMany(
+    backend: Awaited<ReturnType<typeof startSession>>['backend'],
+    count: number,
+  ) {
+    for (let started = 0; started < count; started += 1) {
+      await backend.action(api.sessions.start, {});
+    }
+  }
+
+  it('are 20, and the next is refused until the first is an hour old', async () => {
+    const noon = Date.parse('2026-12-24T12:00:00Z');
+    vi.useFakeTimers({ now: noon, toFake: ['Date'] });
+    const { backend } = await startSession();
+    vi.setSystemTime(noon + 30 * MINUTE);
+    await startMany(backend, 19);
+
+    await expect(backend.action(api.sessions.start, {})).rejects.toThrow(TOO_MANY);
+    vi.setSystemTime(noon + 59 * MINUTE);
+    await expect(backend.action(api.sessions.start, {})).rejects.toThrow(TOO_MANY);
+    expect(await backend.run((ctx) => ctx.db.query('sessions').collect())).toHaveLength(20);
+
+    vi.setSystemTime(noon + 61 * MINUTE);
+    await backend.action(api.sessions.start, {});
+    await expect(backend.action(api.sessions.start, {})).rejects.toThrow(TOO_MANY);
+  });
+
+  it('are counted across midnight', async () => {
+    const midnight = Date.parse('2026-12-25T00:00:00Z');
+    vi.useFakeTimers({ now: midnight - 10 * MINUTE, toFake: ['Date'] });
+    const { backend } = await startSession();
+    await startMany(backend, 11);
+    vi.setSystemTime(midnight + 10 * MINUTE);
+    await startMany(backend, 8);
+
+    await expect(backend.action(api.sessions.start, {})).rejects.toThrow(TOO_MANY);
+    vi.setSystemTime(midnight + 51 * MINUTE);
+    await startMany(backend, 12);
+    await expect(backend.action(api.sessions.start, {})).rejects.toThrow(TOO_MANY);
+  });
+
+  it('are still counted once their rows are deleted', async () => {
+    const { backend } = await startSession();
+    await startMany(backend, 19);
+    await backend.run(async (ctx) => {
+      for (const session of await ctx.db.query('sessions').collect()) {
+        await ctx.db.delete(session._id);
+      }
+    });
+
+    await expect(backend.action(api.sessions.start, {})).rejects.toThrow(TOO_MANY);
+  });
+
+  it('are not passed when many ask at once', async () => {
+    const { backend } = await startSession();
+
+    const asked = await Promise.allSettled(
+      Array.from({ length: 30 }, () => backend.action(api.sessions.start, {})),
+    );
+
+    expect(asked.filter(({ status }) => status === 'fulfilled')).toHaveLength(19);
+  });
+
+  it('do not need a cap, and leave what is committed alone', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-24T12:00:00Z'), toFake: ['Date'] });
+    const backend = convexTest(schema, modules);
+    await backend.run((ctx) =>
+      ctx.db.insert('spendDays', { day: '2026-12-24', committedMicros: 70, recentStarts: [] }),
+    );
+
+    await backend.action(api.sessions.start, {});
+
+    const days = await backend.run((ctx) => ctx.db.query('spendDays').collect());
+    expect(days).toMatchObject([{ committedMicros: 70, recentStarts: [expect.any(Number)] }]);
+  });
+});
+
 describe('sessions.get', () => {
   it('shows the holder of the secret where the interview has got to, and no hash', async () => {
     const { backend, secret } = await startSession();

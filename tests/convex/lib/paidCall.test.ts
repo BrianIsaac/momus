@@ -1,0 +1,268 @@
+import { convexTest } from 'convex-test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { internal } from '../../../convex/_generated/api';
+import type { Id } from '../../../convex/_generated/dataModel';
+import { heldCall, paidCall } from '../../../convex/lib/paidCall';
+import schema from '../../../convex/schema';
+import type { Price, Service } from '../../../shared/spend/prices';
+import { modules } from '../modules';
+
+/** Made-up prices, so that these tests hold whatever the real ones become. */
+vi.mock('../../../shared/spend/prices', async (importOriginal) => {
+  const source = { page: 'https://example.com/pricing', readOn: '2026-12-24' };
+  const text: Price = { rates: { outputToken: { micros: 1, per: 1 } }, source };
+  const PRICES: Record<Service, Price | null> = {
+    hedra_questions: null,
+    hedra_judge: text,
+    hedra_feedback: text,
+    hedra_speech: null,
+    assemblyai_transcription: null,
+    firecrawl_scrape: null,
+    nothing: { rates: {}, source: null },
+  };
+  return { ...(await importOriginal<object>()), PRICES };
+});
+
+type Backend = Awaited<ReturnType<typeof openBackend>>['backend'];
+
+/** Opens a backend that holds one session with one answer. */
+async function openBackend() {
+  const backend = convexTest(schema, modules);
+  const answer = await backend.run(async (ctx) => {
+    const session = await ctx.db.insert('sessions', {
+      secretHash: 'a hash',
+      state: { stage: 'preparing' },
+      sample: false,
+      expiresAt: Date.now() + 60_000,
+    });
+    const question = await ctx.db.insert('questions', {
+      session,
+      order: 0,
+      text: 'A question',
+      asks: [],
+      because: '',
+      voice: { state: 'waiting' },
+    });
+    return await ctx.db.insert('answers', {
+      session,
+      question,
+      transcript: '',
+      nudges: [],
+      judgeCallsLeft: 15,
+    });
+  });
+  return { backend, answer };
+}
+
+/**
+ * Orders feedback that costs at most 100 millionths of a dollar.
+ *
+ * @param answer - The answer it is for.
+ */
+function orderFeedback(answer: Id<'answers'>) {
+  return { service: 'hedra_feedback', answer, worst: { outputToken: 100 } } as const;
+}
+
+/**
+ * Reads what has been committed, over every day.
+ *
+ * @param backend - Where to read.
+ */
+async function readCommitted(backend: Backend): Promise<number> {
+  const days = await backend.run((ctx) => ctx.db.query('spendDays').collect());
+  return days.reduce((total, day) => total + day.committedMicros, 0);
+}
+
+beforeEach(() => {
+  vi.stubEnv('DAILY_SPEND_CAP_CENTS', '1');
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+describe('paidCall', () => {
+  it('holds the worst case, calls, and settles at the true cost', async () => {
+    const { backend, answer } = await openBackend();
+    const seen: number[] = [];
+
+    const reply = await backend.action((ctx) =>
+      paidCall(ctx, orderFeedback(answer), async (spent) => {
+        seen.push(await readCommitted(backend));
+        spent({ outputToken: 30 });
+        return 'the reply';
+      }),
+    );
+
+    expect(reply).toBe('the reply');
+    expect(seen).toEqual([100]);
+    expect(await readCommitted(backend)).toBe(30);
+  });
+
+  it('makes no call when there is no room', async () => {
+    const { backend, answer } = await openBackend();
+    const call = vi.fn(async () => 'the reply');
+    const order = { ...orderFeedback(answer), worst: { outputToken: 10_001 } };
+
+    await expect(backend.action((ctx) => paidCall(ctx, order, call))).rejects.toThrow(
+      'momus has reached what it may spend today.',
+    );
+
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it('makes no call when no cap is set', async () => {
+    vi.stubEnv('DAILY_SPEND_CAP_CENTS', '');
+    const { backend, answer } = await openBackend();
+    const call = vi.fn(async () => 'the reply');
+
+    await expect(
+      backend.action((ctx) => paidCall(ctx, orderFeedback(answer), call)),
+    ).rejects.toThrow('DAILY_SPEND_CAP_CENTS');
+
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it.each([0, 12])('settles a failed call at the %i it cost', async (outputToken) => {
+    const { backend, answer } = await openBackend();
+
+    await expect(
+      backend.action((ctx) =>
+        paidCall(ctx, orderFeedback(answer), async (spent) => {
+          spent({ outputToken });
+          throw new Error('The provider said no.');
+        }),
+      ),
+    ).rejects.toThrow('The provider said no.');
+
+    expect(await readCommitted(backend)).toBe(outputToken);
+  });
+
+  it('keeps the whole hold when a failed call does not say what it cost', async () => {
+    const { backend, answer } = await openBackend();
+
+    await expect(
+      backend.action((ctx) =>
+        paidCall(ctx, orderFeedback(answer), async () => {
+          throw new Error('The provider went quiet.');
+        }),
+      ),
+    ).rejects.toThrow('The provider went quiet.');
+
+    expect(await readCommitted(backend)).toBe(100);
+  });
+
+  it('keeps the whole hold when a call that worked does not say what it cost', async () => {
+    const { backend, answer } = await openBackend();
+
+    await backend.action((ctx) => paidCall(ctx, orderFeedback(answer), async () => 'the reply'));
+
+    expect(await readCommitted(backend)).toBe(100);
+  });
+
+  it('gives the reply that was paid for even when it cannot be settled', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { backend, answer } = await openBackend();
+
+    const reply = await backend.action((ctx) =>
+      paidCall(ctx, orderFeedback(answer), async (spent) => {
+        spent({ second: 5 });
+        return 'the reply';
+      }),
+    );
+
+    expect(reply).toBe('the reply');
+    expect(await readCommitted(backend)).toBe(100);
+    expect(log.mock.calls).toEqual([['A paid call was not settled, so it counts in full.']]);
+  });
+
+  it('never passes the cap when many calls are made at once', async () => {
+    const { backend } = await openBackend();
+    const { answers } = await backend.run(async (ctx) => {
+      const [first] = await ctx.db.query('answers').collect();
+      const { _id, _creationTime, ...row } = first ?? expect.fail('there is no answer');
+      return {
+        answers: await Promise.all(Array.from({ length: 30 }, () => ctx.db.insert('answers', row))),
+      };
+    });
+    let underWay = 0;
+    let most = 0;
+
+    const calls = await Promise.allSettled(
+      answers.map((answer) =>
+        backend.action((ctx) =>
+          paidCall(ctx, { ...orderFeedback(answer), worst: { outputToken: 900 } }, async () => {
+            underWay += 900;
+            most = Math.max(most, underWay);
+          }),
+        ),
+      ),
+    );
+
+    expect(calls.filter(({ status }) => status === 'fulfilled')).toHaveLength(11);
+    expect(most).toBe(9900);
+  });
+
+  it('proves a failure with the service that costs nothing', async () => {
+    const { backend } = await openBackend();
+
+    await expect(
+      backend.action((ctx) =>
+        paidCall(ctx, { service: 'nothing', worst: {} }, async () => {
+          throw new Error('Bound to fail.');
+        }),
+      ),
+    ).rejects.toThrow('Bound to fail.');
+
+    expect(await readCommitted(backend)).toBe(0);
+  });
+});
+
+describe('heldCall', () => {
+  it('makes the calls of one hold and no more, and leaves the day alone', async () => {
+    const { backend, answer } = await openBackend();
+    const judge = { service: 'hedra_judge', answer } as const;
+    await backend.mutation(internal.spend.reserve, {
+      ...judge,
+      worst: { outputToken: 100 },
+      calls: 2,
+    });
+    const call = vi.fn(async () => 'a quote');
+    const ask = () => backend.action((ctx) => heldCall(ctx, judge, call));
+
+    await expect(ask()).resolves.toBe('a quote');
+    await expect(ask()).resolves.toBe('a quote');
+    await expect(ask()).rejects.toThrow('This interview has used all it may');
+
+    expect(call).toHaveBeenCalledTimes(2);
+    expect(await readCommitted(backend)).toBe(200);
+  });
+
+  it('settles the hold once every call it covers has said what it cost', async () => {
+    const { backend, answer } = await openBackend();
+    const judge = { service: 'hedra_judge', answer } as const;
+    await backend.mutation(internal.spend.reserve, {
+      ...judge,
+      worst: { outputToken: 100 },
+      calls: 2,
+    });
+
+    for (const outputToken of [4, 6]) {
+      await backend.action((ctx) => heldCall(ctx, judge, async (spent) => spent({ outputToken })));
+    }
+
+    expect(await readCommitted(backend)).toBe(10);
+  });
+
+  it('makes no call without a hold', async () => {
+    const { backend, answer } = await openBackend();
+    const call = vi.fn(async () => 'a quote');
+
+    await expect(
+      backend.action((ctx) => heldCall(ctx, { service: 'hedra_judge', answer }, call)),
+    ).rejects.toThrow('This interview has used all it may');
+
+    expect(call).not.toHaveBeenCalled();
+  });
+});

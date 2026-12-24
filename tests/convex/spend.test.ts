@@ -1,0 +1,634 @@
+import { convexTest } from 'convex-test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { api, internal } from '../../convex/_generated/api';
+import type { Id } from '../../convex/_generated/dataModel';
+import schema from '../../convex/schema';
+import * as spend from '../../convex/spend';
+import type { Amounts, Price, Service } from '../../shared/spend/prices';
+import { modules } from './modules';
+
+/** Made-up prices, so that these tests hold whatever the real ones become. */
+const { PRICES } = vi.hoisted(() => {
+  const source = { page: 'https://example.com/pricing', readOn: '2026-12-24' };
+  const text: Price = { rates: { outputToken: { micros: 1, per: 1 } }, source };
+  const PRICES: Record<Service, Price | null> = {
+    hedra_questions: { ...text, model: 'made-up-model' },
+    hedra_judge: text,
+    hedra_feedback: text,
+    hedra_speech: { rates: { character: { micros: 1, per: 1 } }, source },
+    assemblyai_transcription: { rates: { second: { micros: 10, per: 1 } }, source },
+    firecrawl_scrape: { rates: { credit: { micros: 100, per: 1 } }, source },
+    nothing: { rates: {}, source: null },
+  };
+  return { PRICES };
+});
+vi.mock('../../shared/spend/prices', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  PRICES,
+}));
+
+type Backend = ReturnType<typeof openBackend>;
+
+/** One made-up cent, in millionths of a dollar. */
+const CENT = 10_000;
+const NOON = Date.parse('2026-12-24T12:00:00Z');
+const FULL = 'momus has reached what it may spend today. Try again tomorrow.';
+const USED_UP = 'This interview has used all it may of one of its services.';
+const ENDED = 'This interview has ended or its two hours are up.';
+
+/** Opens an empty backend. */
+function openBackend() {
+  return convexTest(schema, modules);
+}
+
+/**
+ * Adds a session.
+ *
+ * @param backend - Where to add it.
+ */
+async function addSession(backend: Backend): Promise<Id<'sessions'>> {
+  return await backend.run((ctx) =>
+    ctx.db.insert('sessions', {
+      secretHash: 'a hash',
+      state: { stage: 'preparing' },
+      sample: false,
+      expiresAt: Date.now() + 60_000,
+    }),
+  );
+}
+
+/**
+ * Adds an answer.
+ *
+ * @param backend - Where to add it.
+ * @param given - The session it belongs to, or nothing for a new one.
+ */
+async function addAnswer(backend: Backend, given?: Id<'sessions'>): Promise<Id<'answers'>> {
+  const session = given ?? (await addSession(backend));
+  return await backend.run(async (ctx) => {
+    const question = await ctx.db.insert('questions', {
+      session,
+      order: 0,
+      text: 'A question',
+      asks: [],
+      because: '',
+      voice: { state: 'waiting' },
+    });
+    return await ctx.db.insert('answers', {
+      session,
+      question,
+      transcript: '',
+      nudges: [],
+      judgeCallsLeft: 15,
+    });
+  });
+}
+
+/**
+ * Holds calls of the nudge engine for a new answer.
+ *
+ * @param backend - Where to hold them.
+ * @param calls - How many.
+ * @param outputToken - The most each can use, which is also its worst case in millionths of a dollar.
+ * @returns The answer.
+ */
+async function holdJudge(backend: Backend, calls: number, outputToken: number) {
+  const answer = await addAnswer(backend);
+  await backend.mutation(internal.spend.reserve, {
+    service: 'hedra_judge',
+    answer,
+    worst: { outputToken },
+    calls,
+  });
+  return answer;
+}
+
+/**
+ * Reads what a day has committed.
+ *
+ * @param backend - Where to read.
+ * @param day - The day.
+ */
+async function readCommitted(backend: Backend, day = '2026-12-24'): Promise<number | undefined> {
+  const row = await backend.run((ctx) =>
+    ctx.db
+      .query('spendDays')
+      .withIndex('by_day', (q) => q.eq('day', day))
+      .unique(),
+  );
+  return row?.committedMicros;
+}
+
+/**
+ * Reads every hold there is.
+ *
+ * @param backend - Where to read.
+ */
+async function readHolds(backend: Backend) {
+  return await backend.run((ctx) => ctx.db.query('spendHolds').collect());
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOON, toFake: ['Date'] });
+  vi.stubEnv('DAILY_SPEND_CAP_CENTS', '1');
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+describe('the cap', () => {
+  it('lets the last call that fits pass and refuses the next', async () => {
+    const backend = openBackend();
+    await holdJudge(backend, 1, CENT - 1);
+    await holdJudge(backend, 1, 1);
+
+    await expect(holdJudge(backend, 1, 1)).rejects.toThrow(FULL);
+    expect(await readCommitted(backend)).toBe(CENT);
+    expect(await readHolds(backend)).toHaveLength(2);
+  });
+
+  it('refuses a call that is dearer than the room left, and still takes one that fits', async () => {
+    const backend = openBackend();
+    await holdJudge(backend, 1, CENT - 10);
+
+    await expect(holdJudge(backend, 1, 11)).rejects.toThrow(FULL);
+    await holdJudge(backend, 1, 10);
+
+    expect(await readCommitted(backend)).toBe(CENT);
+  });
+
+  it('is not passed by many holds asked for at once', async () => {
+    const backend = openBackend();
+    const answers = await Promise.all(Array.from({ length: 40 }, () => addAnswer(backend)));
+
+    const asked = await Promise.allSettled(
+      answers.map((answer) =>
+        backend.mutation(internal.spend.startCall, {
+          service: 'hedra_judge',
+          answer,
+          worst: { outputToken: 700 },
+        }),
+      ),
+    );
+
+    expect(asked.filter(({ status }) => status === 'fulfilled')).toHaveLength(14);
+    expect(await readCommitted(backend)).toBe(9800);
+  });
+
+  it.each([undefined, '', '  ', '0', '0.0', '-5', 'lots', '5 cents', '1e3', '0x10', 'Infinity'])(
+    'refuses everything when it is set to "%s", even what is free',
+    async (value) => {
+      vi.stubEnv('DAILY_SPEND_CAP_CENTS', value);
+      const backend = openBackend();
+      const order = { service: 'nothing', worst: {} } as const;
+
+      await expect(holdJudge(backend, 1, 1)).rejects.toThrow('DAILY_SPEND_CAP_CENTS');
+      await expect(backend.mutation(internal.spend.startCall, order)).rejects.toThrow(
+        'DAILY_SPEND_CAP_CENTS',
+      );
+      await expect(backend.query(api.spend.hasRoom, {})).resolves.toBe(false);
+      expect(await readHolds(backend)).toEqual([]);
+    },
+  );
+
+  it.each([
+    { value: '1', cap: 10_000 },
+    { value: ' 12 ', cap: 120_000 },
+    { value: '0.5', cap: 5_000 },
+    { value: '0.00001', cap: null },
+    { value: '9'.repeat(30), cap: null },
+  ])('reads "$value" as $cap', ({ value, cap }) => {
+    expect(spend.readCap(value)).toBe(cap);
+  });
+
+  it('starts every day in UTC empty, and leaves the day before as it was', async () => {
+    const backend = openBackend();
+    vi.setSystemTime(Date.parse('2026-12-24T23:59:00Z'));
+    await holdJudge(backend, 1, CENT);
+    await expect(holdJudge(backend, 1, CENT)).rejects.toThrow(FULL);
+
+    vi.setSystemTime(Date.parse('2026-12-25T00:00:00Z'));
+    await holdJudge(backend, 1, CENT);
+
+    expect(await readCommitted(backend, '2026-12-24')).toBe(CENT);
+    expect(await readCommitted(backend, '2026-12-25')).toBe(CENT);
+  });
+});
+
+describe('what a hold counts for', () => {
+  it('is all of it until it is settled', async () => {
+    const backend = openBackend();
+    const answer = await holdJudge(backend, 15, 100);
+
+    const { hold, call } = await backend.mutation(internal.spend.startHeldCall, {
+      service: 'hedra_judge',
+      answer,
+    });
+    await backend.mutation(internal.spend.finishCall, { hold, call, used: { outputToken: 3 } });
+
+    expect(await readCommitted(backend)).toBe(1500);
+    expect((await readHolds(backend))[0]?.settledMicros).toBeUndefined();
+  });
+
+  it('is the true cost once its calls are over', async () => {
+    const backend = openBackend();
+    const answer = await holdJudge(backend, 15, 100);
+    for (const outputToken of [3, 40]) {
+      const ticket = await backend.mutation(internal.spend.startHeldCall, {
+        service: 'hedra_judge',
+        answer,
+      });
+      await backend.mutation(internal.spend.finishCall, { ...ticket, used: { outputToken } });
+    }
+
+    await backend.mutation(internal.spend.close, { service: 'hedra_judge', answer });
+
+    expect(await readCommitted(backend)).toBe(43);
+    expect(await readHolds(backend)).toMatchObject([
+      { calls: 15, callsMade: 2, heldMicros: 1500, settledMicros: 43 },
+    ]);
+  });
+
+  it('keeps the worst case of a call still under way when it is closed', async () => {
+    const backend = openBackend();
+    const answer = await holdJudge(backend, 15, 100);
+    const key = { service: 'hedra_judge', answer } as const;
+    const ticket = await backend.mutation(internal.spend.startHeldCall, key);
+
+    await backend.mutation(internal.spend.close, key);
+    expect(await readCommitted(backend)).toBe(100);
+
+    await backend.mutation(internal.spend.finishCall, { ...ticket, used: { outputToken: 7 } });
+    expect(await readCommitted(backend)).toBe(7);
+    expect((await readHolds(backend))[0]?.settledMicros).toBe(7);
+  });
+
+  it('is the same however often it is settled', async () => {
+    const backend = openBackend();
+    const answer = await holdJudge(backend, 2, 100);
+    const key = { service: 'hedra_judge', answer } as const;
+    const first = await backend.mutation(internal.spend.startHeldCall, key);
+    await backend.mutation(internal.spend.startHeldCall, key);
+
+    for (let time = 0; time < 3; time += 1) {
+      await backend.mutation(internal.spend.finishCall, { ...first, used: { outputToken: 5 } });
+      await backend.mutation(internal.spend.close, key);
+    }
+
+    expect(await readCommitted(backend)).toBe(105);
+  });
+
+  it('is more than was held when the call cost more', async () => {
+    const backend = openBackend();
+    const answer = await holdJudge(backend, 2, 100);
+    const key = { service: 'hedra_judge', answer } as const;
+    const ticket = await backend.mutation(internal.spend.startHeldCall, key);
+
+    await backend.mutation(internal.spend.finishCall, { ...ticket, used: { outputToken: 150 } });
+    expect(await readCommitted(backend)).toBe(250);
+
+    await backend.mutation(internal.spend.close, key);
+    expect(await readCommitted(backend)).toBe(150);
+  });
+
+  it('comes off the day it was held on', async () => {
+    const backend = openBackend();
+    const answer = await holdJudge(backend, 1, 100);
+    const key = { service: 'hedra_judge', answer } as const;
+    const ticket = await backend.mutation(internal.spend.startHeldCall, key);
+
+    vi.setSystemTime(NOON + 24 * 60 * 60 * 1000);
+    await holdJudge(backend, 1, 350);
+    await backend.mutation(internal.spend.finishCall, { ...ticket, used: { outputToken: 1 } });
+
+    expect(await readCommitted(backend, '2026-12-24')).toBe(1);
+    expect(await readCommitted(backend, '2026-12-25')).toBe(350);
+  });
+
+  it('stays in full when what was used makes no sense', async () => {
+    const backend = openBackend();
+    const answer = await holdJudge(backend, 1, 100);
+    const ticket = await backend.mutation(internal.spend.startHeldCall, {
+      service: 'hedra_judge',
+      answer,
+    });
+
+    await expect(
+      backend.mutation(internal.spend.finishCall, { ...ticket, used: { outputToken: -9 } }),
+    ).rejects.toThrow(RangeError);
+
+    expect(await readCommitted(backend)).toBe(100);
+  });
+
+  it('gives no room back when the holds of a session are deleted', async () => {
+    const backend = openBackend();
+    const answer = await holdJudge(backend, 2, 100);
+    const key = { service: 'hedra_judge', answer } as const;
+    const ticket = await backend.mutation(internal.spend.startHeldCall, key);
+
+    await backend.run(async (ctx) => {
+      const session = (await ctx.db.get(answer))?.session;
+      const holds = await ctx.db
+        .query('spendHolds')
+        .withIndex('by_session', (q) => q.eq('session', session))
+        .collect();
+      expect(holds).toHaveLength(1);
+      await Promise.all(holds.map((hold) => ctx.db.delete(hold._id)));
+    });
+    await backend.mutation(internal.spend.finishCall, { ...ticket, used: { outputToken: 1 } });
+    await backend.mutation(internal.spend.close, key);
+
+    expect(await readCommitted(backend)).toBe(200);
+  });
+
+  it('never lets the day fall below the true cost or rise above the cap, in any order', async () => {
+    const backend = openBackend();
+    // A small generator with a fixed seed, so that a failure can be seen again.
+    let seed = 20261224;
+    const pick = (below: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % below;
+    };
+    const started: { hold: Id<'spendHolds'>; call: number; worst: number; cost: number }[] = [];
+    const answers: { answer: Id<'answers'>; worst: number }[] = [];
+    let refused = 0;
+
+    for (let step = 0; step < 400; step += 1) {
+      const chosen = answers[pick(Math.max(answers.length, 1))];
+      const action = pick(5);
+      if (action === 0 || !chosen) {
+        const worst = 1 + pick(400);
+        await holdJudge(backend, 1 + pick(5), worst).then(
+          (answer) => answers.push({ answer, worst }),
+          () => {
+            refused += 1;
+          },
+        );
+      } else if (action === 1 || action === 2) {
+        await backend
+          .mutation(internal.spend.startHeldCall, {
+            service: 'hedra_judge',
+            answer: chosen.answer,
+          })
+          .then(
+            (ticket) => started.push({ ...ticket, worst: chosen.worst, cost: chosen.worst }),
+            () => {},
+          );
+      } else if (action === 3 && started.length > 0) {
+        const call = started[pick(started.length)];
+        if (call && call.cost === call.worst) {
+          call.cost = pick(call.worst + 1);
+          await backend.mutation(internal.spend.finishCall, {
+            hold: call.hold,
+            call: call.call,
+            used: { outputToken: call.cost },
+          });
+        }
+      } else if (action === 4) {
+        await backend.mutation(internal.spend.close, {
+          service: 'hedra_judge',
+          answer: chosen.answer,
+        });
+      }
+      const committed = (await readCommitted(backend)) ?? 0;
+      const trueCost = started.reduce((total, { cost }) => total + cost, 0);
+      expect(committed).toBeGreaterThanOrEqual(trueCost);
+      expect(committed).toBeLessThanOrEqual(CENT);
+    }
+
+    expect(refused).toBeGreaterThan(5);
+    expect(started.length).toBeGreaterThan(50);
+  });
+});
+
+describe('a hold for several calls', () => {
+  it('is found again by its answer and service, beside a feedback hold on the answer', async () => {
+    const backend = openBackend();
+    const answer = await holdJudge(backend, 15, 10);
+    await backend.mutation(internal.spend.reserve, {
+      service: 'hedra_feedback',
+      answer,
+      worst: { outputToken: 1000 },
+      calls: 1,
+    });
+
+    const ticket = await backend.mutation(internal.spend.startHeldCall, {
+      service: 'hedra_judge',
+      answer,
+    });
+
+    const holds = await readHolds(backend);
+    expect(holds.find(({ _id }) => _id === ticket.hold)).toMatchObject({
+      service: 'hedra_judge',
+      calls: 15,
+      callsMade: 1,
+      heldMicros: 150,
+    });
+    expect(holds.find(({ service }) => service === 'hedra_feedback')?.callsMade).toBe(0);
+  });
+
+  it('starts no more calls than it covers', async () => {
+    const backend = openBackend();
+    const answer = await holdJudge(backend, 15, 10);
+    const key = { service: 'hedra_judge', answer } as const;
+    for (let call = 0; call < 15; call += 1) {
+      await expect(backend.mutation(internal.spend.startHeldCall, key)).resolves.toMatchObject({
+        call,
+      });
+    }
+
+    await expect(backend.mutation(internal.spend.startHeldCall, key)).rejects.toThrow(USED_UP);
+  });
+
+  it('starts none once it is closed, and none without a hold', async () => {
+    const backend = openBackend();
+    const answer = await holdJudge(backend, 15, 10);
+    const key = { service: 'hedra_judge', answer } as const;
+    await backend.mutation(internal.spend.close, key);
+
+    await expect(backend.mutation(internal.spend.startHeldCall, key)).rejects.toThrow(USED_UP);
+    await expect(
+      backend.mutation(internal.spend.startHeldCall, { ...key, service: 'hedra_feedback' }),
+    ).rejects.toThrow(USED_UP);
+  });
+
+  it.each([0, -1, 1.5, Number.NaN])('cannot cover %s calls', async (calls) => {
+    const backend = openBackend();
+
+    await expect(holdJudge(backend, calls, 10)).rejects.toThrow(RangeError);
+  });
+});
+
+describe('the limits for one session', () => {
+  const perAnswer: { service: Service; calls: number; worst: Amounts }[] = [
+    { service: 'hedra_judge', calls: 15, worst: { outputToken: 1 } },
+    { service: 'hedra_feedback', calls: 1, worst: { outputToken: 1 } },
+    { service: 'assemblyai_transcription', calls: 2, worst: { second: 180 } },
+  ];
+
+  it.each(perAnswer)('allow $calls of $service an answer', async ({ service, calls, worst }) => {
+    const backend = openBackend();
+    const session = await addSession(backend);
+    const answer = await addAnswer(backend, session);
+    const order = { service, worst, answer };
+    for (let call = 0; call < calls; call += 1) {
+      await backend.mutation(internal.spend.startCall, order);
+    }
+
+    await expect(backend.mutation(internal.spend.startCall, order)).rejects.toThrow(USED_UP);
+    const other = await addAnswer(backend, session);
+    await backend.mutation(internal.spend.startCall, { ...order, answer: other });
+  });
+
+  const perSession: { service: Service; calls: number; worst: Amounts; model?: string }[] = [
+    { service: 'firecrawl_scrape', calls: 1, worst: { credit: 1 } },
+    { service: 'hedra_speech', calls: 6, worst: { character: 1 } },
+    {
+      service: 'hedra_questions',
+      calls: 2,
+      worst: { outputToken: 1 },
+      model: 'made-up-model',
+    },
+  ];
+
+  it.each(perSession)('allow $calls of $service', async ({ calls, ...call }) => {
+    const backend = openBackend();
+    const order = { ...call, session: await addSession(backend) };
+    for (let time = 0; time < calls; time += 1) {
+      await backend.mutation(internal.spend.startCall, order);
+    }
+
+    await expect(backend.mutation(internal.spend.startCall, order)).rejects.toThrow(USED_UP);
+    await backend.mutation(internal.spend.startCall, {
+      ...order,
+      session: await addSession(backend),
+    });
+  });
+
+  it('count every call a hold covers, not the hold', async () => {
+    const backend = openBackend();
+    const answer = await holdJudge(backend, 14, 1);
+    const order = { service: 'hedra_judge', answer, worst: { outputToken: 1 } } as const;
+
+    await expect(backend.mutation(internal.spend.reserve, { ...order, calls: 2 })).rejects.toThrow(
+      USED_UP,
+    );
+    await backend.mutation(internal.spend.reserve, { ...order, calls: 1 });
+  });
+
+  it('refuse more than three minutes of transcription in one go', async () => {
+    const backend = openBackend();
+    const answer = await addAnswer(backend);
+    const order = { service: 'assemblyai_transcription', answer } as const;
+
+    await expect(
+      backend.mutation(internal.spend.startCall, { ...order, worst: { second: 181 } }),
+    ).rejects.toThrow('assemblyai_transcription may last 180 seconds at most.');
+    await backend.mutation(internal.spend.startCall, { ...order, worst: { second: 180 } });
+  });
+
+  it('keep a hold for an answer with its session too', async () => {
+    const backend = openBackend();
+    const session = await addSession(backend);
+    const answer = await addAnswer(backend, session);
+
+    await backend.mutation(internal.spend.startCall, {
+      service: 'hedra_feedback',
+      answer,
+      worst: { outputToken: 1 },
+    });
+
+    expect(await readHolds(backend)).toMatchObject([{ session, answer }]);
+  });
+
+  it('cannot be got round by leaving out the answer or the session', async () => {
+    const backend = openBackend();
+    const session = await addSession(backend);
+    const worst = { outputToken: 1 };
+
+    await expect(
+      backend.mutation(internal.spend.startCall, { service: 'hedra_judge', session, worst }),
+    ).rejects.toThrow('hedra_judge needs its answer.');
+    await expect(
+      backend.mutation(internal.spend.startCall, {
+        service: 'firecrawl_scrape',
+        worst: { credit: 1 },
+      }),
+    ).rejects.toThrow('firecrawl_scrape needs its session.');
+  });
+
+  it('allow nothing more once the session has been deleted or has run out', async () => {
+    const backend = openBackend();
+    const answer = await addAnswer(backend);
+    const gone = await addSession(backend);
+    await backend.run((ctx) => ctx.db.delete(gone));
+    const scrape = { service: 'firecrawl_scrape', worst: { credit: 1 } } as const;
+
+    await expect(
+      backend.mutation(internal.spend.startCall, { ...scrape, session: gone }),
+    ).rejects.toThrow(ENDED);
+    vi.setSystemTime(NOON + 60_000);
+    await expect(
+      backend.mutation(internal.spend.startCall, {
+        service: 'hedra_judge',
+        answer,
+        worst: { outputToken: 1 },
+      }),
+    ).rejects.toThrow(ENDED);
+  });
+});
+
+describe('a price', () => {
+  it('has to be known before a service is called', async () => {
+    const backend = openBackend();
+    const session = await addSession(backend);
+    vi.spyOn(PRICES, 'hedra_speech', 'get').mockReturnValue(null);
+
+    await expect(
+      backend.mutation(internal.spend.startCall, {
+        service: 'hedra_speech',
+        session,
+        worst: { character: 5 },
+      }),
+    ).rejects.toThrow('hedra_speech has no price, so it cannot be called.');
+  });
+
+  it.each([undefined, 'a-dearer-model'])('is for one model, and not for %s', async (model) => {
+    const backend = openBackend();
+    const session = await addSession(backend);
+
+    await expect(
+      backend.mutation(internal.spend.startCall, {
+        service: 'hedra_questions',
+        session,
+        worst: { outputToken: 5 },
+        ...(model && { model }),
+      }),
+    ).rejects.toThrow('hedra_questions has no price');
+  });
+});
+
+describe('spend.hasRoom', () => {
+  it('says whether anything is left today, and never how much', async () => {
+    const backend = openBackend();
+    await expect(backend.query(api.spend.hasRoom, {})).resolves.toBe(true);
+
+    await holdJudge(backend, 1, CENT - 1);
+    await expect(backend.query(api.spend.hasRoom, {})).resolves.toBe(true);
+
+    await holdJudge(backend, 1, 1);
+    await expect(backend.query(api.spend.hasRoom, {})).resolves.toBe(false);
+
+    vi.setSystemTime(NOON + 24 * 60 * 60 * 1000);
+    await expect(backend.query(api.spend.hasRoom, {})).resolves.toBe(true);
+  });
+
+  it('is the only part of the cap a page can reach', () => {
+    const open = Object.entries(spend).filter(([, value]) => 'isPublic' in Object(value));
+
+    expect(open.map(([name]) => name)).toEqual(['hasRoom']);
+  });
+});
