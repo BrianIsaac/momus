@@ -72,7 +72,7 @@ const NOT_NAMES = `
   american canadian mexican brazilian argentinian chilean colombian peruvian european african asian
   indian pakistani bangladeshi chinese japanese korean vietnamese thai malay malaysian indonesian
   singaporean filipino australian nigerian kenyan ghanaian egyptian iranian israeli arabic hindi mandarin
-  mr mrs ms mx dr prof
+  mr mrs ms mx mdm dr prof
   cantonese tamil christian muslim jewish hindu buddhist catholic
 `;
 
@@ -119,20 +119,67 @@ function anyCase(words: string): string {
   return words.replace(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`);
 }
 
+/** Letters whose accent is a part of them, by the letter that people type instead. */
+const OWN_LETTERS: Readonly<Record<string, string>> = {
+  ...{ o: 'ø', O: 'Ø', l: 'ł', L: 'Ł', d: 'đ', D: 'Đ', i: 'ı' },
+};
+/** Every Latin letter with an accent, by the letter without it. */
+const ACCENTED = new Map<string, string>();
+for (const [from, to] of [
+  [0xc0, 0x24f],
+  [0x1e00, 0x1eff],
+] as const) {
+  for (let code = from; code <= to; code += 1) {
+    const letter = String.fromCodePoint(code);
+    const plain = withoutAccent(letter);
+    if (plain !== letter) {
+      ACCENTED.set(plain, (ACCENTED.get(plain) ?? '') + letter);
+    }
+  }
+}
+
+/**
+ * Takes the accent from a letter.
+ *
+ * @param letter - One letter.
+ */
+function withoutAccent(letter: string): string {
+  const own = Object.entries(OWN_LETTERS).find(([, accented]) => accented === letter);
+  return own ? own[0] : letter.normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+/**
+ * Makes a pattern for a letter with or without an accent, whichever way it was typed.
+ *
+ * @param letter - One letter.
+ */
+function withAccents(letter: string): string {
+  const plain = withoutAccent(letter);
+  const accented = ACCENTED.get(plain);
+  return accented === undefined ? letter : `[${plain}${accented}]`;
+}
+
 /**
  * Turns a list of words into a pattern that matches one of them.
  *
  * @param list - Words with white space between them, in small letters.
  * @param form - `capital` for a capital first letter only, `either` for that or small letters. Words
  *   all in capitals never match: they are mostly abbreviations.
+ * @param spell - Makes the pattern of one letter. Without it, the letter stands for itself alone.
  */
-function oneOf(list: string, form: 'capital' | 'either'): string {
+function oneOf(
+  list: string,
+  form: 'capital' | 'either',
+  spell = (letter: string): string => letter,
+): string {
   const words = list.trim().split(/\s+/);
   return `(?:${words
     .map((word) => {
-      const first = word.charAt(0);
-      const capital = first.toUpperCase();
-      return (form === 'capital' ? capital : `[${first}${capital}]`) + word.slice(1);
+      const [first = '', ...rest] = word;
+      const capital = spell(first.toUpperCase());
+      return (
+        (form === 'capital' ? capital : `(?:${spell(first)}|${capital})`) + rest.map(spell).join('')
+      );
     })
     .join('|')})`;
 }
@@ -141,8 +188,11 @@ function oneOf(list: string, form: 'capital' | 'either'): string {
 const CAPITAL =
   `(?!(?:${oneOf(NOT_NAMES, 'capital')}|\\p{Lu}{2,})${END})` +
   `(?:\\p{Lu}(?:${APOSTROPHE}\\p{Lu})?\\p{L}+(?:${APOSTROPHE}\\p{Lu}\\p{L}+|-\\p{L}+)*|\\p{Lo}[\\p{Lo}\\p{M}]*)${END}`;
-/** Small words that begin a surname, as in "de Souza". */
-const BEFORE_SURNAME = `(?:(?:van|von|der|den|de|da|del|dos|bin|binte|al|el)${S})*`;
+/** A first name of either list, with or without its accents, as in "José" and "Chloë". */
+const FIRST_NAME = oneOf(FIRST_NAMES, 'either', withAccents);
+const DOUBTFUL_NAME = oneOf(DOUBTFUL_NAMES, 'capital', withAccents);
+/** Small words that begin a surname, as in "de Souza", "s/o Kumar" and "al-Sayed". */
+const BEFORE_SURNAME = `(?:(?:van|von|der|den|de|da|del|dos|la|las|los|bin|binte|al|el|[sd]/o)${S}|al-)*`;
 const SURNAMES = `(?:${S}${BEFORE_SURNAME}${CAPITAL}){0,2}`;
 const FULL_NAME = `(?:${CAPITAL}${SURNAMES})`;
 
@@ -212,6 +262,25 @@ const DWELLING = `(?:${anyCase('(?:flat|apartment|apt|unit|suite|block|blk|numbe
 const DIGIT_WORD = `(?:${anyCase('(?:double|triple)')}${S})?${anyCase(
   '(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)(?: hundred)?',
 )}`;
+/** Digits said one by one. */
+const SPOKEN_RUN = new RegExp(
+  `${START}(?:${anyCase('plus')}${S})?${DIGIT_WORD}(?:[ ,.-]{1,3}${DIGIT_WORD})*${END}`,
+  'gu',
+);
+/** The same with a hesitation or a few written digits in it. It counts only where a number is due. */
+const LOOSE_GAP = `[ ,.…-]{1,5}(?:${anyCase('(?:and|then|uh|um|er|erm)')}[ ,.…-]{1,5}){0,2}`;
+const LOOSE_DIGITS = `(?:${DIGIT_WORD}|\\d{1,4})`;
+const LOOSE_SPOKEN_RUN = new RegExp(
+  `${START}(?:${anyCase('plus')}${S})?${LOOSE_DIGITS}(?:${LOOSE_GAP}${LOOSE_DIGITS})*${END}`,
+  'gu',
+);
+/** How many digits a word stands for. "Double" and "triple" add to the one that follows them. */
+const DIGITS_IN_WORD: Readonly<Record<string, number>> = {
+  ...{ zero: 1, oh: 1, one: 1, two: 1, three: 1, four: 1, five: 1, six: 1, seven: 1, eight: 1 },
+  ...{ nine: 1, double: 1, triple: 2 },
+};
+/** The fewest digits that must be said in a run with written ones, or "100 000 one day" would do. */
+const MIN_SPOKEN = 3;
 
 /** A pattern, and what is put in its place. The first group, when there is one, is kept. */
 interface Rule {
@@ -321,8 +390,8 @@ const HOME_PARTS: readonly Rule[] = [
   rule(CONTACT_MARK, `${START}[a-z]{1,2}\\d[a-z\\d]? ?\\d[a-z]{2}${END}`),
 ];
 
-/** Numbers that show who somebody is, and telephone numbers spoken as words. */
-const SPOKEN_AND_OFFICIAL: readonly Rule[] = [
+/** Numbers that show who somebody is. */
+const OFFICIAL: readonly Rule[] = [
   rule(
     CONTACT_MARK,
     `${START}(?:[STFGMstfgm]\\d{7}[A-Za-z]|[A-CEGHJ-PR-TW-Z]{2} ?\\d{2} ?\\d{2} ?\\d{2} ?[A-D])${END}`,
@@ -333,10 +402,6 @@ const SPOKEN_AND_OFFICIAL: readonly Rule[] = [
     `${START}${anyCase('(?:my|his|her|their)')}${S}(?:[\\p{L}-]+${S}){0,2}?` +
       `${anyCase('(?:passport|nric|fin|id|ic|licence|license|account|tax|insurance|security|card)')}` +
       `(?:${S}${anyCase('(?:number|no)')}\\.?)?(?:${S}(?:is|was)|:|${APOSTROPHE}s|(?<=[rRoO.]))${S}`,
-  ),
-  rule(
-    CONTACT_MARK,
-    `${START}(?:${anyCase('plus')}${S})?${DIGIT_WORD}(?:[ ,.-]{1,3}${DIGIT_WORD}){6,}${END}`,
   ),
 ];
 
@@ -453,7 +518,7 @@ type Marked = 'contact' | 'figure' | 'nothing';
 
 /** What stands between the names of a list. */
 const NEXT = `(?:,${S}(?:and${S})?|${S}(?:and|&)${S})`;
-const DOUBTFUL = `${oneOf(DOUBTFUL_NAMES, 'capital')}${END}${NOT_FIRM}${SURNAMES}`;
+const DOUBTFUL = `${DOUBTFUL_NAME}${END}${NOT_FIRM}${SURNAMES}`;
 
 /** Several names in a row. The first group is kept, and every name in the second is replaced. */
 interface NameList {
@@ -514,7 +579,7 @@ const NAMES: readonly Rule[] = [
   rule(
     NAME_MARK,
     `${BEFORE_SURNAME}${FULL_NAME}`,
-    `${START}(?:Mr|Mrs|Ms|Miss|Mx|Mister|Dr|Doctor|Prof|Professor|Sir|Madam|Uncle|Auntie|Aunt)\\.?${S}`,
+    `${START}(?:Mr|Mrs|Ms|Miss|Mx|Mister|Dr|Doctor|Prof|Professor|Sir|Madam|Mdm|Uncle|Auntie|Aunt)\\.?${S}`,
   ),
   rule(
     NAME_MARK,
@@ -525,12 +590,12 @@ const NAMES: readonly Rule[] = [
   rule(NAME_MARK, FULL_NAME, `${START}${anyCase('(?:me|myself) and')}${S}`),
   rule(
     NAME_MARK,
-    `${START}(?<!${START}(?:St|Saint)\\.?${S})${NOT_EMPLOYER}${oneOf(FIRST_NAMES, 'either')}${END}${NOT_FIRM}${SURNAMES}`,
+    `${START}(?<!${START}(?:St|Saint|San|Santa|São|Sao)\\.?${S})${NOT_EMPLOYER}${FIRST_NAME}${END}${NOT_FIRM}${SURNAMES}`,
   ),
   rule(
     NAME_MARK,
-    `${START}${oneOf(DOUBTFUL_NAMES, 'capital')}${SURNAMES}` +
-      `(?=(?:${S}and${S}${oneOf(DOUBTFUL_NAMES, 'capital')}${END})*${S}(?:and${S}I|and${S}\\[name\\]|said|told|asked${S}me|suggested|agreed)(?![\\p{L}\\p{N}_]))`,
+    `${START}${DOUBTFUL_NAME}${SURNAMES}` +
+      `(?=(?:${S}and${S}${DOUBTFUL_NAME}${END})*${S}(?:and${S}I|and${S}\\[name\\]|said|told|asked${S}me|suggested|agreed)(?![\\p{L}\\p{N}_]))`,
   ),
 ];
 
@@ -589,7 +654,8 @@ function applyAll(text: string, own: RegExp | null): string {
   left = left.replace(/[^.!?\n]+/g, (sentence) =>
     HOME.test(sentence) ? applyRules(sentence, HOME_PARTS) : sentence,
   );
-  left = applyRules(left, SPOKEN_AND_OFFICIAL);
+  left = applyRules(left, OFFICIAL);
+  left = redactSpoken(left);
   left = left.replace(DIGIT_RUN, (run: string, at: number, all: string) => redactRun(run, at, all));
   if (own) {
     left = left.replace(own, NAME_MARK);
@@ -620,6 +686,35 @@ function applyList(text: string, { list, name }: NameList): string {
  */
 function applyRules(text: string, rules: readonly Rule[]): string {
   return rules.reduce((left, { pattern, mark }) => left.replace(pattern, `$1${mark}`), text);
+}
+
+/**
+ * Removes telephone numbers whose digits are spoken as words. "Double two" is two digits.
+ *
+ * @param text - The text to change.
+ */
+function redactSpoken(text: string): string {
+  return text
+    .replace(LOOSE_SPOKEN_RUN, (run: string, at: number, all: string) => {
+      const said = countSpoken(run);
+      const written = run.replace(/\D/g, '').length;
+      return said >= MIN_SPOKEN &&
+        said + written >= MIN_DIGITS &&
+        REACHES.test(all.slice(Math.max(0, at - 80), at))
+        ? CONTACT_MARK
+        : run;
+    })
+    .replace(SPOKEN_RUN, (run) => (countSpoken(run) >= MIN_DIGITS ? CONTACT_MARK : run));
+}
+
+/**
+ * Counts the digits that are spoken as words.
+ *
+ * @param run - Words for digits. "Hundred" adds none, or three round numbers would be enough.
+ */
+function countSpoken(run: string): number {
+  const words = run.toLowerCase().match(/\p{L}+/gu) ?? [];
+  return words.reduce((total, word) => total + (DIGITS_IN_WORD[word] ?? 0), 0);
 }
 
 /**
@@ -863,44 +958,4 @@ function inAnyCase(name: string): string {
     const forms = new Set([letter, letter.toLowerCase(), letter.toUpperCase()].map(withAccents));
     return `(?:${[...forms].join('|')})`;
   }).join('');
-}
-
-/** Letters whose accent is a part of them, by the letter that people type instead. */
-const OWN_LETTERS: Readonly<Record<string, string>> = {
-  ...{ o: 'ø', O: 'Ø', l: 'ł', L: 'Ł', d: 'đ', D: 'Đ', i: 'ı' },
-};
-/** Every Latin letter with an accent, by the letter without it. */
-const ACCENTED = new Map<string, string>();
-for (const [from, to] of [
-  [0xc0, 0x24f],
-  [0x1e00, 0x1eff],
-] as const) {
-  for (let code = from; code <= to; code += 1) {
-    const letter = String.fromCodePoint(code);
-    const plain = withoutAccent(letter);
-    if (plain !== letter) {
-      ACCENTED.set(plain, (ACCENTED.get(plain) ?? '') + letter);
-    }
-  }
-}
-
-/**
- * Takes the accent from a letter.
- *
- * @param letter - One letter.
- */
-function withoutAccent(letter: string): string {
-  const own = Object.entries(OWN_LETTERS).find(([, accented]) => accented === letter);
-  return own ? own[0] : letter.normalize('NFD').replace(/\p{M}/gu, '');
-}
-
-/**
- * Makes a pattern for a letter with or without an accent, whichever way it was typed.
- *
- * @param letter - One letter.
- */
-function withAccents(letter: string): string {
-  const plain = withoutAccent(letter);
-  const accented = ACCENTED.get(plain);
-  return accented === undefined ? letter : `[${plain}${accented}]`;
 }

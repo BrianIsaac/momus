@@ -105,6 +105,11 @@ const CAUGHT: readonly (readonly [given: string, left: string])[] = [
   ['my number is nine one two three... four five six seven', 'my number is [contact]'],
   ['my number is nine one two three, uh, four five six seven', 'my number is [contact]'],
   ['Call me on nine one two three and four five six seven.', 'Call me on [contact].'],
+  [
+    'My number is o seven seven double o nine nought nought one two three.',
+    'My number is [contact].',
+  ],
+  ['Call me on nine one two three \u2013 four five six seven.', 'Call me on [contact].'],
   ['My number is 8123 double four five six.', 'My number is [contact].'],
   // Numbers that words mark as a way to reach somebody.
   ['You can get me on 91234567.', 'You can get me on [contact].'],
@@ -207,6 +212,7 @@ const UNTOUCHED: readonly string[] = [
   // Words and places that look like a name once its accents are left out, and a title in small letters.
   'We drank rosé in a café and I sent my résumé.',
   'We opened the San José office.',
+  'I moved from San Diego to Santa Monica.',
   'We used mdm software on every laptop.',
   // Digits spoken as words that are no telephone number.
   'We tried one hundred, two hundred and three hundred.',
