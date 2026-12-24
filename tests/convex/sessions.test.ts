@@ -1,0 +1,232 @@
+import { convexTest } from 'convex-test';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { api } from '../../convex/_generated/api';
+import { hashSecret } from '../../convex/lib/owner';
+import schema from '../../convex/schema';
+import type { InterviewState, QuestionStep } from '../../shared/interview/types';
+import { SESSION_LIFETIME_MS } from '../../shared/interview/types';
+import { modules } from './modules';
+
+const STEPS: readonly QuestionStep[] = ['asking', 'answering', 'reviewing', 'done'];
+
+/** Every state an interview with two questions can be in, in the order it passes through them. */
+const WALK: readonly InterviewState[] = [
+  { stage: 'preparing' },
+  { stage: 'ready' },
+  ...[0, 1].flatMap((question) =>
+    STEPS.map((step) => ({ stage: 'live', question, step }) as const),
+  ),
+  { stage: 'finished' },
+];
+
+/** The states a page may ask for. The other two are reached in the backend alone. */
+type Target = Extract<InterviewState, { stage: 'live' }> | { readonly stage: 'finished' };
+
+/**
+ * Picks out the states a page may ask for.
+ *
+ * @param state - Any state.
+ */
+function isTarget(state: InterviewState): state is Target {
+  return state.stage === 'live' || state.stage === 'finished';
+}
+
+/** Every move a page could ask for that is neither the next of the walk nor an early stop. */
+const REFUSED = WALK.flatMap((from, index) =>
+  WALK.flatMap((to, target) => {
+    const stopsEarly = from.stage === 'live' && from.step === 'done' && to.stage === 'finished';
+    if (!isTarget(to) || target === index + 1 || stopsEarly) {
+      return [];
+    }
+    return [{ from, to, title: `${JSON.stringify(from)} -> ${JSON.stringify(to)}` }];
+  }),
+);
+
+/**
+ * Starts a session on a backend of its own.
+ *
+ * @returns The backend and the secret of the session.
+ */
+async function startSession() {
+  const backend = convexTest(schema, modules);
+  const secret = await backend.action(api.sessions.start, {});
+  return { backend, secret };
+}
+
+/**
+ * Starts a session and puts it straight into a state, with two questions written.
+ *
+ * @param state - The state to put it in.
+ * @returns The backend and the secret of the session.
+ */
+async function startIn(state: InterviewState) {
+  const { backend, secret } = await startSession();
+  await backend.mutation(api.questions.writePlaceholders, { secret });
+  await backend.run(async (ctx) => {
+    const session = await ctx.db.query('sessions').unique();
+    if (session) {
+      await ctx.db.patch(session._id, { state });
+    }
+  });
+  return { backend, secret };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('sessions.start', () => {
+  it('keeps the hash of the secret and nothing about the person', async () => {
+    vi.useFakeTimers({ now: 1_000_000, toFake: ['Date'] });
+    const { backend, secret } = await startSession();
+
+    const rows = await backend.run((ctx) => ctx.db.query('sessions').collect());
+
+    expect(rows).toEqual([
+      {
+        _id: expect.any(String),
+        _creationTime: expect.any(Number),
+        secretHash: await hashSecret(secret),
+        state: { stage: 'preparing' },
+        sample: false,
+        expiresAt: 1_000_000 + SESSION_LIFETIME_MS,
+      },
+    ]);
+    expect(JSON.stringify(rows)).not.toContain(secret);
+  });
+});
+
+describe('sessions.get', () => {
+  it('shows the holder of the secret where the interview has got to, and no hash', async () => {
+    const { backend, secret } = await startSession();
+
+    await expect(backend.query(api.sessions.get, { secret })).resolves.toEqual({
+      state: { stage: 'preparing' },
+      questionCount: 0,
+      company: null,
+      round: null,
+      sample: false,
+      expiresAt: expect.any(Number),
+    });
+  });
+
+  it.each(['', 'wrong', '0'.repeat(64)])(
+    'reads nothing for the wrong secret "%s"',
+    async (secret) => {
+      const { backend } = await startSession();
+
+      await expect(backend.query(api.sessions.get, { secret })).resolves.toBeNull();
+    },
+  );
+
+  it('reads nothing when the secret is missing', async () => {
+    const { backend } = await startSession();
+
+    // @ts-expect-error the secret is left out on purpose
+    await expect(backend.query(api.sessions.get, {})).rejects.toThrow();
+  });
+
+  it('reads nothing after two hours', async () => {
+    const { backend, secret } = await startSession();
+    vi.useFakeTimers({ now: Date.now() + SESSION_LIFETIME_MS, toFake: ['Date'] });
+
+    await expect(backend.query(api.sessions.get, { secret })).resolves.toBeNull();
+  });
+});
+
+describe('sessions.move', () => {
+  it('walks a session through every state', async () => {
+    const { backend, secret } = await startSession();
+    const seen: (InterviewState | undefined)[] = [];
+    const look = async () => {
+      seen.push((await backend.query(api.sessions.get, { secret }))?.state);
+    };
+
+    await look();
+    await backend.mutation(api.questions.writePlaceholders, { secret });
+    await look();
+    for (const to of WALK.filter(isTarget)) {
+      await backend.mutation(api.sessions.move, { secret, to });
+      await look();
+    }
+
+    expect(seen).toEqual(WALK);
+  });
+
+  it('lets a person stop after any finished question', async () => {
+    const { backend, secret } = await startIn({ stage: 'live', question: 0, step: 'done' });
+
+    await backend.mutation(api.sessions.move, { secret, to: { stage: 'finished' } });
+
+    expect((await backend.query(api.sessions.get, { secret }))?.state).toEqual({
+      stage: 'finished',
+    });
+  });
+
+  it('has a refusal to test for each of the 89 moves that are not allowed', () => {
+    expect(REFUSED).toHaveLength(89);
+  });
+
+  it.each(REFUSED)('refuses $title and stays where it was', async ({ from, to }) => {
+    const { backend, secret } = await startIn(from);
+
+    await expect(backend.mutation(api.sessions.move, { secret, to })).rejects.toThrow(
+      'The interview cannot take that step from here.',
+    );
+    expect((await backend.query(api.sessions.get, { secret }))?.state).toEqual(from);
+  });
+
+  it.each(['preparing', 'ready'])('does not let the page ask for "%s"', async (stage) => {
+    const { backend, secret } = await startSession();
+
+    await expect(
+      // @ts-expect-error the page may not ask for this state
+      backend.mutation(api.sessions.move, { secret, to: { stage } }),
+    ).rejects.toThrow();
+  });
+
+  it('refuses to go live without a question', async () => {
+    const { backend, secret } = await startSession();
+    await backend.run(async (ctx) => {
+      const session = await ctx.db.query('sessions').unique();
+      if (session) {
+        await ctx.db.patch(session._id, { state: { stage: 'ready' } });
+      }
+    });
+
+    await expect(
+      backend.mutation(api.sessions.move, {
+        secret,
+        to: { stage: 'live', question: 0, step: 'asking' },
+      }),
+    ).rejects.toThrow('The interview cannot take that step from here.');
+  });
+
+  it('moves nothing for a wrong secret', async () => {
+    const { backend, secret } = await startIn({ stage: 'ready' });
+
+    await expect(
+      backend.mutation(api.sessions.move, {
+        secret: '0'.repeat(64),
+        to: { stage: 'live', question: 0, step: 'asking' },
+      }),
+    ).rejects.toThrow('This interview has ended or its two hours are up.');
+    expect((await backend.query(api.sessions.get, { secret }))?.state).toEqual({ stage: 'ready' });
+  });
+
+  it('opens an empty answer when the person starts to answer', async () => {
+    const { backend, secret } = await startIn({ stage: 'live', question: 0, step: 'asking' });
+
+    await backend.mutation(api.sessions.move, {
+      secret,
+      to: { stage: 'live', question: 0, step: 'answering' },
+    });
+
+    await expect(backend.query(api.answers.get, { secret, question: 0 })).resolves.toEqual({
+      transcript: '',
+      nudges: [],
+      feedback: null,
+      judgeCallsLeft: 15,
+    });
+  });
+});

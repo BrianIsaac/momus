@@ -1,0 +1,195 @@
+import { act, renderHook } from '@testing-library/react';
+import { useAction, useMutation, useQuery } from 'convex/react';
+import { ConvexError } from 'convex/values';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { InterviewState, SessionView } from '../../../shared/interview/types';
+import { hasStoredSession, useSession } from '../../../src/session/useSession';
+
+vi.mock('convex/react', () => ({ useAction: vi.fn(), useMutation: vi.fn(), useQuery: vi.fn() }));
+
+const SECRET = 'the secret';
+const start = vi.fn<() => Promise<string>>();
+const move = vi.fn<(args: unknown) => Promise<null>>();
+
+/**
+ * Makes the backend show a session in some state.
+ *
+ * @param state - The state, `null` for no such session or `undefined` for no reply yet.
+ */
+function showState(state: InterviewState | null | undefined): void {
+  const view: SessionView | null | undefined = state && {
+    state,
+    questionCount: 2,
+    company: null,
+    round: null,
+    sample: false,
+    expiresAt: 1,
+  };
+  vi.mocked(useQuery).mockImplementation((...[, args]) => (args === 'skip' ? undefined : view));
+}
+
+beforeEach(() => {
+  sessionStorage.clear();
+  localStorage.clear();
+  start.mockReset().mockResolvedValue(SECRET);
+  move.mockReset().mockResolvedValue(null);
+  vi.mocked(useAction).mockReturnValue(start as never);
+  vi.mocked(useMutation).mockReturnValue(move as never);
+  showState(undefined);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('useSession', () => {
+  it('has no session before one is started', () => {
+    const { result } = renderHook(useSession);
+
+    expect(result.current.status).toEqual({ name: 'none' });
+    expect(hasStoredSession()).toBe(false);
+  });
+
+  it('keeps the secret of a new session in the storage of the tab alone', async () => {
+    const { result } = renderHook(useSession);
+
+    await act(() => result.current.start());
+
+    expect(result.current.status).toEqual({ name: 'connecting' });
+    expect(Object.values(sessionStorage)).toEqual([SECRET]);
+    expect(localStorage).toHaveLength(0);
+    expect(document.cookie).toBe('');
+    expect(hasStoredSession()).toBe(true);
+  });
+
+  it('opens the session again after a reload', () => {
+    sessionStorage.setItem('momus.secret', SECRET);
+    showState({ stage: 'ready' });
+
+    const { result } = renderHook(useSession);
+
+    expect(result.current.status).toMatchObject({
+      name: 'open',
+      secret: SECRET,
+      view: { state: { stage: 'ready' } },
+    });
+  });
+
+  it('asks the backend for a move with the secret', async () => {
+    sessionStorage.setItem('momus.secret', SECRET);
+    showState({ stage: 'ready' });
+    const { result } = renderHook(useSession);
+
+    await act(() => result.current.move({ stage: 'finished' }));
+
+    expect(move).toHaveBeenCalledExactlyOnceWith({ secret: SECRET, to: { stage: 'finished' } });
+  });
+
+  it('says so when the backend no longer has the session', () => {
+    sessionStorage.setItem('momus.secret', SECRET);
+    showState(null);
+
+    const { result } = renderHook(useSession);
+
+    expect(result.current.status).toEqual({ name: 'gone' });
+  });
+
+  it('stays finished once the session has been deleted, after a reload too', () => {
+    sessionStorage.setItem('momus.secret', SECRET);
+    showState({ stage: 'finished' });
+    const first = renderHook(useSession);
+    expect(first.result.current.status).toEqual({ name: 'finished', secret: SECRET });
+
+    showState(null);
+    first.rerender();
+    expect(first.result.current.status).toEqual({ name: 'finished', secret: SECRET });
+
+    first.unmount();
+    const second = renderHook(useSession);
+    expect(second.result.current.status).toEqual({ name: 'finished', secret: SECRET });
+  });
+
+  it('forgets everything it kept', () => {
+    sessionStorage.setItem('momus.secret', SECRET);
+    showState({ stage: 'finished' });
+    const { result } = renderHook(useSession);
+
+    act(() => result.current.forget());
+
+    expect(result.current.status).toEqual({ name: 'none' });
+    expect(sessionStorage).toHaveLength(0);
+  });
+
+  it('is busy until the backend has replied', async () => {
+    let reply: (secret: string) => void = () => {};
+    start.mockReturnValue(
+      new Promise((resolve) => {
+        reply = resolve;
+      }),
+    );
+    const { result } = renderHook(useSession);
+
+    act(() => void result.current.start());
+    expect(result.current.busy).toBe(true);
+
+    await act(async () => reply(SECRET));
+    expect(result.current.busy).toBe(false);
+  });
+
+  it('keeps nothing of a session that starts after the person has left', async () => {
+    let reply: (secret: string) => void = () => {};
+    start.mockReturnValue(
+      new Promise((resolve) => {
+        reply = resolve;
+      }),
+    );
+    const { result, unmount } = renderHook(useSession);
+    act(() => void result.current.start());
+
+    unmount();
+    await act(async () => reply(SECRET));
+
+    expect(hasStoredSession()).toBe(false);
+  });
+
+  it("shows the backend's own sentence when it refuses, until the next attempt", async () => {
+    start.mockRejectedValueOnce(new ConvexError('Not now.'));
+    const { result } = renderHook(useSession);
+
+    await act(() => result.current.start());
+    expect(result.current.failure).toBe('Not now.');
+    expect(result.current.busy).toBe(false);
+    expect(result.current.status).toEqual({ name: 'none' });
+
+    await act(() => result.current.start());
+    expect(result.current.failure).toBeNull();
+  });
+
+  it('shows a plain sentence for any other failure', async () => {
+    start.mockRejectedValueOnce(new Error('[CONVEX A(sessions:start)] Server Error'));
+    const { result } = renderHook(useSession);
+
+    await act(() => result.current.start());
+
+    expect(result.current.failure).toBe('Something went wrong. Try again.');
+  });
+
+  it('works in a browser that refuses to store anything', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError');
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError');
+    });
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError');
+    });
+    const { result } = renderHook(useSession);
+
+    await act(() => result.current.start());
+    expect(result.current.status).toEqual({ name: 'connecting' });
+
+    act(() => result.current.forget());
+    expect(result.current.status).toEqual({ name: 'none' });
+  });
+});
