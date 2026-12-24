@@ -93,7 +93,7 @@ const CAUGHT: readonly (readonly [given: string, left: string])[] = [
   ['It is 81234567, thanks.', 'It is [contact], thanks.'],
   ['0065 9123 4567', '[contact]'],
   ['9123.4567', '[contact]'],
-  ['9123–4567', '[contact]'],
+  ['9123\u20134567', '[contact]'],
   ['9 1 2 3 4 5 6 7', '[contact]'],
   ['65 9123 4567', '[contact]'],
   ['98765 43210', '[contact]'],

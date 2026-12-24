@@ -352,7 +352,9 @@ const SPOKEN_AND_OFFICIAL: readonly Rule[] = [
  * 7. With no word to go by, it is removed when it is grouped as telephone numbers are. A number that
  *    has gone out cannot be called back, and a figure that was taken shows as `[contact]`.
  */
-const GAP = '(?:[ \\u00a0]{1,2}|[ ]?[-‐‑–—][ ]?|\\.|[ ]?\\(|\\)[ -]?)';
+const GAP = '(?:[ \\u00a0]{1,2}|[ ]?[-\\u2010\\u2011\\u2013\\u2014][ ]?|\\.|[ ]?\\(|\\)[ -]?)';
+/** A hyphen, or one of the dashes that a program puts in its place. */
+const HAS_DASH = /[-\u2010\u2011\u2013\u2014]/;
 /** Digits with a few marks between them, not a part of a word, a decimal, a time or a path. */
 const DIGIT_RUN = new RegExp(
   `(?<![\\p{L}\\p{N}_]|(?<!\\d{4})/|\\p{L}-|\\d[.,:])(?:\\+[ (]{0,2}|\\((?=\\d{1,4}\\)))?\\d+(?:${GAP}\\d+)*` +
@@ -670,7 +672,7 @@ function readWords(before: string, after: string, groups: readonly Digits[]): Ma
   if (CALLS.test(before)) {
     return 'contact';
   }
-  const isPair = groups.length === 2 && /[-‐‑–—]/.test(groups[1]?.gap ?? '');
+  const isPair = groups.length === 2 && HAS_DASH.test(groups[1]?.gap ?? '');
   const isRange = STARTS_RANGE.test(before) && (isPair || ENDS_RANGE.test(after));
   return MEASURES.test(before) || isRange ? 'figure' : 'nothing';
 }
@@ -748,7 +750,7 @@ function hasPhoneShape(groups: readonly Digits[], isAll: boolean): boolean {
   }
   return (
     (lengths === '4-4' && isEight) ||
-    (lengths === '3-4' && /[-‐‑–—]/.test(groups[1]?.gap ?? '')) ||
+    (lengths === '3-4' && HAS_DASH.test(groups[1]?.gap ?? '')) ||
     PHONE_GROUPS.has(lengths)
   );
 }
