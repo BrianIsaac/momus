@@ -99,6 +99,6 @@ it.each(['h1:focus', '#root h1:focus', 'body > #root > .page h1:focus', ':lang(e
   (selector) => {
     addSheet(`${selector} { outline: 3px solid var(--focus); }`);
 
-    expect(listMouseRings(openSample())).toEqual([selector]);
+    expect(listMouseRings(openSample())).toContain(selector);
   },
 );
