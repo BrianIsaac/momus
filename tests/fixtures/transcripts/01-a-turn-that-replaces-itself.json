@@ -23,7 +23,13 @@
           }
         }
       },
-      { "at": 1900, "message": { "type": "SpeechStarted", "timestamp": 1216, "confidence": 0.98 } },
+      {
+        "at": 1900,
+        "message": {
+          "type": "SpeechStarted",
+          "timestamp": 1216
+        }
+      },
       {
         "at": 1900,
         "message": {
@@ -31,20 +37,17 @@
           "turn_is_formatted": true,
           "end_of_turn": false,
           "transcript": "My name",
-          "end_of_turn_confidence": 0,
           "words": [
             {
               "start": 1216,
               "end": 1627,
               "text": "My",
-              "confidence": 0.97,
               "word_is_final": false
             },
             {
               "start": 1668,
               "end": 2490,
               "text": "name",
-              "confidence": 0.97,
               "word_is_final": false
             }
           ],
@@ -59,23 +62,25 @@
           "turn_is_formatted": true,
           "end_of_turn": false,
           "transcript": "My name is",
-          "end_of_turn_confidence": 0,
           "words": [
             {
               "start": 1216,
               "end": 1627,
               "text": "My",
-              "confidence": 0.97,
               "word_is_final": false
             },
             {
               "start": 1668,
               "end": 2490,
               "text": "name",
-              "confidence": 0.97,
               "word_is_final": false
             },
-            { "start": 2531, "end": 3067, "text": "is", "confidence": 0.97, "word_is_final": false }
+            {
+              "start": 2531,
+              "end": 3067,
+              "text": "is",
+              "word_is_final": false
+            }
           ],
           "utterance": "",
           "type": "Turn"
@@ -88,22 +93,29 @@
           "turn_is_formatted": true,
           "end_of_turn": true,
           "transcript": "My name is Sonny.",
-          "end_of_turn_confidence": 1,
           "words": [
-            { "start": 1216, "end": 1635, "text": "My", "confidence": 0.97, "word_is_final": true },
+            {
+              "start": 1216,
+              "end": 1635,
+              "text": "My",
+              "word_is_final": true
+            },
             {
               "start": 1676,
               "end": 2515,
               "text": "name",
-              "confidence": 0.97,
               "word_is_final": true
             },
-            { "start": 2556, "end": 2975, "text": "is", "confidence": 0.97, "word_is_final": true },
+            {
+              "start": 2556,
+              "end": 2975,
+              "text": "is",
+              "word_is_final": true
+            },
             {
               "start": 3016,
               "end": 4155,
               "text": "Sonny.",
-              "confidence": 0.97,
               "word_is_final": true
             }
           ],

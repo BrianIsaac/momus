@@ -13,7 +13,13 @@
           "error": "Unauthorized Connection: Signature has expired"
         }
       },
-      { "at": 110, "close": { "code": 1008, "reason": "See Error message for details" } }
+      {
+        "at": 110,
+        "close": {
+          "code": 1008,
+          "reason": "See Error message for details"
+        }
+      }
     ]
   ]
 }

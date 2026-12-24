@@ -23,7 +23,13 @@
           }
         }
       },
-      { "at": 1700, "message": { "type": "SpeechStarted", "timestamp": 500, "confidence": 0.98 } },
+      {
+        "at": 1700,
+        "message": {
+          "type": "SpeechStarted",
+          "timestamp": 500
+        }
+      },
       {
         "at": 1700,
         "message": {
@@ -31,16 +37,29 @@
           "turn_is_formatted": true,
           "end_of_turn": true,
           "transcript": "I led the move.",
-          "end_of_turn_confidence": 1,
           "words": [
-            { "start": 500, "end": 600, "text": "I", "confidence": 0.97, "word_is_final": true },
-            { "start": 640, "end": 900, "text": "led", "confidence": 0.97, "word_is_final": true },
-            { "start": 940, "end": 1060, "text": "the", "confidence": 0.97, "word_is_final": true },
+            {
+              "start": 500,
+              "end": 600,
+              "text": "I",
+              "word_is_final": true
+            },
+            {
+              "start": 640,
+              "end": 900,
+              "text": "led",
+              "word_is_final": true
+            },
+            {
+              "start": 940,
+              "end": 1060,
+              "text": "the",
+              "word_is_final": true
+            },
             {
               "start": 1100,
               "end": 1500,
               "text": "move.",
-              "confidence": 0.97,
               "word_is_final": true
             }
           ],
@@ -48,7 +67,13 @@
           "type": "Turn"
         }
       },
-      { "at": 2800, "message": { "type": "SpeechStarted", "timestamp": 2000, "confidence": 0.98 } },
+      {
+        "at": 2800,
+        "message": {
+          "type": "SpeechStarted",
+          "timestamp": 2000
+        }
+      },
       {
         "at": 2800,
         "message": {
@@ -56,27 +81,23 @@
           "turn_is_formatted": true,
           "end_of_turn": false,
           "transcript": "We cut the",
-          "end_of_turn_confidence": 0,
           "words": [
             {
               "start": 2000,
               "end": 2140,
               "text": "We",
-              "confidence": 0.97,
               "word_is_final": false
             },
             {
               "start": 2180,
               "end": 2460,
               "text": "cut",
-              "confidence": 0.97,
               "word_is_final": false
             },
             {
               "start": 2500,
               "end": 2600,
               "text": "the",
-              "confidence": 0.97,
               "word_is_final": false
             }
           ],
@@ -84,7 +105,13 @@
           "type": "Turn"
         }
       },
-      { "at": 3000, "close": { "code": 1006, "reason": "" } }
+      {
+        "at": 3000,
+        "close": {
+          "code": 1006,
+          "reason": ""
+        }
+      }
     ],
     [
       {
@@ -105,7 +132,13 @@
           }
         }
       },
-      { "at": 1400, "message": { "type": "SpeechStarted", "timestamp": 100, "confidence": 0.98 } },
+      {
+        "at": 1400,
+        "message": {
+          "type": "SpeechStarted",
+          "timestamp": 100
+        }
+      },
       {
         "at": 1400,
         "message": {
@@ -113,16 +146,19 @@
           "turn_is_formatted": true,
           "end_of_turn": false,
           "transcript": "cost by",
-          "end_of_turn_confidence": 0,
           "words": [
             {
               "start": 100,
               "end": 480,
               "text": "cost",
-              "confidence": 0.97,
               "word_is_final": false
             },
-            { "start": 520, "end": 640, "text": "by", "confidence": 0.97, "word_is_final": false }
+            {
+              "start": 520,
+              "end": 640,
+              "text": "by",
+              "word_is_final": false
+            }
           ],
           "utterance": "",
           "type": "Turn"
@@ -135,15 +171,23 @@
           "turn_is_formatted": true,
           "end_of_turn": true,
           "transcript": "cost by half.",
-          "end_of_turn_confidence": 1,
           "words": [
-            { "start": 100, "end": 480, "text": "cost", "confidence": 0.97, "word_is_final": true },
-            { "start": 520, "end": 640, "text": "by", "confidence": 0.97, "word_is_final": true },
+            {
+              "start": 100,
+              "end": 480,
+              "text": "cost",
+              "word_is_final": true
+            },
+            {
+              "start": 520,
+              "end": 640,
+              "text": "by",
+              "word_is_final": true
+            },
             {
               "start": 680,
               "end": 1100,
               "text": "half.",
-              "confidence": 0.97,
               "word_is_final": true
             }
           ],

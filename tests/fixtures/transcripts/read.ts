@@ -9,7 +9,10 @@ export type Happening =
   /** What follows comes only after the page has sent this message. */
   | { readonly at: number; readonly after: string };
 
-/** The messages of one answer. */
+/**
+ * The messages of one answer. The two fields in which the provider rates its own guesses are left out:
+ * nothing in momus reads them.
+ */
 export interface Recording {
   readonly origin: string;
   /** The page of the provider that gives the shape of the messages, and the day it was read. */

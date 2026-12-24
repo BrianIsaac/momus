@@ -12,16 +12,19 @@
           "turn_is_formatted": true,
           "end_of_turn": false,
           "transcript": "First I",
-          "end_of_turn_confidence": 0,
           "words": [
             {
               "start": 300,
               "end": 600,
               "text": "First",
-              "confidence": 0.97,
               "word_is_final": false
             },
-            { "start": 640, "end": 700, "text": "I", "confidence": 0.97, "word_is_final": false }
+            {
+              "start": 640,
+              "end": 700,
+              "text": "I",
+              "word_is_final": false
+            }
           ],
           "utterance": "",
           "type": "Turn"
@@ -52,16 +55,19 @@
           "turn_is_formatted": true,
           "end_of_turn": false,
           "transcript": "Then I",
-          "end_of_turn_confidence": 0,
           "words": [
             {
               "start": 1500,
               "end": 1700,
               "text": "Then",
-              "confidence": 0.97,
               "word_is_final": false
             },
-            { "start": 1740, "end": 1800, "text": "I", "confidence": 0.97, "word_is_final": false }
+            {
+              "start": 1740,
+              "end": 1800,
+              "text": "I",
+              "word_is_final": false
+            }
           ],
           "utterance": "",
           "type": "Turn"
@@ -74,21 +80,23 @@
           "turn_is_formatted": true,
           "end_of_turn": true,
           "transcript": "First I asked.",
-          "end_of_turn_confidence": 1,
           "words": [
             {
               "start": 300,
               "end": 600,
               "text": "First",
-              "confidence": 0.97,
               "word_is_final": true
             },
-            { "start": 640, "end": 700, "text": "I", "confidence": 0.97, "word_is_final": true },
+            {
+              "start": 640,
+              "end": 700,
+              "text": "I",
+              "word_is_final": true
+            },
             {
               "start": 740,
               "end": 1020,
               "text": "asked.",
-              "confidence": 0.97,
               "word_is_final": true
             }
           ],
@@ -103,21 +111,23 @@
           "turn_is_formatted": true,
           "end_of_turn": false,
           "transcript": "First I asked",
-          "end_of_turn_confidence": 0,
           "words": [
             {
               "start": 300,
               "end": 600,
               "text": "First",
-              "confidence": 0.97,
               "word_is_final": false
             },
-            { "start": 640, "end": 700, "text": "I", "confidence": 0.97, "word_is_final": false },
+            {
+              "start": 640,
+              "end": 700,
+              "text": "I",
+              "word_is_final": false
+            },
             {
               "start": 740,
               "end": 1000,
               "text": "asked",
-              "confidence": 0.97,
               "word_is_final": false
             }
           ],
@@ -132,21 +142,23 @@
           "turn_is_formatted": true,
           "end_of_turn": true,
           "transcript": "Then I wrote.",
-          "end_of_turn_confidence": 1,
           "words": [
             {
               "start": 1500,
               "end": 1700,
               "text": "Then",
-              "confidence": 0.97,
               "word_is_final": true
             },
-            { "start": 1740, "end": 1800, "text": "I", "confidence": 0.97, "word_is_final": true },
+            {
+              "start": 1740,
+              "end": 1800,
+              "text": "I",
+              "word_is_final": true
+            },
             {
               "start": 1840,
               "end": 2200,
               "text": "wrote.",
-              "confidence": 0.97,
               "word_is_final": true
             }
           ],

@@ -23,7 +23,13 @@
           }
         }
       },
-      { "at": 1500, "message": { "type": "SpeechStarted", "timestamp": 300, "confidence": 0.98 } },
+      {
+        "at": 1500,
+        "message": {
+          "type": "SpeechStarted",
+          "timestamp": 300
+        }
+      },
       {
         "at": 1500,
         "message": {
@@ -31,10 +37,19 @@
           "turn_is_formatted": true,
           "end_of_turn": false,
           "transcript": "It went",
-          "end_of_turn_confidence": 0,
           "words": [
-            { "start": 300, "end": 400, "text": "It", "confidence": 0.97, "word_is_final": false },
-            { "start": 440, "end": 700, "text": "went", "confidence": 0.97, "word_is_final": false }
+            {
+              "start": 300,
+              "end": 400,
+              "text": "It",
+              "word_is_final": false
+            },
+            {
+              "start": 440,
+              "end": 700,
+              "text": "went",
+              "word_is_final": false
+            }
           ],
           "utterance": "",
           "type": "Turn"
@@ -48,7 +63,13 @@
           "error": "Session Cancelled: An error occurred"
         }
       },
-      { "at": 1710, "close": { "code": 3005, "reason": "See Error message for details" } }
+      {
+        "at": 1710,
+        "close": {
+          "code": 3005,
+          "reason": "See Error message for details"
+        }
+      }
     ]
   ]
 }

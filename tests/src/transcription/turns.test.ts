@@ -49,7 +49,6 @@ function makeTurn(order: number, words: string, rest: Record<string, unknown> = 
     turn_is_formatted: true,
     end_of_turn: false,
     transcript: words,
-    end_of_turn_confidence: 0,
     words: words
       .split(' ')
       .filter((text) => text !== '')
@@ -57,7 +56,6 @@ function makeTurn(order: number, words: string, rest: Record<string, unknown> = 
         text,
         start: order * 1000 + index * 100,
         end: order * 1000 + index * 100 + 100,
-        confidence: 1,
         word_is_final: false,
       })),
     ...rest,
@@ -145,7 +143,7 @@ describe('the words of an answer', () => {
   });
 
   it('never end before they begin', () => {
-    const words = [{ text: 'so', start: 900, end: 700, confidence: 1, word_is_final: true }];
+    const words = [{ text: 'so', start: 900, end: 700, word_is_final: true }];
 
     expect(logOf(makeTurn(0, '', { words })).words).toEqual([{ text: 'so', start: 700, end: 900 }]);
   });

@@ -23,7 +23,13 @@
           }
         }
       },
-      { "at": 1500, "message": { "type": "SpeechStarted", "timestamp": 400, "confidence": 0.98 } },
+      {
+        "at": 1500,
+        "message": {
+          "type": "SpeechStarted",
+          "timestamp": 400
+        }
+      },
       {
         "at": 1500,
         "message": {
@@ -31,28 +37,29 @@
           "turn_is_formatted": true,
           "end_of_turn": false,
           "transcript": "I moved the bill",
-          "end_of_turn_confidence": 0,
           "words": [
-            { "start": 400, "end": 520, "text": "I", "confidence": 0.97, "word_is_final": false },
+            {
+              "start": 400,
+              "end": 520,
+              "text": "I",
+              "word_is_final": false
+            },
             {
               "start": 560,
               "end": 900,
               "text": "moved",
-              "confidence": 0.97,
               "word_is_final": false
             },
             {
               "start": 940,
               "end": 1060,
               "text": "the",
-              "confidence": 0.97,
               "word_is_final": false
             },
             {
               "start": 1100,
               "end": 1400,
               "text": "bill",
-              "confidence": 0.97,
               "word_is_final": false
             }
           ],
@@ -67,29 +74,35 @@
           "turn_is_formatted": true,
           "end_of_turn": false,
           "transcript": "I moved the billing service",
-          "end_of_turn_confidence": 0,
           "words": [
-            { "start": 400, "end": 520, "text": "I", "confidence": 0.97, "word_is_final": true },
+            {
+              "start": 400,
+              "end": 520,
+              "text": "I",
+              "word_is_final": true
+            },
             {
               "start": 560,
               "end": 900,
               "text": "moved",
-              "confidence": 0.97,
               "word_is_final": true
             },
-            { "start": 940, "end": 1060, "text": "the", "confidence": 0.97, "word_is_final": true },
+            {
+              "start": 940,
+              "end": 1060,
+              "text": "the",
+              "word_is_final": true
+            },
             {
               "start": 1100,
               "end": 1500,
               "text": "billing",
-              "confidence": 0.97,
               "word_is_final": false
             },
             {
               "start": 1540,
               "end": 2100,
               "text": "service",
-              "confidence": 0.97,
               "word_is_final": false
             }
           ],
@@ -104,29 +117,35 @@
           "turn_is_formatted": true,
           "end_of_turn": true,
           "transcript": "I moved the billing service.",
-          "end_of_turn_confidence": 1,
           "words": [
-            { "start": 400, "end": 520, "text": "I", "confidence": 0.97, "word_is_final": true },
+            {
+              "start": 400,
+              "end": 520,
+              "text": "I",
+              "word_is_final": true
+            },
             {
               "start": 560,
               "end": 900,
               "text": "moved",
-              "confidence": 0.97,
               "word_is_final": true
             },
-            { "start": 940, "end": 1060, "text": "the", "confidence": 0.97, "word_is_final": true },
+            {
+              "start": 940,
+              "end": 1060,
+              "text": "the",
+              "word_is_final": true
+            },
             {
               "start": 1100,
               "end": 1500,
               "text": "billing",
-              "confidence": 0.97,
               "word_is_final": true
             },
             {
               "start": 1540,
               "end": 2120,
               "text": "service.",
-              "confidence": 0.97,
               "word_is_final": true
             }
           ],

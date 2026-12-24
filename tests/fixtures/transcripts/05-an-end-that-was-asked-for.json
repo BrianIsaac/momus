@@ -23,7 +23,13 @@
           }
         }
       },
-      { "at": 1500, "message": { "type": "SpeechStarted", "timestamp": 300, "confidence": 0.98 } },
+      {
+        "at": 1500,
+        "message": {
+          "type": "SpeechStarted",
+          "timestamp": 300
+        }
+      },
       {
         "at": 1500,
         "message": {
@@ -31,16 +37,28 @@
           "turn_is_formatted": true,
           "end_of_turn": false,
           "transcript": "It went",
-          "end_of_turn_confidence": 0,
           "words": [
-            { "start": 300, "end": 400, "text": "It", "confidence": 0.97, "word_is_final": false },
-            { "start": 440, "end": 700, "text": "went", "confidence": 0.97, "word_is_final": false }
+            {
+              "start": 300,
+              "end": 400,
+              "text": "It",
+              "word_is_final": false
+            },
+            {
+              "start": 440,
+              "end": 700,
+              "text": "went",
+              "word_is_final": false
+            }
           ],
           "utterance": "",
           "type": "Turn"
         }
       },
-      { "at": 1600, "after": "Terminate" },
+      {
+        "at": 1600,
+        "after": "Terminate"
+      },
       {
         "at": 1800,
         "message": {
@@ -48,15 +66,23 @@
           "turn_is_formatted": true,
           "end_of_turn": true,
           "transcript": "It went live.",
-          "end_of_turn_confidence": 1,
           "words": [
-            { "start": 300, "end": 400, "text": "It", "confidence": 0.97, "word_is_final": true },
-            { "start": 440, "end": 700, "text": "went", "confidence": 0.97, "word_is_final": true },
+            {
+              "start": 300,
+              "end": 400,
+              "text": "It",
+              "word_is_final": true
+            },
+            {
+              "start": 440,
+              "end": 700,
+              "text": "went",
+              "word_is_final": true
+            },
             {
               "start": 740,
               "end": 1200,
               "text": "live.",
-              "confidence": 0.97,
               "word_is_final": true
             }
           ],
@@ -72,7 +98,13 @@
           "session_duration_seconds": 2
         }
       },
-      { "at": 1950, "close": { "code": 1000, "reason": "" } }
+      {
+        "at": 1950,
+        "close": {
+          "code": 1000,
+          "reason": ""
+        }
+      }
     ]
   ]
 }

@@ -23,7 +23,13 @@
           }
         }
       },
-      { "at": 1800, "message": { "type": "SpeechStarted", "timestamp": 300, "confidence": 0.98 } },
+      {
+        "at": 1800,
+        "message": {
+          "type": "SpeechStarted",
+          "timestamp": 300
+        }
+      },
       {
         "at": 1800,
         "message": {
@@ -31,30 +37,41 @@
           "turn_is_formatted": true,
           "end_of_turn": false,
           "transcript": "You can call me on 9123",
-          "end_of_turn_confidence": 0,
           "words": [
-            { "start": 300, "end": 420, "text": "You", "confidence": 0.97, "word_is_final": false },
-            { "start": 460, "end": 600, "text": "can", "confidence": 0.97, "word_is_final": false },
+            {
+              "start": 300,
+              "end": 420,
+              "text": "You",
+              "word_is_final": false
+            },
+            {
+              "start": 460,
+              "end": 600,
+              "text": "can",
+              "word_is_final": false
+            },
             {
               "start": 640,
               "end": 860,
               "text": "call",
-              "confidence": 0.97,
               "word_is_final": false
             },
-            { "start": 900, "end": 1000, "text": "me", "confidence": 0.97, "word_is_final": false },
+            {
+              "start": 900,
+              "end": 1000,
+              "text": "me",
+              "word_is_final": false
+            },
             {
               "start": 1040,
               "end": 1160,
               "text": "on",
-              "confidence": 0.97,
               "word_is_final": false
             },
             {
               "start": 1200,
               "end": 2100,
               "text": "9123",
-              "confidence": 0.97,
               "word_is_final": false
             }
           ],
@@ -69,18 +86,41 @@
           "turn_is_formatted": true,
           "end_of_turn": true,
           "transcript": "You can call me on 9123.",
-          "end_of_turn_confidence": 1,
           "words": [
-            { "start": 300, "end": 420, "text": "You", "confidence": 0.97, "word_is_final": true },
-            { "start": 460, "end": 600, "text": "can", "confidence": 0.97, "word_is_final": true },
-            { "start": 640, "end": 860, "text": "call", "confidence": 0.97, "word_is_final": true },
-            { "start": 900, "end": 1000, "text": "me", "confidence": 0.97, "word_is_final": true },
-            { "start": 1040, "end": 1160, "text": "on", "confidence": 0.97, "word_is_final": true },
+            {
+              "start": 300,
+              "end": 420,
+              "text": "You",
+              "word_is_final": true
+            },
+            {
+              "start": 460,
+              "end": 600,
+              "text": "can",
+              "word_is_final": true
+            },
+            {
+              "start": 640,
+              "end": 860,
+              "text": "call",
+              "word_is_final": true
+            },
+            {
+              "start": 900,
+              "end": 1000,
+              "text": "me",
+              "word_is_final": true
+            },
+            {
+              "start": 1040,
+              "end": 1160,
+              "text": "on",
+              "word_is_final": true
+            },
             {
               "start": 1200,
               "end": 2100,
               "text": "9123.",
-              "confidence": 0.97,
               "word_is_final": true
             }
           ],
@@ -88,7 +128,13 @@
           "type": "Turn"
         }
       },
-      { "at": 4700, "message": { "type": "SpeechStarted", "timestamp": 3600, "confidence": 0.98 } },
+      {
+        "at": 4700,
+        "message": {
+          "type": "SpeechStarted",
+          "timestamp": 3600
+        }
+      },
       {
         "at": 4700,
         "message": {
@@ -96,13 +142,11 @@
           "turn_is_formatted": true,
           "end_of_turn": false,
           "transcript": "4567",
-          "end_of_turn_confidence": 0,
           "words": [
             {
               "start": 3600,
               "end": 4500,
               "text": "4567",
-              "confidence": 0.97,
               "word_is_final": false
             }
           ],
@@ -117,27 +161,23 @@
           "turn_is_formatted": true,
           "end_of_turn": true,
           "transcript": "4567 after six.",
-          "end_of_turn_confidence": 1,
           "words": [
             {
               "start": 3600,
               "end": 4500,
               "text": "4567",
-              "confidence": 0.97,
               "word_is_final": true
             },
             {
               "start": 4600,
               "end": 4900,
               "text": "after",
-              "confidence": 0.97,
               "word_is_final": true
             },
             {
               "start": 4940,
               "end": 5300,
               "text": "six.",
-              "confidence": 0.97,
               "word_is_final": true
             }
           ],

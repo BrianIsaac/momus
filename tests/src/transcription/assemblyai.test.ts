@@ -72,12 +72,10 @@ function turn(order: number, words: readonly [string, number, number][], isOver 
     turn_is_formatted: isOver,
     end_of_turn: isOver,
     transcript: words.map(([text]) => text).join(' '),
-    end_of_turn_confidence: isOver ? 1 : 0,
     words: words.map(([text, start, end]) => ({
       text,
       start,
       end,
-      confidence: 1,
       word_is_final: isOver,
     })),
   };
