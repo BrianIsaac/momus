@@ -25,8 +25,15 @@ export interface GazeTally {
 
 /** Only a look away longer than this is counted. The sentence names the same three seconds. */
 const LOOKED_AWAY_MS = 3000;
-/** What lasts less than this is a blink or a slip of the engine, and belongs to what was before it. */
+/*
+ * The rule of settling: readings that differ from the settled state count as that state only while
+ * they come to less than 0.4 seconds in all and at least four times as long is spent in it, and
+ * otherwise every reading counts as what it said.
+ */
+/** Readings that differ from the settled state, of either kind, end it when they add up to this. */
 const GAZE_SETTLES_MS = 400;
+/** How many times longer than a blink, or a slip of the engine, the state around it has to be. */
+const GAZE_OUTLASTS_SLIP = 4;
 /** How much of the answer has to be seen before a sentence about "this answer" is true. */
 const GAZE_SEEN_SHARE = 0.9;
 
@@ -37,52 +44,76 @@ const GAZE_SEEN_SHARE = 0.9;
  * @returns The count.
  */
 export function startGazeTally(startMs: number): GazeTally {
-  let facedMs = 0;
-  let awayMs = 0;
-  let absentMs = 0;
+  const counted: Record<Gaze, number> = { facing: 0, away: 0, absent: 0 };
   let awayTimes = 0;
   let last: { readonly gaze: Gaze; readonly atMs: number } | null = null;
-  /** The run that has settled, and what came after it but has not lasted long enough yet. */
+  /** The state that has settled, and how long it has lasted. */
   let run: { readonly gaze: Gaze; ms: number } | null = null;
-  let next: { readonly gaze: Gaze; ms: number } | null = null;
+  /** The readings since the first that differed from the run: what they said, and the last stretch. */
+  let doubt: Record<Gaze, number> = { facing: 0, away: 0, absent: 0 };
+  let stretch: { readonly gaze: Gaze; ms: number } | null = null;
 
-  const endRun = (): void => {
-    if (run?.gaze === 'facing') {
-      facedMs += run.ms;
-    } else if (run?.gaze === 'absent') {
-      absentMs += run.ms;
-    } else if (run) {
-      awayMs += run.ms;
-      awayTimes += run.ms > LOOKED_AWAY_MS ? 1 : 0;
+  /** Adds up the time in doubt that agrees with the run, and the time that does not. */
+  const weigh = (settled: Gaze): { sameMs: number; otherMs: number } => {
+    let sameMs = 0;
+    let otherMs = 0;
+    for (const gaze of ['facing', 'away', 'absent'] as const) {
+      const ms = doubt[gaze] + (stretch?.gaze === gaze ? stretch.ms : 0);
+      if (gaze === settled) {
+        sameMs += ms;
+      } else {
+        otherMs += ms;
+      }
     }
+    return { sameMs, otherMs };
+  };
+
+  /** Counts the run as its state, and what was in doubt before the last stretch as what it said. */
+  const leaveRun = (): void => {
+    if (run) {
+      counted[run.gaze] += run.ms;
+      awayTimes += run.gaze === 'away' && run.ms > LOOKED_AWAY_MS ? 1 : 0;
+    }
+    counted.facing += doubt.facing;
+    counted.away += doubt.away;
+    counted.absent += doubt.absent;
+    doubt = { facing: 0, away: 0, absent: 0 };
     run = null;
   };
 
-  const takeBack = (): void => {
-    if (run && next) {
-      run.ms += next.ms;
+  const spend = (gaze: Gaze, ms: number): void => {
+    if (stretch && stretch.gaze !== gaze) {
+      doubt[stretch.gaze] += stretch.ms;
+      stretch = null;
     }
-    next = null;
+    stretch ??= { gaze, ms: 0 };
+    stretch.ms += ms;
+    run ??= { gaze, ms: 0 };
+    const { sameMs, otherMs } = weigh(run.gaze);
+    if (otherMs >= GAZE_SETTLES_MS) {
+      leaveRun();
+      run = stretch;
+      stretch = null;
+    } else if (sameMs >= otherMs * GAZE_OUTLASTS_SLIP) {
+      run.ms += sameMs + otherMs;
+      doubt = { facing: 0, away: 0, absent: 0 };
+      stretch = null;
+    }
   };
 
-  const spend = (gaze: Gaze, ms: number): void => {
-    run ??= { gaze, ms: 0 };
-    if (gaze === run.gaze) {
-      takeBack();
-      run.ms += ms;
-      return;
+  /** Ends the run where the readings end. What came before a slip has to outlast it alone. */
+  const endReadings = (): void => {
+    if (run) {
+      const { sameMs, otherMs } = weigh(run.gaze);
+      if (run.ms + sameMs >= otherMs * GAZE_OUTLASTS_SLIP) {
+        run.ms += sameMs + otherMs;
+        doubt = { facing: 0, away: 0, absent: 0 };
+      } else if (stretch) {
+        doubt[stretch.gaze] += stretch.ms;
+      }
     }
-    if (next?.gaze !== gaze) {
-      takeBack();
-      next = { gaze, ms: 0 };
-    }
-    next.ms += ms;
-    if (next.ms >= GAZE_SETTLES_MS) {
-      const settled = next;
-      endRun();
-      run = settled;
-      next = null;
-    }
+    stretch = null;
+    leaveRun();
   };
 
   /** Gives the last reading the time up to now, unless that is too long to know what happened. */
@@ -90,8 +121,7 @@ export function startGazeTally(startMs: number): GazeTally {
     if (last && atMs - last.atMs <= LONGEST_GAP_MS) {
       spend(last.gaze, atMs - last.atMs);
     } else {
-      takeBack();
-      endRun();
+      endReadings();
     }
   };
 
@@ -102,18 +132,20 @@ export function startGazeTally(startMs: number): GazeTally {
     },
     finishGaze(atMs) {
       passTime(atMs);
-      takeBack();
-      endRun();
+      endReadings();
       // Added up here from the same sums, so that an answer spent facing the camera is exactly 100%.
-      const seenMs = facedMs + awayMs + absentMs;
+      const seenMs = counted.facing + counted.away + counted.absent;
       if (seenMs === 0 || seenMs < (atMs - startMs) * GAZE_SEEN_SHARE) {
         return 'tooLittleSeen';
       }
-      const facedCameraPercent = toGazePercent(facedMs / seenMs);
+      const facedCameraPercent = toGazePercent(counted.facing / seenMs);
       return {
         facedCameraPercent,
         lookedAwayTimes: awayTimes,
-        outOfPicturePercent: Math.min(toGazePercent(absentMs / seenMs), 100 - facedCameraPercent),
+        outOfPicturePercent: Math.min(
+          toGazePercent(counted.absent / seenMs),
+          100 - facedCameraPercent,
+        ),
       };
     },
   };
