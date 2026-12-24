@@ -68,30 +68,49 @@ const FIELDS = {
   spendHolds: ['answer', 'calls', 'day', 'heldMicros', 'service', 'session', 'settledMicros'],
 };
 
-/** momus reports what can be seen or counted and never judges a person, so no field may hold that. */
+/**
+ * momus reports what can be seen or counted and never judges a person, so no field may hold that.
+ * Each word is looked for anywhere in a name, so `score` also finds `scored` and `overallscore`.
+ */
 const JUDGEMENTS = [
   'score',
   'scoring',
+  'grade',
+  'grading',
+  'rated',
   'rating',
   'mark',
-  'grade',
   'rank',
-  'ranking',
+  'verdict',
+  'judgement',
+  'judgment',
   'confidence',
   'confident',
+  'composure',
+  'calm',
   'nerve',
   'nervous',
-  'nervousness',
   'anxiety',
+  'anxious',
   'stress',
+  'panic',
+  'worry',
+  'worried',
   'emotion',
-  'emotional',
   'feeling',
   'mood',
   'sentiment',
+  'happy',
+  'happiness',
   'personality',
+  'temperament',
+  'trait',
+  'charisma',
   'attitude',
 ];
+
+/** Words that judge nobody and only happen to hold one that does. Add one here when it is needed. */
+const HARMLESS = /remark|market|generated|generating|operating|confidential/g;
 
 /**
  * Lists every field a validator lets through, at every depth.
@@ -129,13 +148,16 @@ function listFields(validator: GenericValidator, path = ''): string[] {
 }
 
 /**
- * Tells whether a name, or any word in it, is a judgement of a person.
+ * Tells whether a name holds one of the words of `JUDGEMENTS`.
  *
  * @param name - The name of a table, or the path of a field.
  */
 function isJudgement(name: string): boolean {
-  const words = (name.match(/[A-Z]?[a-z]+|[A-Z]+/g) ?? []).map((word) => word.toLowerCase());
-  return words.some((word) => JUDGEMENTS.some((one) => word === one || word === `${one}s`));
+  // Word by word, so that `errorAtEdge` does not read as "rated".
+  const words = name.match(/[A-Z]?[a-z]+|[A-Z]+/g) ?? [];
+  return words
+    .map((word) => word.toLowerCase().replaceAll(HARMLESS, ' '))
+    .some((word) => JUDGEMENTS.some((one) => word.includes(one)));
 }
 
 describe('the tables', () => {
@@ -148,7 +170,7 @@ describe('the tables', () => {
     expect(Object.fromEntries(tables)).toEqual(FIELDS);
   });
 
-  it('hold no judgement of the person', () => {
+  it('hold no judging word in a name', () => {
     const names = Object.entries(schema.tables).flatMap(([table, definition]) => [
       table,
       ...listFields(definition.validator).map((field) => `${table}.${field}`),
@@ -174,6 +196,36 @@ describe('the search for fields', () => {
       'maybe.confidence_level',
       'either|1.stressAtEnd',
     ]);
+  });
+
+  it.each([
+    'anxious',
+    'composure',
+    'temperament',
+    'scored',
+    'grading',
+    'rated',
+    'verdict',
+    'stresses',
+    'happiness',
+    'calmness',
+    'trait',
+    'confidencescore',
+    'SCOREValue',
+    'marketscore',
+  ])('takes "%s" for a judgement', (name) => {
+    expect(isJudgement(name)).toBe(true);
+  });
+
+  it.each([
+    'remarks',
+    'marketSector',
+    'generatedAt',
+    'operatingHours',
+    'confidentialNotes',
+    'errorAtEdge',
+  ])('does not take "%s" for one', (name) => {
+    expect(isJudgement(name)).toBe(false);
   });
 
   it.each([
