@@ -301,11 +301,11 @@ describe('what a hold counts for', () => {
     const ticket = await backend.mutation(internal.spend.startHeldCall, key);
 
     vi.setSystemTime(NOON + 24 * 60 * 60 * 1000);
-    await holdJudge(backend, 1, 100);
+    await holdJudge(backend, 1, 350);
     await backend.mutation(internal.spend.finishCall, { ...ticket, used: { outputToken: 1 } });
 
     expect(await readCommitted(backend, '2026-12-24')).toBe(1);
-    expect(await readCommitted(backend, '2026-12-25')).toBe(100);
+    expect(await readCommitted(backend, '2026-12-25')).toBe(350);
   });
 
   it('stays in full when what was used makes no sense', async () => {
