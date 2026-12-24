@@ -511,6 +511,15 @@ describe('the report of a connection that fails for good', () => {
       },
     ],
     [
+      'is refused after the answer is ended',
+      async () => {
+        await open();
+        socket().tell(turn(0, WORDS));
+        void stream.finish();
+        socket().drop(1008);
+      },
+    ],
+    [
       'drops and gets no second token',
       async () => {
         requestToken.mockResolvedValueOnce('token 1').mockRejectedValue(new Error('Bronagh'));
@@ -561,6 +570,28 @@ describe('the report of a connection that fails for good', () => {
   });
 
   it.each<[string, () => Promise<unknown>]>([
+    ['drops', async () => socket(1).drop()],
+    ['closes because it is refused', async () => socket(1).drop(1008)],
+    ['sends an error', async () => socket(1).tell({ type: 'Error', error_code: 3005 })],
+    ['stays silent for ten seconds', async () => vi.advanceTimersByTimeAsync(10_000)],
+  ])('leaves once when a second one, after the answer is ended, %s', async (_, fail) => {
+    await dropOnce();
+    socket(1).accept();
+    void stream.finish();
+    expect(latest()?.phase).toBe('ending');
+    await fail();
+    expect(latest()).toMatchObject({
+      phase: 'over',
+      problem: 'The last words may be missing. You can type them.',
+    });
+
+    const reports = await readReports();
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toContain('"tags":{"code":"transcription_lost"}');
+    expect(reports[0]).not.toMatch(/Bronagh|token [12]/);
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
     [
       'drops once and is made again',
       async () => {
@@ -575,6 +606,24 @@ describe('the report of a connection that fails for good', () => {
       async () => {
         await open();
         socket().drop(3008);
+      },
+    ],
+    [
+      'has used its time after the answer is ended',
+      async () => {
+        await dropOnce();
+        socket(1).accept();
+        void stream.finish();
+        socket(1).drop(3008);
+      },
+    ],
+    [
+      'drops for the first time after the answer is ended',
+      async () => {
+        await open();
+        await hear(600);
+        void stream.finish();
+        socket().drop();
       },
     ],
     [
