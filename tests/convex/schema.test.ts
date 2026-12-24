@@ -121,7 +121,7 @@ const FIELDS: Record<string, Record<string, Fact>> = {
   },
 };
 
-/** A tripwire: these whole words catch a careless name, and `KINDS` is the rule. */
+/** A tripwire: these whole words catch a careless name or choice, and `KINDS` is the rule. */
 const JUDGEMENTS = new Set(
   `score scores scored scoring grade grades graded grading rated rating ratings mark marks
   rank ranks ranked ranking verdict verdicts judgement judgements judgment judgments
@@ -218,7 +218,7 @@ function listChoices(fields: [string, GenericValidator][]): Record<string, unkno
 /**
  * Tells whether a name holds one of the words of `JUDGEMENTS`.
  *
- * @param name - The name of a table, or the path of a field.
+ * @param name - The name of a table, the path of a field, or a word of a fixed choice.
  */
 function isJudgement(name: string): boolean {
   // A run of capitals leaves its last one to the word after it: `AIScore` is "AI" and "Score".
@@ -231,10 +231,17 @@ function isJudgement(name: string): boolean {
  *
  * @param table - The name of the table.
  * @param fields - Its fields, as `listFields` gives them.
- * @returns The name of the table or of a field, for each that holds a judging word.
+ * @returns The name of the table or of a field, for each that holds a judging word, and each judging
+ * word a fixed choice can take, with its field.
  */
 function listJudgements(table: string, fields: [string, GenericValidator][]): string[] {
-  return [table, ...fields.map(([path]) => `${table}.${path}`)].filter(isJudgement);
+  const names = [table, ...fields.map(([path]) => `${table}.${path}`)];
+  const words = Object.entries(listChoices(fields)).flatMap(([path, choice]) =>
+    choice
+      .filter((word) => isJudgement(String(word)))
+      .map((word) => `${table}.${path} takes "${word}"`),
+  );
+  return [...names.filter(isJudgement), ...words];
 }
 
 describe('the tables', () => {
