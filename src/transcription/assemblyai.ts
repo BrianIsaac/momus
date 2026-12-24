@@ -69,13 +69,18 @@ export interface Timing {
   /** When there was last a sound as loud as a voice, or null when there was none. */
   readonly lastVoiceAt: number | null;
   /**
-   * How long after its end the newest word came, or null before the first. It changes when a message
-   * brings words for more speech, and not when it only writes the known words otherwise.
+   * How long after its end the newest word came, or null before the first. It is measured again when a
+   * message brings a newest word that ends more than 200 ms after where the words ended just before
+   * that message, or that lies more than half past that point. A short word that is moved a little, or
+   * a word that is dropped and written again, can do that too, and the figure can then read longer than
+   * the word was late. A last word that comes back up to 200 ms longer, mostly over the old one, does
+   * not do it, and the figure stays as it was.
    */
   readonly delayMs: number | null;
   /**
    * How far speech has gone on past the end of the last word. Speech is at least five sounds of 50 ms
-   * as loud as a voice, with no more than 200 ms between two of them. A click is none.
+   * as loud as a voice, with no more than 200 ms between two of them, whatever makes them. A click by
+   * itself is none. One within 200 ms of speech is part of it, and five that close together are speech.
    */
   readonly unheardMs: number;
 }
