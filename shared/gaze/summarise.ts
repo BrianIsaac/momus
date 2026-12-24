@@ -33,10 +33,11 @@ const LOOKED_AWAY_MS = 3000;
  * counts too. Otherwise they count as what they said. When those that differ come to 0.4 seconds, the
  * state is left, and the stretch then being read starts the new one.
  *
- * A look away is timed by itself, from its first reading away to its last reading away, across returns
- * each shorter than `GAZE_SETTLES_MS`; it is told when that is more than `LOOKED_AWAY_MS`. Two limits:
- * where the state of looking away is left inside a look, its parts are timed apart, and a look is told
- * more than once when that state, with the time away in doubt before it, lasted that long each time.
+ * A look away is timed from its first reading away to its last reading away, across returns each
+ * shorter than `GAZE_SETTLES_MS`, and is told only when that is more than `LOOKED_AWAY_MS`. Where
+ * the state of looking away is left inside it, its parts are timed apart too: it is then told only
+ * if one part is itself that long, however long the whole look is, and more than once when that
+ * state, with the time away in doubt before it, lasted that long more than once.
  */
 /** Readings that differ from the settled state, of either kind, end it when they add up to this. */
 const GAZE_SETTLES_MS = 400;

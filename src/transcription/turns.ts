@@ -98,16 +98,20 @@ export class TurnLog {
   }
 }
 
-/** The marks that a sentence can end on, whole or cut off, after a figure at the end of a text. */
+/**
+ * Spaces, full stops, commas, semicolons, colons, question and exclamation marks, the single
+ * character for dots and four kinds of quotation mark, after a figure at the end of a text.
+ */
 const MARKS_AFTER_FIGURE = /(?<=\d)[\s.,;:?!\u2026"'\u201d\u2019]+$/;
 
 /**
  * Joins texts that follow each other into one, so that a name or a number over two of them is found
  * by redaction.
  *
- * The transcriber mostly ends a turn with a mark, whichever fits the sentence. Between two figures
- * the marks are left out: a telephone number with a pause in it comes as "9123." or "9123?" and
- * "4567", and is not found with them. Dashes stay, because redaction reads over those.
+ * The transcriber mostly ends a turn with a mark, whichever fits the sentence. When a text ends on
+ * a figure and then those marks, and the next begins with a figure, the marks are left out: a
+ * telephone number with a pause in it comes as "9123." or "9123?" and "4567", and is not found with
+ * them. Dashes stay, because redaction reads over those.
  *
  * @param texts - The texts of the turns, and what was typed after them.
  */

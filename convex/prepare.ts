@@ -25,12 +25,12 @@ const WAIT_MS = 30_000;
 /** What a person can do once both calls are used. The set-up screen keeps what was filled in. */
 const START_AGAIN = 'has no try left. Press Start again. What you filled in stays in this tab.';
 /**
- * it takes out every character of Unicode's class Cf, as before, because such a character can hide
- * a number from `redact`. Most take no room on the page, but taking them out can change what is
- * seen: an emoji or a flag that they hold together falls apart, letters in Persian and some Indic
- * scripts join differently, text that mixes left-to-right and right-to-left can reorder, and a few
- * such characters are signs that show (the Arabic number sign). The stored post and the quotes are
- * the changed text.
+ * Every character of Unicode's class Cf is taken out of the post and the company, because such a
+ * character can hide a number from `redact`. Most take no room on the page, but taking them out can
+ * change what is seen: an emoji or a flag that they hold together falls apart, letters in Persian
+ * and some Indic scripts join differently, text that mixes left-to-right and right-to-left can
+ * reorder, and a few such characters are signs that show (the Arabic number sign). The stored post
+ * and the quotes are the changed text.
  */
 const UNSEEN = /\p{Cf}/gu;
 
