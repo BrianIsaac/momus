@@ -68,12 +68,16 @@ export function Consent({
           <dt>Your words</dt>
           <dd>
             <p>
-              The text of what you say and type goes to an AI model hosted by Hedra. Hedra may train
-              on what it is sent.
+              The text of what you say, type or paste, a job post or notes included, goes to an AI
+              model hosted by Hedra. Hedra may train on what it is sent.
             </p>
             <p>
               Before that, momus removes names and contact details where it can find them. It does
-              not catch every name, so leave out any that you would not want to share.
+              not catch every name, phone number or address, so leave out any that you would not
+              want to share.
+            </p>
+            <p>
+              Your words are kept on momus's own server, which Convex runs, until they are deleted.
             </p>
           </dd>
         </div>
@@ -87,9 +91,11 @@ export function Consent({
           <dt>Afterwards</dt>
           <dd>
             <p>
-              Everything momus keeps about your interview is deleted when you finish, or after two
-              hours. momus cannot delete what AssemblyAI and Hedra have received.
+              Everything momus keeps about your interview is deleted two hours after you start, or
+              up to about 15 minutes later. momus cannot delete what AssemblyAI and Hedra have
+              received.
             </p>
+            <p>momus gives no score and does not judge how you feel.</p>
           </dd>
         </div>
       </dl>

@@ -7,8 +7,9 @@ export interface ConsentRecord {
 const NOTHING: ConsentRecord = Object.freeze({ microphone: false, camera: false });
 
 /**
- * The record of this page. It is kept in memory alone, so it is gone after a reload and the person
- * is asked again. Forgetting a yes does no harm; remembering one too long would.
+ * The record of this page. It is kept in memory alone, so a reload forgets it, and nothing may be
+ * recorded until the person has been asked again. Forgetting a yes does no harm; remembering one too
+ * long would.
  */
 let record = NOTHING;
 
