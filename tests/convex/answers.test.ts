@@ -76,9 +76,11 @@ describe('answers.save', () => {
     );
   });
 
-  it('refuses words that are too long to keep once the marks are in them', async () => {
+  it.each([
+    ['once the marks are in them', 'Tim, '.repeat(MAX_TRANSCRIPT_LENGTH / 5)],
+    ['until the marks are in them', 'Write to jo.bloggs@example.com. '.repeat(400)],
+  ])('refuses words that are too long to keep %s', async (_title, transcript) => {
     const { backend, secret } = await startAt('answering');
-    const transcript = 'Tim, '.repeat(MAX_TRANSCRIPT_LENGTH / 5);
 
     await expect(
       backend.mutation(api.answers.save, { secret, ...TOLD, transcript }),

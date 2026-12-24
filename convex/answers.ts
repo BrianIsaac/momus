@@ -7,6 +7,7 @@ import {
 import type { Doc, Id } from './_generated/dataModel';
 import { type MutationCtx, mutation, type QueryCtx, query } from './_generated/server';
 import { findSession, requireSession } from './lib/owner';
+import { toRedacted } from './lib/redacted';
 import { feedback, shownNudges } from './schema';
 
 /**
@@ -43,7 +44,10 @@ export const get = query({
 /**
  * Keeps the words of the answer being given, and the nudges shown in it.
  *
- * The caller removes names and contact details first: what arrives here is kept as it is.
+ * Names and contact details are removed here, as far as they can be found, whatever the caller has
+ * removed already. The person's own name is not known here, so only the page can look for it. Words
+ * that have been through redaction come out as they came. The marks can make words longer, so their
+ * length is checked before, to bound the work, and after, to bound what is kept.
  */
 export const save = mutation({
   args: {
@@ -62,16 +66,28 @@ export const save = mutation({
     if (!answer) {
       throw new ConvexError('That question is not being answered now.');
     }
-    if (transcript.length > MAX_TRANSCRIPT_LENGTH) {
-      throw new ConvexError('That answer is too long to keep.');
-    }
+    requireKeepable(transcript);
+    const redacted = toRedacted(transcript);
+    requireKeepable(redacted);
     if (nudges.length > MAX_NUDGES_PER_ANSWER) {
       throw new ConvexError('An answer is shown at most two nudges.');
     }
-    await ctx.db.patch(answer._id, { transcript, nudges });
+    await ctx.db.patch(answer._id, { transcript: redacted, nudges });
     return null;
   },
 });
+
+/**
+ * Stops at words that are longer than an answer may be.
+ *
+ * @param words - The words, before or after redaction.
+ * @throws ConvexError when they are too long.
+ */
+function requireKeepable(words: string): void {
+  if (words.length > MAX_TRANSCRIPT_LENGTH) {
+    throw new ConvexError('That answer is too long to keep.');
+  }
+}
 
 /**
  * Makes the empty answer that is filled while the person speaks.
