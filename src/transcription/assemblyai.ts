@@ -305,10 +305,7 @@ export class AnswerStream {
         this.#closeWith(why);
       } else {
         this.#wait(ENDING_MS, () => {
-          if (!this.#ready && this.#connections === MOST_CONNECTIONS) {
-            reportFailure('transcription_lost');
-          }
-          this.#concludeUnsure();
+          this.#concludeUnsure(this.#connections === MOST_CONNECTIONS);
         });
         this.#ready?.finish();
         this.#move('ending');
@@ -465,8 +462,10 @@ export class AnswerStream {
     this.#connection = null;
     if (ending === 'ended') {
       this.#closeWith(this.#reason);
-    } else if (ending === 'expired' || (this.#phase === 'ending' && wasReady)) {
-      this.#concludeUnsure();
+    } else if (ending === 'expired') {
+      this.#concludeUnsure(false);
+    } else if (this.#phase === 'ending' && wasReady) {
+      this.#concludeUnsure(ending === 'refused' || this.#connections === MOST_CONNECTIONS);
     } else if (ending === 'refused') {
       this.#closeLost(NOT_TAKEN);
     } else if (this.#connections < MOST_CONNECTIONS) {
@@ -477,8 +476,15 @@ export class AnswerStream {
     }
   }
 
-  /** Ends the answer when nobody has said that every word has come. */
-  #concludeUnsure(): void {
+  /**
+   * Ends the answer when nobody has said that every word has come.
+   *
+   * @param isLost - Whether the connection has failed for good, which is then reported.
+   */
+  #concludeUnsure(isLost: boolean): void {
+    if (isLost) {
+      reportFailure('transcription_lost');
+    }
     if (this.#reason === null && this.#hasUnheardSpeech()) {
       this.#conclude(MISSING);
     } else {
