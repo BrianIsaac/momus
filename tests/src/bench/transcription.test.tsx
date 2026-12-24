@@ -115,7 +115,7 @@ describe('the bench page of transcription', () => {
     const secret = 'the secret';
     const step = (name: string) => ({ secret, to: { stage: 'live', question: 0, step: name } });
     expect(asked).toEqual([
-      ['sessions:start', {}],
+      ['sessions:start', { microphone: true }],
       ['questions:writePlaceholders', { secret }],
       ['sessions:move', step('asking')],
       ['sessions:move', step('answering')],
@@ -130,6 +130,20 @@ describe('the bench page of transcription', () => {
 
     expect(asked.slice(5)).toEqual([['retention:end', { secret }]]);
     expect(FakeSocket.open).toEqual([]);
+  });
+
+  it('states a yes only when there is one as "Start" is pressed, and otherwise asks again', async () => {
+    render(<TranscriptionBench />);
+    await agree();
+    withdrawConsent();
+    await press('Start');
+
+    expect(asked).toEqual([]);
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading', { name: 'Before you start' })).toBeDefined();
+    await agree();
+    await press('Start');
+    expect(asked[0]).toEqual(['sessions:start', { microphone: true }]);
   });
 
   it('shows each word with its delay, and counts what the first proof needs', async () => {
