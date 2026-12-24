@@ -18,6 +18,13 @@ const REASONS: Readonly<Record<FailureKind, string>> = {
 };
 
 /**
+ * The statuses with which a provider says that it took too long. Firecrawl's reference gives both:
+ * 408 when a page took longer than it was allowed, 504 when its gateway did. AssemblyAI's names
+ * neither for a token.
+ */
+const TIMEOUT_STATUSES: readonly number[] = [408, 504];
+
+/**
  * A call to a provider that gave nothing to use. Throw it inside the `Call` of `paidCall`, which
  * reports its kind and status. Its message is a sentence of our own: what a provider or the network
  * says can repeat a link or a key, so that is left behind.
@@ -76,7 +83,8 @@ export async function postJson(
   }
   const { ok, status } = response;
   if (!ok) {
-    throw new ProviderFailure(provider, 'refused', status);
+    const kind = TIMEOUT_STATUSES.includes(status) ? 'timeout' : 'refused';
+    throw new ProviderFailure(provider, kind, status);
   }
   try {
     return { status, body: JSON.parse(text) };
