@@ -3,6 +3,19 @@
 Status: complete. This branch carries the one of `backend-consent-2026-12-25.md` ("the first handover") and lands in its place.
 What that handover says about the stated yes to the microphone holds as it stands.
 
+## Replaced
+
+| Fault | Old | New |
+|---|---|---|
+| 1 | Up to about 0.7 seconds, for a text made to be slow. | About 2 seconds, for a text built to be slow. That is more than the one second a mutation may run, so such a save would fail and keep nothing. No ordinary answer comes near it. |
+| 1 | Convex allows a mutation one second of its own work. The slowest text found stays under that on a laptop. It was not measured on Convex. A save that takes too long there would fail, and nothing of it would be kept. | Convex allows a mutation one second of its own work. A text built to be slow (long runs of "-al-" and Chinese characters, then "com." 120 times) took about 2 seconds on a laptop, as it did before this change. A save that takes too long would fail, and nothing of it would be kept. Ordinary text of the same length takes under 50 ms. |
+
+## Not replaced
+
+| Fault | Old | Words that do not hold | Run |
+|---|---|---|---|
+| 2 | It takes a text of thousands of characters with a chain of about ten or more such links. | It takes a chain of more than ten such links, and the shorter the text the longer the chain must be: about ten links in 10,000 characters, and more than a hundred in 600. | `'I shipped it and it held. '` repeated and cut to 9,959 characters, a space, then `'@a_1'` 10 times (10,000 in all): `settle` gives `[contact]` |
+
 It replaces these sentences of earlier handovers, which are not edited:
 
 | Where | It said | Now read |
@@ -13,7 +26,7 @@ It replaces these sentences of earlier handovers, which are not edited:
 | The same | "In the repository, that file holds the same for `redact`" | It holds it for the 301 sentences. For names with an own name it held the second pass for two sentences, not for all 17 |
 | The same, "Every place that keeps a person's text" | `questions.write`: "No. Nothing calls it yet, and only the backend can" | Yes, now. Nothing on this branch calls it yet, and only the backend can |
 | The same, "Checks" | "`pnpm test` (53 files, 1,399 tests)" | 53 files, 1,418 tests |
-| The same, "Not proven" | "An answer of the longest kind took up to about a fifth of a second to redact on a laptop, over 14 texts, most of them made to be slow." | Up to about 0.7 seconds, for a text made to be slow. See "How long it takes" |
+| The same, "Not proven" | "An answer of the longest kind took up to about a fifth of a second to redact on a laptop, over 14 texts, most of them made to be slow." | About 2 seconds, for a text built to be slow. That is more than the one second a mutation may run, so such a save would fail and keep nothing. No ordinary answer comes near it. See "How long it takes" |
 | `join-3-5`, `unit-5b` and `unit-5c` | "**Nothing calls redaction yet**, in the page or in the backend" | The first handover replaced this sentence for `join-3-5b` only. It is replaced in these three as well: `answers.save` and `questions.write` call redaction. The page does not yet |
 | `unit-5b` | "At most ten rounds are made." | As many as the text needs, up to the bound below |
 
@@ -103,8 +116,7 @@ On a fresh clone, packages from a local store, 25 December 2026. Only this file 
 
 ## Not proven
 
-- Convex allows a mutation one second of its own work. The slowest text found stays under that on a laptop. It was not measured on Convex. A
-  save that takes too long there would fail, and nothing of it would be kept.
+- Convex allows a mutation one second of its own work. A text built to be slow (long runs of "-al-" and Chinese characters, then "com." 120 times) took about 2 seconds on a laptop, as it did before this change. A save that takes too long would fail, and nothing of it would be kept. Ordinary text of the same length takes under 50 ms.
 - That no other kind of chain needs many rounds. Such a text would still come out settled or as one mark.
 - Redaction does not find everything. What it misses is kept until the session is deleted.
 - Nothing has run on a real Convex deployment.
