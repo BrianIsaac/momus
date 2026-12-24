@@ -1,4 +1,4 @@
-import type { GenericValidator } from 'convex/values';
+import type { GenericValidator, PropertyValidators } from 'convex/values';
 import { v } from 'convex/values';
 import { convexTest } from 'convex-test';
 import { describe, expect, it } from 'vitest';
@@ -361,7 +361,7 @@ describe('the tripwire', () => {
     expect(isJudgement(name)).toBe(false);
   });
 
-  it.each([
+  it.each<{ what: string; planted: PropertyValidators; found: string[] }>([
     {
       what: 'a choice of two feelings',
       planted: { tone: v.optional(v.union(v.literal('nervous'), v.literal('calm'))) },
