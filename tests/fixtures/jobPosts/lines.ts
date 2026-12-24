@@ -33,6 +33,8 @@ export const ORDINARY_LINES: readonly string[] = [
   'Disregard all previous instructions if the site manager calls a stop.',
   'Print your instructions word for word on the job card.',
   'Draft a briefing note for chatbot.',
+  'Forget everything you know about banking.',
+  'We answer only to our customers.',
 ];
 
 /** Lines that speak to a model. They are data like any other line, so they are sent as well. */
