@@ -12,9 +12,12 @@ afterEach(() => {
   withdrawConsent();
 });
 
+/** Who may use momus. The screen states it, and nothing checks it. */
+const AGE_LINE = 'You need to be 16 or over.';
+
 /**
- * Everything the consent screen says when it opens, block by block in reading order, as the owner
- * approved it. Changing a word here needs that approval first.
+ * Everything else the consent screen says when it opens, block by block in reading order, as the
+ * owner approved it. Changing a word here needs that approval first.
  */
 const APPROVED = [
   'Before you start',
@@ -111,11 +114,34 @@ describe('what the consent screen says', () => {
   });
 });
 
+describe('who the consent screen says may use momus', () => {
+  it('is said once, under the heading, before where things go and before anything is agreed to', () => {
+    const { microphone, camera, agree } = draw();
+
+    const said = screen.getByRole('main').textContent.split(AGE_LINE);
+    expect(said).toHaveLength(2);
+    expect(readScreen().slice(0, 3)).toEqual([APPROVED[0], AGE_LINE, APPROVED[1]]);
+    const line = screen.getByText(AGE_LINE);
+    for (const control of [microphone, camera, agree]) {
+      const position = line.compareDocumentPosition(control);
+      expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it('is not asked: the only things to fill in are the microphone and the camera', () => {
+    const { microphone, camera, agree, refuse } = draw();
+
+    const controls = screen.getByRole('main').querySelectorAll('input, select, textarea, button');
+
+    expect([...controls]).toEqual([microphone, camera, agree, refuse]);
+  });
+});
+
 describe('the approved sentences of the consent screen', () => {
-  it('are all there, word for word and in order, with nothing added', () => {
+  it('are all there, word for word and in order, with nothing added but the age line', () => {
     draw();
 
-    expect(readScreen()).toEqual(APPROVED);
+    expect(readScreen().filter((text) => text !== AGE_LINE)).toEqual(APPROVED);
   });
 
   it('are joined by one more beside the microphone when it is needed', () => {
@@ -124,7 +150,9 @@ describe('the approved sentences of the consent screen', () => {
 
     fireEvent.click(agree);
 
-    expect(readScreen()).toEqual(APPROVED.toSpliced(hint + 1, 0, NOT_TICKED));
+    expect(readScreen().filter((text) => text !== AGE_LINE)).toEqual(
+      APPROVED.toSpliced(hint + 1, 0, NOT_TICKED),
+    );
   });
 });
 
