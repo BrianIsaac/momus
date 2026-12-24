@@ -68,8 +68,9 @@ export function Consent({
           <dt>Your words</dt>
           <dd>
             <p>
-              The text of what you say, type or paste, a job post or notes included, goes to an AI
-              model hosted by Hedra. Hedra may train on what it is sent.
+              The text of what you say, and of what you type or paste other than your name and a
+              link, a job post or notes included, goes to an AI model hosted by Hedra. Hedra may
+              train on what it is sent.
             </p>
             <p>
               Before that, momus removes names and contact details where it can find them. It does
@@ -77,8 +78,8 @@ export function Consent({
               want to share.
             </p>
             <p>
-              The name you give in set-up stays in this tab. A link to a job post goes to Firecrawl,
-              which reads the page for momus.
+              The name you give in set-up stays in this tab. If you give a link to a job post,
+              Firecrawl reads the page for momus.
             </p>
             <p>
               Your words may be kept on momus's own server, which Convex runs, until they are
