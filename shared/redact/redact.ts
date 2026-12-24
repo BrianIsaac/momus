@@ -1,6 +1,13 @@
 const NAME_MARK = '[name]';
 const CONTACT_MARK = '[contact]';
 
+/**
+ * The most times the rules are applied. A name that is found can show that its neighbour is one too,
+ * so they are applied until nothing changes. Ordinary text settles in two or three; the bound only
+ * makes sure that it ends.
+ */
+export const MAX_PASSES = 10;
+
 /** What the page knows and the backend does not. */
 export interface RedactOptions {
   /** The person's own name, as they typed it. It stays in the tab and is never sent. */
@@ -280,12 +287,32 @@ const PHONES: readonly Rule[] = [
   ),
 ];
 
-/** Several names in a row, as in "my colleagues Mei, Tom and Ravi". */
-const NAME_LIST = new RegExp(
-  `(${OWNER}${ROLE}s,?${S}(?:(?:were|are)${S})?)(${FULL_NAME}(?:(?:,${S}(?:and${S})?|${S}(?:and|&)${S})${FULL_NAME})*)`,
-  'gu',
-);
-const ANY_FULL_NAME = new RegExp(FULL_NAME, 'gu');
+/** What stands between the names of a list. */
+const NEXT = `(?:,${S}(?:and${S})?|${S}(?:and|&)${S})`;
+const DOUBTFUL = `${oneOf(DOUBTFUL_NAMES, 'capital')}${END}${NOT_FIRM}${SURNAMES}`;
+
+/** Several names in a row. The first group is kept, and every name in the second is replaced. */
+interface NameList {
+  readonly list: RegExp;
+  readonly name: RegExp;
+}
+
+/** As in "my colleagues Mei, Tom and Ravi". */
+const COLLEAGUES: NameList = {
+  list: new RegExp(
+    `(${OWNER}${ROLE}s,?${S}(?:(?:were|are)${S})?)(${FULL_NAME}(?:${NEXT}${FULL_NAME})*)`,
+    'gu',
+  ),
+  name: new RegExp(FULL_NAME, 'gu'),
+};
+/** As in "I told [name], Mark, May and Will": names that are also words, after a sure sign. */
+const DOUBTFUL_LIST: NameList = {
+  list: new RegExp(
+    `((?:${START}${WITH_PERSON}${S}|\\[name\\]${NEXT}))(${DOUBTFUL}(?:${NEXT}(?:${DOUBTFUL}|\\[name\\]))*)`,
+    'gu',
+  ),
+  name: new RegExp(`${START}${DOUBTFUL}`, 'gu'),
+};
 
 const NAMES: readonly Rule[] = [
   rule(
@@ -333,11 +360,6 @@ const NAMES: readonly Rule[] = [
   ),
   rule(
     NAME_MARK,
-    `${oneOf(DOUBTFUL_NAMES, 'capital')}${END}${NOT_FIRM}${SURNAMES}`,
-    `(?:${START}${WITH_PERSON}|\\[name\\](?:,|,?${S}and|${S}&))${S}`,
-  ),
-  rule(
-    NAME_MARK,
     `${START}${oneOf(DOUBTFUL_NAMES, 'capital')}${SURNAMES}` +
       `(?=${S}(?:and${S}I|and${S}\\[name\\]|said|told|asked${S}me|suggested|agreed)(?![\\p{L}\\p{N}_]))`,
   ),
@@ -348,15 +370,47 @@ const NAMES: readonly Rule[] = [
  *
  * It goes by the words around a name, by a list of first names and by the shape of an address or a
  * number. It misses some: a rare name with nothing around it to announce it stays. Doing it twice
- * changes nothing more, so the page and the backend can both do it.
+ * changes nothing more, so the page and the backend can both do it and hold the same words.
  *
  * @param text - What was said or typed.
  * @param options - What else is known.
  * @returns The text with `[name]` and `[contact]` in place of what was found.
  */
-export function redact(text: string, { ownName = '' }: RedactOptions = {}): string {
-  let left = text.normalize('NFC');
-  left = applyRules(left, [...EMAILS, ...WEB]);
+export function redact(text: string, options: RedactOptions = {}): string {
+  return settle(text, options).text;
+}
+
+/**
+ * Applies the rules until the text stops changing.
+ *
+ * @param text - What was said or typed.
+ * @param options - What else is known.
+ * @returns The text, and how many times the rules were applied. The last time changed nothing, unless
+ *   that was `MAX_PASSES` times.
+ */
+export function settle(
+  text: string,
+  { ownName = '' }: RedactOptions = {},
+): { readonly text: string; readonly passes: number } {
+  const own = ownNamePattern(ownName);
+  let before = text.normalize('NFC');
+  for (let passes = 1; ; passes += 1) {
+    const after = applyAll(before, own);
+    if (after === before || passes === MAX_PASSES) {
+      return { text: after, passes };
+    }
+    before = after;
+  }
+}
+
+/**
+ * Applies every rule once: contacts first, because a name in an address is part of the address.
+ *
+ * @param text - The text to change.
+ * @param own - The pattern of the person's own name, when it is known.
+ */
+function applyAll(text: string, own: RegExp | null): string {
+  let left = applyRules(text, [...EMAILS, ...WEB]);
   left = left.replace(BARE_ADDRESS, (whole: string, host: string) =>
     SOFTWARE.has(host.toLowerCase()) ? whole : CONTACT_MARK,
   );
@@ -365,15 +419,25 @@ export function redact(text: string, { ownName = '' }: RedactOptions = {}): stri
     HOME.test(sentence) ? applyRules(sentence, HOME_PARTS) : sentence,
   );
   left = applyRules(left, PHONES);
-  const own = ownNamePattern(ownName);
   if (own) {
     left = left.replace(own, NAME_MARK);
   }
-  left = left.replace(
-    NAME_LIST,
-    (_whole, before: string, names: string) => before + names.replace(ANY_FULL_NAME, NAME_MARK),
+  left = applyList(left, COLLEAGUES);
+  left = applyRules(left, NAMES);
+  return applyList(left, DOUBTFUL_LIST);
+}
+
+/**
+ * Replaces every name of each list.
+ *
+ * @param text - The text to change.
+ * @param names - What such a list looks like, and a name in it.
+ */
+function applyList(text: string, { list, name }: NameList): string {
+  return text.replace(
+    list,
+    (_whole, before: string, found: string) => before + found.replace(name, NAME_MARK),
   );
-  return applyRules(left, NAMES);
 }
 
 /**

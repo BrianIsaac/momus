@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { redact } from '../../../shared/redact/redact.ts';
+import { MAX_PASSES, redact, settle } from '../../../shared/redact/redact.ts';
 
 /** Sentences with names or contacts in them, and what must be left. Every person is made up. */
 const CAUGHT: readonly (readonly [given: string, left: string])[] = [
@@ -143,6 +143,14 @@ describe('redact', () => {
       const once = redact(given);
       expect(redact(once)).toBe(once);
     }
+  });
+
+  it('settles well before the bound, on every sentence here and on a long list of names', () => {
+    const list = `I told Sarah, ${'Mark, May, Will and Grace and '.repeat(50)}Hope.`;
+    for (const given of [...CAUGHT.map(([sentence]) => sentence), ...UNTOUCHED, ...MISSED, list]) {
+      expect(settle(given).passes, given).toBeLessThan(MAX_PASSES - 5);
+    }
+    expect(redact(list)).not.toMatch(/Mark|May|Will|Grace|Hope/);
   });
 
   it('handles several kinds in one text, line by line', () => {

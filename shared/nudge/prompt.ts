@@ -1,4 +1,4 @@
-import { type JudgeInput, JudgeFailure, type Part, type Said } from './types.ts';
+import { JudgeFailure, type JudgeInput, type Part, type Said } from './types.ts';
 
 /** One message to a chat model. */
 export interface Message {
