@@ -12,6 +12,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "bench": "vite build --mode bench && vite preview",
     "codegen": "convex codegen --system-udfs --typecheck disable",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p convex/tsconfig.json",
     "lint": "biome lint --error-on-warnings .",
@@ -21,6 +22,8 @@
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "1.5.0",
+    "@sentry/react": "11.29.0",
     "convex": "1.52.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"

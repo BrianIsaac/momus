@@ -13,6 +13,7 @@ that unit names.
 | `convex/` | The backend. `convex/_generated/` is written by a command, never by hand |
 | `shared/` | Plain logic used by the page, the backend and the harness. No browser, no network |
 | `harness/` | Command-line tools that measure the nudge engine |
+| `bench/` | One page for each part that is tried on its own in a browser, with its code in `src/bench/`. `pnpm bench` serves them; `pnpm build` leaves them out |
 | `tests/` | One test for every source file, at the mirrored path: `src/App.tsx` is tested by `tests/src/App.test.tsx` |
 
 ## The checks
