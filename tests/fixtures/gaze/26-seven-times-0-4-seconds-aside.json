@@ -1,0 +1,39 @@
+{
+  "worked": "5 s of facing, seven times 0.4 s aside and one reading of facing, and 5 s of facing: 3.4 s from the first reading aside to the last; 10.1 of 13.5 is 74.8%",
+  "look": {
+    "matrix": [1.0, 0, -0.0, 0, 0, 1, 0, 0, 0.0, 0, 1.0, 0, 0, -1.8, -39, 1],
+    "eyes": [0.3, 0.3, 0.05, 0.05, 0.05, 0.05, 0.03, 0.03]
+  },
+  "answer": [
+    {
+      "ms": 5000,
+      "matrix": [1.0, 0, -0.0, 0, 0, 1, 0, 0, 0.0, 0, 1.0, 0, 0, -1.8, -39, 1],
+      "eyes": [0.3, 0.3, 0.05, 0.05, 0.05, 0.05, 0.03, 0.03]
+    },
+    {
+      "repeat": 7,
+      "answer": [
+        {
+          "ms": 400,
+          "matrix": [0.5, 0, -0.866, 0, 0, 1, 0, 0, 0.866, 0, 0.5, 0, 0, -1.8, -39, 1],
+          "eyes": [0.3, 0.3, 0.05, 0.05, 0.05, 0.05, 0.03, 0.03]
+        },
+        {
+          "ms": 100,
+          "matrix": [1.0, 0, -0.0, 0, 0, 1, 0, 0, 0.0, 0, 1.0, 0, 0, -1.8, -39, 1],
+          "eyes": [0.3, 0.3, 0.05, 0.05, 0.05, 0.05, 0.03, 0.03]
+        }
+      ]
+    },
+    {
+      "ms": 5000,
+      "matrix": [1.0, 0, -0.0, 0, 0, 1, 0, 0, 0.0, 0, 1.0, 0, 0, -1.8, -39, 1],
+      "eyes": [0.3, 0.3, 0.05, 0.05, 0.05, 0.05, 0.03, 0.03]
+    }
+  ],
+  "sentences": [
+    "Faced the camera for 75% of this answer",
+    "Looked away for more than three seconds, 1 time",
+    "Out of the picture for 0% of this answer"
+  ]
+}

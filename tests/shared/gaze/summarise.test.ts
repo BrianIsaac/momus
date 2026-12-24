@@ -449,12 +449,12 @@ describe('the limits of the settling, as it is today', () => {
     [
       '3.1 s from the first reading away to the return, 3 s of them read as away',
       between(blink(300), back(100), blink(2700)),
-      [77, 0, 0],
+      [77, 1, 0],
     ],
     [
       '0.3 s away, 1.1 s back to facing and 2.8 s away',
       between(blink(300), back(1100), blink(2800)),
-      [78, 1, 0],
+      [78, 0, 0],
     ],
   ];
 
