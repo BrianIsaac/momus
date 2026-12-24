@@ -434,20 +434,21 @@ describe('prepare.readLink', () => {
   });
 
   it.each([
-    ['could not be read', { status: 404 }, UNREADABLE],
-    ['held next to no text', { text: 'Planner' }, UNREADABLE],
+    ['could not be read', LINK, { status: 404 }, UNREADABLE],
+    ['held next to no text', LINK, { text: 'Planner' }, UNREADABLE],
     [
       'led on to an address that is not public',
+      LINK,
       { url: 'http://jobs.example.com/' },
       'momus reads public pages only, from a link that starts with https://. Paste the text instead.',
     ],
     [
       'was given by a short link and led on to a site that is refused',
-      { link: 'https://lnkd.in/abc', url: 'https://www.linkedin.com/in/somebody' },
+      'https://lnkd.in/abc',
+      { url: 'https://www.linkedin.com/in/somebody' },
       'momus does not read this page, because it is on Instagram, TikTok, X or LinkedIn. Paste the text instead.',
     ],
-  ])('says after a page that %s that the one try is used', async (_, given, sentence) => {
-    const { link = LINK, ...page }: { link?: string } = given;
+  ])('says after a page that %s that the one try is used', async (_, link, page, sentence) => {
     openPage(page);
     const { backend, secret } = await startSession();
     await expect(backend.action(api.prepare.readLink, { secret, link })).rejects.toMatchObject({
