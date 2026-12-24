@@ -631,16 +631,16 @@ describe('any sequence of holds and calls', () => {
       }
     };
 
-    for (let step = 0; step < 2500; step += 1) {
+    for (let step = 0; step < 2000; step += 1) {
       const session =
         sessions[sessions.length - 1 - pick(Math.min(Math.max(sessions.length, 1), 3))];
       const hold = held[held.length - 1 - pick(Math.min(Math.max(held.length, 1), 6))];
       const action = pick(20);
       if (action < 2 || !session) {
-        const lasts = 1 + pick(2 * 60 * 60 * 1000);
+        const lasts = 60 * 60 * 1000 + pick(60 * 60 * 1000);
         sessions.push({ id: await addSession(backend, lasts), endsAt: Date.now() + lasts });
       } else if (action < 6 || !hold) {
-        const worst = 1 + pick(300);
+        const worst = 1 + pick(500);
         const answer = await addAnswer(backend, session.id);
         const order = { service: 'hedra_judge', answer, worst: { outputToken: worst } } as const;
         await backend.mutation(internal.spend.reserve, { ...order, calls: 1 + pick(10) }).then(
@@ -655,7 +655,7 @@ describe('any sequence of holds and calls', () => {
           return ticket;
         });
       } else if (action < 14) {
-        const worst = 1 + pick(300);
+        const worst = 1 + pick(500);
         const order = {
           service: 'hedra_feedback',
           answer: hold.answer,
@@ -676,16 +676,23 @@ describe('any sequence of holds and calls', () => {
       } else if (action === 17) {
         cap = caps[pick(caps.length)] ?? '1';
         vi.stubEnv('DAILY_SPEND_CAP_CENTS', cap);
-      } else if (action === 18 && pick(4) === 0 && session.endsAt > Date.now()) {
-        const isDeleted = pick(2) === 0;
-        session.endsAt = Date.now();
-        await backend.run((ctx) =>
-          isDeleted
-            ? ctx.db.delete(session.id)
-            : ctx.db.patch(session.id, { state: { stage: 'finished' } }),
-        );
+      } else if (action === 18) {
+        const end = pick(12);
+        if (end < 2 && session.endsAt > Date.now()) {
+          session.endsAt = Date.now();
+          await backend.run((ctx) =>
+            end === 0
+              ? ctx.db.delete(session.id)
+              : ctx.db.patch(session.id, { state: { stage: 'finished' } }),
+          );
+        }
       } else {
-        vi.setSystemTime(Date.now() + pick(60 * 60 * 1000));
+        // Most of the time passes round midnight, where one day hands over to the next.
+        const later = new Date(Date.now() + pick(40 * 60 * 1000));
+        if (later.getUTCHours() >= 2 && later.getUTCHours() < 22) {
+          later.setUTCHours(22);
+        }
+        vi.setSystemTime(later);
       }
     }
 
