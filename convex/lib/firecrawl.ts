@@ -18,7 +18,8 @@ const MAX_PAGE_LENGTH = 100_000;
 
 const NOT_PUBLIC =
   'momus reads public pages only, from a link that starts with https://. Paste the text instead.';
-const SOCIAL = 'momus does not read profiles or posts on social media. Paste the text instead.';
+const SOCIAL =
+  'momus does not read this page, because it is on Instagram, TikTok, X or LinkedIn. Paste the text instead.';
 const UNREADABLE = 'momus could not read that page. Paste the text instead.';
 
 /** Two labels or more, the last of which starts with a letter. No number is a host of that form. */
@@ -196,8 +197,8 @@ function cut(text: string): string {
 }
 
 /**
- * Tells whether an address is a page about a person or a firm on social media. A job on LinkedIn is
- * none.
+ * Tells whether an address is on Instagram, TikTok, X or LinkedIn. On LinkedIn the pages below
+ * `/jobs/` are read. Other social media are not known here, so they are read too.
  *
  * @param host - The host.
  * @param path - The path below it.
