@@ -305,7 +305,8 @@ export class AnswerStream {
         this.#closeWith(why);
       } else {
         this.#wait(ENDING_MS, () => {
-          this.#concludeUnsure(this.#connections === MOST_CONNECTIONS);
+          // The backend reports a first token it could not get, so that alone is no lost connection.
+          this.#concludeUnsure(this.#connection !== null || this.#connections === MOST_CONNECTIONS);
         });
         this.#ready?.finish();
         this.#move('ending');
@@ -465,7 +466,7 @@ export class AnswerStream {
     } else if (ending === 'expired') {
       this.#concludeUnsure(false);
     } else if (this.#phase === 'ending' && wasReady) {
-      this.#concludeUnsure(ending === 'refused' || this.#connections === MOST_CONNECTIONS);
+      this.#concludeUnsure(true);
     } else if (ending === 'refused') {
       this.#closeLost(NOT_TAKEN);
     } else if (this.#connections < MOST_CONNECTIONS) {
