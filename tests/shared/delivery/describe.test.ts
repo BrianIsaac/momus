@@ -380,7 +380,7 @@ describe('every sentence', () => {
       ...describeDelivery({ ...PLAIN, firstPoint: 'notChecked' }),
       ...describeDelivery({ ...PLAIN, firstPoint: 'quoteNotHeard' }),
       ...loadAnswers().written.flatMap(({ words }) =>
-        describeDelivery(measureDelivery({ words, specifics: 'noneFound', countFillers: true })),
+        describeDelivery(measureDelivery({ words, specifics: 'notChecked', countFillers: true })),
       ),
     ];
 
