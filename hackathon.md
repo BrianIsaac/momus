@@ -84,8 +84,10 @@ no model. No page uses the engine yet.
 
 ### 2026-12-24 - 3e76631
 The backend has a daily spending cap for paid calls, and the app makes no such call yet.
-The most a call is said to cost is held against the day's cap before it starts, and is
-replaced by what it did cost once that is written down. With no cap set, no room left or
+The most a call is said to cost is held against the day's cap before it starts. Room held
+for one call is replaced by what the call did cost once that is written down; room held
+for several calls together stays held until the last of them is written down or the hold
+is closed. With no cap set, no room left or
 no known price, the hold is refused and the call is not made (`convex/spend.ts`,
 `convex/lib/paidCall.ts`). Hedra's prices are not known yet (`shared/spend/prices.ts`).
 At most 20 sessions can be started in an hour, by everybody together
