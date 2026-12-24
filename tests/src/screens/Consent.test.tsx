@@ -49,9 +49,15 @@ describe('what the consent screen says', () => {
     ],
     ['that the picture stays', /camera picture.*never leaves this device/i],
     [
-      'who keeps the words meanwhile',
-      /Your words are kept on momus's own server, which Convex runs, until they are deleted/,
+      'who may keep the words meanwhile',
+      /Your words may be kept on momus's own server, which Convex runs, until they are deleted\./,
     ],
+    [
+      'who reads a link',
+      /A link to a job post goes to Firecrawl, which reads the page for momus\./,
+    ],
+    ['what is never sent', /The name you give in set-up stays in this tab\./],
+    ['who serves the page', /The page is served by Vercel\./],
     ['that there is no score', /momus gives no score and does not judge how you feel/],
     ['what cannot be deleted', /cannot delete what AssemblyAI and Hedra have received/],
   ])('says %s', (_what, words) => {
@@ -62,7 +68,7 @@ describe('what the consent screen says', () => {
 });
 
 describe('when the consent screen says things are deleted', () => {
-  it('gives the time that the backend keeps to, and promises nothing at the end', () => {
+  it('gives the latest time that the backend allows, which deleting sooner keeps true', () => {
     const hours = SESSION_LIFETIME_MS / (60 * 60 * 1000);
     const { schedule } = crons.crons['delete expired sessions'] ?? {};
     draw();
@@ -70,8 +76,10 @@ describe('when the consent screen says things are deleted', () => {
     const said = screen.getByRole('main').textContent;
 
     expect([hours, schedule]).toEqual([2, { type: 'interval', minutes: 15 }]);
-    expect(said).toMatch(/is deleted two hours after you start, or up to about 15 minutes later/);
-    expect(said).not.toMatch(/when you finish/);
+    expect(said).toContain(
+      "Your words are deleted from momus's server no later than about two and a quarter hours after you start.",
+    );
+    expect(said).not.toMatch(/Everything momus keeps|when you finish/);
   });
 });
 
