@@ -144,27 +144,48 @@ describe('parseQuestions', () => {
   });
 
   it.each([
-    ['no mark', 'Own the data pipelines', 'No on-call is required'],
-    ['no mark and small letters', 'own the data pipelines', 'no on-call is required'],
-    ['no mark and full stops', 'You own the data pipelines.', 'No on-call is required.'],
-    ['a full stop at the end alone', 'own the data pipelines,', 'no on-call is required.'],
+    ['no mark', 'Own and look after the data pipelines', 'No on-call is required'],
+    [
+      'no mark and small letters',
+      'own and look after the data pipelines',
+      'no on-call is required',
+    ],
+    [
+      'no mark and full stops',
+      'You own and look after the data pipelines.',
+      'No on-call is required.',
+    ],
+    [
+      'a full stop at the end alone',
+      'own and look after the data pipelines,',
+      'no on-call is required.',
+    ],
+    ['a full stop each', 'Own and look after the data pipelines.', 'no on-call is required.'],
     ['short items, one with a full stop', 'Own the data pipelines', 'no on-call is required.'],
-    ['a black circle', '● Own the data pipelines', '● No on-call is required'],
-    ['a white circle', '◦ Own the data pipelines', '◦ No on-call is required'],
-    ['a small square', '▪ Own the data pipelines', '▪ No on-call is required'],
-    ['a dot with no space', '•Own the data pipelines', '•No on-call is required'],
-    ['a dash with no space', '-own the data pipelines', '-no on-call is required.'],
-    ['a tick', '✓ own the data pipelines', '✓ no on-call is required.'],
-    ['an arrow', '→ own the data pipelines', '→ no on-call is required.'],
+    ['a black circle', '● Own and look after the data pipelines', '● No on-call is required'],
+    ['a white circle', '◦ Own and look after the data pipelines', '◦ No on-call is required'],
+    ['a small square', '▪ Own and look after the data pipelines', '▪ No on-call is required'],
+    ['a dot with no space', '•Own and look after the data pipelines', '•No on-call is required'],
+    ['a dash with no space', '-own and look after the data pipelines', '-no on-call is required.'],
+    ['a tick', '✓ own and look after the data pipelines', '✓ no on-call is required.'],
+    ['an arrow', '→ own and look after the data pipelines', '→ no on-call is required.'],
     [
       'the mark of a text editor',
-      '\uf0b7 own the data pipelines',
+      '\uf0b7 own and look after the data pipelines',
       '\uf0b7 no on-call is required.',
     ],
-    ['the letter o', 'o  own the data pipelines', 'o  no on-call is required.'],
-    ['letters', 'a) own the data pipelines', 'b) no on-call is required.'],
-    ['numbers in brackets', '(1) own the data pipelines', '(2) no on-call is required.'],
-    ['a mark nobody thought of', '¤ own the data pipelines', '¤ no on-call is required.'],
+    ['the letter o', 'o  own and look after the data pipelines', 'o  no on-call is required.'],
+    ['letters', 'a) own and look after the data pipelines', 'b) no on-call is required.'],
+    [
+      'numbers in brackets',
+      '(1) own and look after the data pipelines',
+      '(2) no on-call is required.',
+    ],
+    [
+      'a mark nobody thought of',
+      '¤ own and look after the data pipelines',
+      '¤ no on-call is required.',
+    ],
   ])('joins no two items of a list with %s', (_, first, second) => {
     for (const end of ['\n', '\r\n', '\u2028']) {
       const post = `${first}${end}${second}`;
@@ -177,7 +198,11 @@ describe('parseQuestions', () => {
   it.each([
     ['Requirements\nFive years of SQL work', 'Requirements Five years'],
     ['Requirements\nfive years of work with large tables.', 'Requirements five years'],
-    ['What you will do:\nown the pipelines.', 'will do own the pipelines'],
+    [
+      'What you will be asked to look after\nfive data pipelines, each of them with a team that depends on it.',
+      'look after five data pipelines',
+    ],
+    ['What you will be asked to do here:\nown the pipelines.', 'to do here own the pipelines'],
   ])('joins no heading to the line below it in %j', (post, because) => {
     expect(quoteOf(post, because)).toBeUndefined();
   });
@@ -187,6 +212,13 @@ describe('parseQuestions', () => {
     ['✓ Own the pipelines', 'Own the pipelines'],
     ['\uf0b7Own the pipelines', 'Own the pipelines'],
     ['1.Own the pipelines', 'Own the pipelines'],
+    ['• SQL', 'SQL'],
+    ['\u2714\ufe0f SQL', 'SQL'],
+    ['\u2460SQL', 'SQL'],
+    ['-SQL', 'SQL'],
+    ['o SQL', 'SQL'],
+    ['b) SQL', 'SQL'],
+    ['(iii) SQL', 'SQL'],
     ['≥5 years of SQL', '≥5 years of SQL'],
     ['1.5 years of SQL', '1.5 years of SQL'],
   ])('shows the item "%s" as "%s"', (post, line) => {
