@@ -87,8 +87,8 @@ export function Consent({
           <dt>Afterwards</dt>
           <dd>
             <p>
-              Everything momus keeps is deleted when you finish, or after two hours. It cannot
-              delete what AssemblyAI and Hedra have received.
+              Everything momus keeps about your interview is deleted when you finish, or after two
+              hours. momus cannot delete what AssemblyAI and Hedra have received.
             </p>
           </dd>
         </div>

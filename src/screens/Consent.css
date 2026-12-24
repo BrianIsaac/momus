@@ -22,7 +22,6 @@
 
 .consent-facts p {
   margin: 0;
-  text-wrap: pretty;
 }
 
 .consent-facts p + p {
@@ -64,7 +63,8 @@
   cursor: pointer;
 }
 
-.consent-choices label:has(:checked) {
+.consent-choices label:has(:checked),
+.consent-choices label:has([aria-invalid="true"]) {
   border-color: var(--ink);
 }
 
@@ -94,6 +94,7 @@
 
 .consent-problem {
   margin: 0.5rem 0 0;
+  font-weight: 600;
 }
 
 .consent-problem:empty {
