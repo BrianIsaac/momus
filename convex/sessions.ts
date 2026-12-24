@@ -16,10 +16,13 @@ const MAX_STARTS_PER_HOUR = 20;
  *
  * It is an action because only an action has random numbers nobody can repeat.
  *
+ * The caller states that the person has said yes to the microphone. Without that the call is refused
+ * before anything is counted or written. The yes is not kept, and it cannot be checked here.
+ *
  * @returns The secret that opens the session. It is given once and kept nowhere in the backend.
  */
 export const start = action({
-  args: {},
+  args: { microphone: v.literal(true) },
   returns: v.string(),
   handler: async (ctx): Promise<string> => {
     const secret = makeSecret();
