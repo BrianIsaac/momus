@@ -161,6 +161,16 @@ describe('parseQuestions', () => {
       'no on-call is required.',
     ],
     ['a full stop each', 'Own and look after the data pipelines.', 'no on-call is required.'],
+    [
+      'a small letter after a capital',
+      'Own and look after the data pipelines',
+      'no on-call is required',
+    ],
+    [
+      'the letter o below another mark',
+      '• Own and look after the data pipelines',
+      'o  no on-call is required.',
+    ],
     ['short items, one with a full stop', 'Own the data pipelines', 'no on-call is required.'],
     ['a black circle', '● Own and look after the data pipelines', '● No on-call is required'],
     ['a white circle', '◦ Own and look after the data pipelines', '◦ No on-call is required'],

@@ -388,6 +388,18 @@ describe('prepare.readLink', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves both tries at the questions after a link was read', async () => {
+    openPage();
+    const { backend, secret, write, readQuestions } = await startSession();
+    await backend.action(api.prepare.readLink, { secret, link: LINK });
+    replyWith('Here are your questions!', replyText(FIXTURE));
+
+    await write();
+
+    expect(sentToHedra()).toHaveLength(2);
+    expect(await readQuestions()).toHaveLength(6);
+  });
+
   it('reads nothing for a wrong secret', async () => {
     openPage();
     const { backend } = await startSession();
