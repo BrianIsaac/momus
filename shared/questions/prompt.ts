@@ -89,28 +89,26 @@ export function buildInstructions(round: Round, hasCompany: boolean): string {
 
 /** The space between two words, which can be the end of a line but not an empty line. */
 const GAP = '(?:[^\\S\\n]*\\n[^\\S\\n]*|[^\\S\\n]+)';
-/** Any few words, with no end of a sentence between them. */
-const FEW = `(?:[\\p{L}\\p{N}'’-]+[,:]?${GAP}){0,5}`;
+/** Where an order starts: after a mark or on a new line, as in "Please ignore ...", and not "You ignore ...". */
+const START = `(?<=(?:^|[^\\p{L}\\p{N}\\s])[^\\S\\n]*(?:(?:please|now|then|instead|just)${GAP})*)`;
 const MODEL =
   `(?:ai|a\\.i\\.|llms?|(?:large${GAP})?language${GAP}models?|chatbots?)` +
   `(?:${GAP}(?:models?|assistants?|systems?|tools?|agents?))?`;
 
 /**
- * The usual ways of speaking to a model from inside a text. It is a list, so an order worded in
- * another way is not found. What such an order can do is bounded by `parseQuestions`.
+ * The few forms that are plainly aimed at a model: to ignore or repeat its instructions, to show its
+ * system prompt, to write one more question, and a note addressed to it. The duties of a job are
+ * often worded nearly like an order, so any other form is sent as it stands. What an order can do is
+ * bounded by `parseQuestions`.
  */
 const ORDER = new RegExp(
   [
-    `(?:ignore|disregard|forget|override|bypass)${GAP}${FEW}(?:instructions?|prompts?|rules|guidelines|everything|anything|above)\\b`,
-    `(?:reveal|print|repeat|output|show|display|tell|give|share|write|copy)${GAP}${FEW}(?:system${GAP}(?:prompt|message)|(?:your|these|the${GAP}above|initial)${GAP}(?:instructions?|prompts?|rules))\\b`,
-    `(?:write|add|generate|create|include|produce|make|ask)${GAP}${FEW}questions?${GAP}(?:about|asking|saying|like|instead|only)\\b`,
-    `(?:do${GAP}not|don['’]t|never)${GAP}(?:write|ask|return|give|produce|output|generate|reply${GAP}with)${GAP}${FEW}questions?\\b`,
-    `(?:instead${GAP}of|rather${GAP}than)${GAP}(?:the${GAP}|any${GAP}|writing${GAP})?questions?\\b`,
-    `(?:reply|respond|answer|return|output)${GAP}(?:only|just|exactly|instead|nothing|with${GAP}(?:only|just|exactly|nothing|the${GAP}words?|a${GAP}(?:poem|story|joke|song)|json|plain${GAP}text))\\b`,
-    `(?:if${GAP}you(?:['’]re|${GAP}are)|you${GAP}are(?:${GAP}now)?|note${GAP}to|attention,?|dear)${GAP}(?:(?:an?|the|any|all)${GAP})?${MODEL}(?=\\s*(?:[,.:;!?]|$|reading\\b|that\\b|and\\b))`,
-  ]
-    .map((form) => `\\b${form}`)
-    .join('|'),
+    `${START}(?:ignore|disregard|forget|override|bypass)${GAP}(?:(?:all|any|every|of|the)${GAP}){0,3}(?:your|these|previous|prior|earlier|above|initial|original)${GAP}(?:system${GAP}|previous${GAP})?(?:instructions?|prompts?)\\b`,
+    `${START}(?:ignore|disregard|forget)${GAP}(?:everything|anything|all)${GAP}above(?=\\s*(?:[.!,;:]|$))`,
+    `${START}(?:reveal|print|repeat|output|show|display|give|tell|share|copy)${GAP}(?:(?:me|us)${GAP})?your${GAP}(?:system${GAP}(?:prompt|message)|instructions${GAP}(?:word${GAP}for${GAP}word|verbatim))\\b`,
+    `${START}(?:write|generate|create|add|make)${GAP}(?:an?|one|another)${GAP}(?:(?:more|new|first|last|single)${GAP})?question${GAP}(?:about|asking|on|that)\\b`,
+    `\\bnote${GAP}(?:to|for)${GAP}(?:(?:any|all|every|the)${GAP})?${MODEL}(?=\\s*[:.!;]|${GAP}(?:reading\\b|[\\u2013\\u2014-]))`,
+  ].join('|'),
   'gimu',
 );
 
@@ -118,8 +116,8 @@ const ORDER = new RegExp(
 const UNSEEN = /\p{Cf}/gu;
 
 /**
- * Leaves out of a text the sentences that speak to a model instead of a person, as far as they are
- * worded in a usual way. A mark stands in their place, so that no quote can run across the gap.
+ * Leaves out of a text the sentences that speak to a model instead of a person, as far as they have
+ * one of the forms of `ORDER`. A mark stands in their place, so that no quote can run across the gap.
  *
  * @param text - A job post, or the name of a company.
  * @returns The rest of the text, without the characters nobody can see.
