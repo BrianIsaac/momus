@@ -1,3 +1,5 @@
+import { existsSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { type Fetch, HedraError, listModels } from '../shared/hedra/chat.ts';
 import { PASS_MARK } from '../shared/nudge/rules.ts';
 import { scriptedJudge } from '../shared/nudge/scriptedJudge.ts';
@@ -190,7 +192,23 @@ export async function main(surroundings: Surroundings): Promise<0 | 1> {
   return met ? 0 : 1;
 }
 
-if (import.meta.main) {
+/**
+ * Tells whether Node was started with this file, rather than importing it. `import.meta.main` is not
+ * asked: some releases that `package.json` allows lack it, and there the command would do nothing
+ * and exit 0.
+ *
+ * @param script - The path Node was started with, if any.
+ * @returns True when it leads to this file, through links too.
+ */
+function isStarted(script: string | undefined): boolean {
+  return (
+    script !== undefined &&
+    existsSync(script) &&
+    realpathSync(script) === realpathSync(fileURLToPath(import.meta.url))
+  );
+}
+
+if (isStarted(process.argv[1])) {
   process.exitCode = await main({
     args: process.argv.slice(2),
     env: process.env,

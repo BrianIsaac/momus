@@ -1,4 +1,7 @@
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { type LabelledAnswer, loadAnswers } from '../../harness/fixtures.ts';
 import { main, measure, type Setup } from '../../harness/run.ts';
@@ -85,18 +88,25 @@ async function runLive(options: {
 }
 
 /**
+ * Starts Node without any key.
+ *
+ * @param args - What Node is given.
+ * @returns The exit code and what it printed.
+ */
+function spawnCommand(args: readonly string[]) {
+  const { HEDRA_API_KEY: _key, HEDRA_TEXT_MODEL: _model, ...env } = process.env;
+  const { status, stdout } = spawnSync(process.execPath, args, { encoding: 'utf8', env });
+  return { status, stdout };
+}
+
+/**
  * Runs the command as a person would, without any key.
  *
  * @param args - Its arguments.
  * @returns The exit code and what it printed.
  */
 function runCommand(...args: string[]) {
-  const { HEDRA_API_KEY: _key, HEDRA_TEXT_MODEL: _model, ...env } = process.env;
-  const { status, stdout } = spawnSync(process.execPath, ['harness/run.ts', ...args], {
-    encoding: 'utf8',
-    env,
-  });
-  return { status, stdout };
+  return spawnCommand(['harness/run.ts', ...args]);
 }
 
 describe('the command', () => {
@@ -121,6 +131,58 @@ describe('the command', () => {
       stdout: expect.stringContaining('--life'),
     });
   });
+});
+
+describe('the command on a Node that does not say which file was started', () => {
+  /** Takes `import.meta.main` away before the command is read, as in a Node that never had it. */
+  const WITHOUT_MAIN = `data:text/javascript,${encodeURIComponent(`
+    import { registerHooks } from 'node:module';
+    registerHooks({
+      load(url, context, nextLoad) {
+        const loaded = nextLoad(url, context);
+        return url.endsWith('/harness/run.ts')
+          ? { ...loaded, source: 'delete import.meta.main;' + loaded.source }
+          : loaded;
+      },
+    });
+  `)}`;
+
+  it.each([
+    { args: [], status: 0, says: 'PASSED: 3 of 3 passes' },
+    { args: ['--live'], status: 1, says: 'HEDRA_API_KEY is missing' },
+  ])('still runs, and exits $status, with the arguments $args', ({ args, status, says }) => {
+    const result = spawnCommand(['--import', WITHOUT_MAIN, 'harness/run.ts', ...args]);
+
+    expect(result.stdout).toContain(says);
+    expect(result.status).toBe(status);
+  });
+});
+
+it('runs when it is started through a link', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'momus-run-'));
+  try {
+    const link = join(folder, 'measure.ts');
+    symlinkSync(resolve('harness/run.ts'), link);
+
+    expect(spawnCommand([link, '--live'])).toMatchObject({
+      status: 1,
+      stdout: expect.stringContaining('HEDRA_API_KEY is missing'),
+    });
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
+it('does nothing when it is only imported', () => {
+  const { status, stdout } = spawnCommand([
+    '--input-type=module',
+    '--eval',
+    "await import('./harness/run.ts')",
+    'no-such-file',
+  ]);
+
+  expect(stdout).toBe('');
+  expect(status).toBe(0);
 });
 
 describe('a run that must fail', () => {
