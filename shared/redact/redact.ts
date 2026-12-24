@@ -701,8 +701,7 @@ function countTaken(groups: readonly Digits[], start: number, marked: Marked): n
       marked === 'figure'
         ? hasOwnSign(some)
         : hasOwnSign(some) ||
-          (hasPhoneShape(some, count === groups.length) &&
-            (marked === 'contact' || !looksLikeFigure(some)));
+          (hasPhoneShape(some, count === groups.length) && !looksLikeFigure(some));
     if (looksRight) {
       return count;
     }
