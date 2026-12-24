@@ -1,0 +1,24 @@
+{
+  "worked": "20 s: half as in the look, 30 degrees to one side, and half straight ahead of the camera",
+  "look": {
+    "matrix": [0.866, 0.0, -0.5, 0.0, 0.0, 1.0, 0.0, 0.0, 0.5, 0.0, 0.866, 0.0, 0, -1.8, -39, 1],
+    "eyes": [0.3, 0.3, 0.05, 0.05, 0.05, 0.05, 0.03, 0.03]
+  },
+  "answer": [
+    {
+      "ms": 10000,
+      "matrix": [0.866, 0.0, -0.5, 0.0, 0.0, 1.0, 0.0, 0.0, 0.5, 0.0, 0.866, 0.0, 0, -1.8, -39, 1],
+      "eyes": [0.3, 0.3, 0.05, 0.05, 0.05, 0.05, 0.03, 0.03]
+    },
+    {
+      "ms": 10000,
+      "matrix": [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0, -1.8, -39, 1],
+      "eyes": [0.3, 0.3, 0.05, 0.05, 0.05, 0.05, 0.03, 0.03]
+    }
+  ],
+  "sentences": [
+    "Faced the camera for 50% of this answer",
+    "Looked away for more than three seconds, 1 time",
+    "Out of the picture for 0% of this answer"
+  ]
+}
