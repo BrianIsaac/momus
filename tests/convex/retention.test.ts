@@ -46,7 +46,7 @@ afterEach(() => {
  * @returns The secret of the session, and its voice file.
  */
 async function fillSession(): Promise<{ secret: string; file: Id<'_storage'> }> {
-  const secret = await backend.action(api.sessions.start, {});
+  const secret = await backend.action(api.sessions.start, { microphone: true });
   await backend.mutation(api.questions.writePlaceholders, { secret });
   const file = await backend.run(async (ctx) => {
     const session = await ctx.db.query('sessions').order('desc').first();

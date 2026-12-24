@@ -20,7 +20,7 @@ const TOLD = {
  */
 async function startAt(last: QuestionStep) {
   const backend = convexTest(schema, modules);
-  const secret = await backend.action(api.sessions.start, {});
+  const secret = await backend.action(api.sessions.start, { microphone: true });
   await backend.mutation(api.questions.writePlaceholders, { secret });
   const steps: readonly QuestionStep[] = ['asking', 'answering', 'reviewing', 'done'];
   for (const step of steps.slice(0, steps.indexOf(last) + 1)) {

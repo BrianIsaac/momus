@@ -19,7 +19,7 @@ const QUESTION = {
  */
 async function startSession() {
   const backend = convexTest(schema, modules);
-  const secret = await backend.action(api.sessions.start, {});
+  const secret = await backend.action(api.sessions.start, { microphone: true });
   const session = await backend.run(
     async (ctx) => (await ctx.db.query('sessions').unique())?._id as Id<'sessions'>,
   );
@@ -120,7 +120,7 @@ describe('questions.list', () => {
   it('reads only the questions of its own session', async () => {
     const { backend, secret } = await startSession();
     await backend.mutation(api.questions.writePlaceholders, { secret });
-    const other = await backend.action(api.sessions.start, {});
+    const other = await backend.action(api.sessions.start, { microphone: true });
 
     await expect(backend.query(api.questions.list, { secret: other })).resolves.toEqual([]);
   });
