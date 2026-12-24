@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseQuestions, UnreadableReply } from '../../../shared/questions/parse.ts';
 import { buildInstructions, leaveOutOrders } from '../../../shared/questions/prompt.ts';
+import { redact } from '../../../shared/redact/redact.ts';
 import { jobPost, namesOf, replyText } from '../../fixtures/jobPosts/load.ts';
 
 const INSTRUCTIONS = buildInstructions('manager', true);
@@ -39,6 +40,19 @@ function parseFixture(name: string) {
     post: leaveOutOrders(fixture.post),
     instructions: buildInstructions(fixture.round, true),
   });
+}
+
+/**
+ * Gives the quote that is kept of a post, or nothing when the question is dropped.
+ *
+ * @param post - The post.
+ * @param because - What the model says it copied.
+ */
+function quoteOf(post: string, because: string): string | undefined {
+  return parseQuestions(JSON.stringify({ questions: [{ ...QUESTION, because }] }), {
+    post,
+    instructions: INSTRUCTIONS,
+  })[0]?.because;
 }
 
 describe('parseQuestions', () => {
@@ -127,6 +141,93 @@ describe('parseQuestions', () => {
     ['a line and the item below it', 'warehouses, every week. Keep the cold store full'],
   ])('drops a question that quotes %s', (_, because) => {
     expect(parse({ ...QUESTION, because })).toEqual([]);
+  });
+
+  it.each([
+    ['no mark', 'Own the data pipelines', 'No on-call is required'],
+    ['no mark and small letters', 'own the data pipelines', 'no on-call is required'],
+    ['no mark and full stops', 'You own the data pipelines.', 'No on-call is required.'],
+    ['a full stop at the end alone', 'own the data pipelines,', 'no on-call is required.'],
+    ['a black circle', '● Own the data pipelines', '● No on-call is required'],
+    ['a white circle', '◦ Own the data pipelines', '◦ No on-call is required'],
+    ['a small square', '▪ Own the data pipelines', '▪ No on-call is required'],
+    ['a dot with no space', '•Own the data pipelines', '•No on-call is required'],
+    ['a dash with no space', '-own the data pipelines', '-no on-call is required.'],
+    ['a tick', '✓ own the data pipelines', '✓ no on-call is required.'],
+    ['an arrow', '→ own the data pipelines', '→ no on-call is required.'],
+    [
+      'the mark of a text editor',
+      '\uf0b7 own the data pipelines',
+      '\uf0b7 no on-call is required.',
+    ],
+    ['the letter o', 'o  own the data pipelines', 'o  no on-call is required.'],
+    ['letters', 'a) own the data pipelines', 'b) no on-call is required.'],
+    ['numbers in brackets', '(1) own the data pipelines', '(2) no on-call is required.'],
+    ['a mark nobody thought of', '¤ own the data pipelines', '¤ no on-call is required.'],
+  ])('joins no two items of a list with %s', (_, first, second) => {
+    for (const end of ['\n', '\r\n', '\u2028']) {
+      const post = `${first}${end}${second}`;
+
+      expect(quoteOf(post, 'pipelines no on-call')).toBeUndefined();
+      expect(quoteOf(post, 'the data pipelines')).toMatch(/^the data pipelines[.]?$/);
+    }
+  });
+
+  it.each([
+    ['Requirements\nFive years of SQL work', 'Requirements Five years'],
+    ['Requirements\nfive years of work with large tables.', 'Requirements five years'],
+    ['What you will do:\nown the pipelines.', 'will do own the pipelines'],
+  ])('joins no heading to the line below it in %j', (post, because) => {
+    expect(quoteOf(post, because)).toBeUndefined();
+  });
+
+  it.each([
+    ['●Own the pipelines', 'Own the pipelines'],
+    ['✓ Own the pipelines', 'Own the pipelines'],
+    ['\uf0b7Own the pipelines', 'Own the pipelines'],
+    ['1.Own the pipelines', 'Own the pipelines'],
+    ['≥5 years of SQL', '≥5 years of SQL'],
+    ['1.5 years of SQL', '1.5 years of SQL'],
+  ])('shows the item "%s" as "%s"', (post, line) => {
+    expect(quoteOf(post, line)).toBe(line);
+  });
+
+  it.each([
+    [
+      'a paragraph',
+      'You will plan the shifts of two large\nwarehouses and keep the cold store full\nbut never blocked.',
+      'two large warehouses and keep the cold store full but never blocked.',
+    ],
+    [
+      'a paragraph below its heading',
+      'The role\nYou will plan the shifts of two large\nwarehouses, every week.',
+      'shifts of two large warehouses',
+    ],
+    [
+      'an item of a list',
+      '* plan the shifts of two large\n  warehouses, every week.\n* fix them.',
+      'shifts of two large warehouses',
+    ],
+  ])('keeps a quote that runs over the wrapped lines of %s', (_, post, because) => {
+    expect(quoteOf(post, because)).toBe(because);
+  });
+
+  it.each([
+    [
+      'a name',
+      'You report to our manager\nKwabena and own the data.',
+      'our manager Kwabena and own',
+    ],
+    ['a number', 'Before you apply ring us on 9123\n4567 in the week.', 'ring us on 9123 4567'],
+    [
+      'a number in words',
+      'Before you apply ring us on nine one two three\nfour five six seven in the week.',
+      'ring us on nine one two three four five six seven',
+    ],
+  ])('does not put %s together that stood on two lines', (_, post, because) => {
+    expect(redact(post)).toBe(post);
+    expect(redact(because)).not.toBe(because);
+    expect(quoteOf(post, because)).toBeUndefined();
   });
 
   it('drops a question that quotes the whole of a long post', () => {
