@@ -83,7 +83,7 @@ In a scratch copy, one change at a time.
 | `questions.write` redacts `text` | "removes names and contact details itself from ...", both |
 | `questions.write` redacts `because` | The same two |
 
-The reader's chains, eleven and forty links long, are held by "leaves no name in ... times ..." for `redact` and by "keeps no name of a long
+Chains of eleven and of forty links are held by "leaves no name in ... times ..." for `redact` and by "keeps no name of a long
 chain of joined names" for `answers.save`. The text of 9,999 characters is held by "settles a text of the longest kind that holds a
 chain" and "does not refuse words that the page has redacted to just under the limit". All were red before the change.
 
