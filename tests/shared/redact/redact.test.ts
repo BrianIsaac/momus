@@ -462,6 +462,13 @@ describe('redact, on chains that are found one link at a time', () => {
     expect(redact(once)).toBe(once);
   });
 
+  it('takes a whole chain at once, in a text as long as a web page', () => {
+    const { text, passes } = settle(`${'Mark Obi and '.repeat(8_000)}I left.`);
+
+    expect(text === `${'[name] and '.repeat(8_000)}I left.`).toBe(true);
+    expect(passes).toBe(2);
+  });
+
   it('settles a text of the longest kind that holds a chain', () => {
     const chain = redact(`We met ${'May 王 and '.repeat(12)}Sarah.`);
     const page = redact(chain + ' so'.repeat(LONG).slice(0, LONG - chain.length));
