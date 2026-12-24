@@ -526,8 +526,9 @@ describe('the report of a connection that fails for good', () => {
       },
     ],
     [
-      'drops, and the answer is ended before there is another',
+      'drops, and the answer is ended while a second token is waited for',
       async () => {
+        requestToken.mockResolvedValueOnce('token 1').mockReturnValue(new Promise(() => {}));
         await dropOnce();
         void stream.finish();
         await vi.advanceTimersByTimeAsync(10_000);
