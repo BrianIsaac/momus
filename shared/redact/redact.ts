@@ -191,8 +191,8 @@ const CAPITAL =
 /** A first name of either list, with or without its accents, as in "José" and "Chloë". */
 const FIRST_NAME = oneOf(FIRST_NAMES, 'either', withAccents);
 const DOUBTFUL_NAME = oneOf(DOUBTFUL_NAMES, 'capital', withAccents);
-/** Small words that begin a surname, as in "de Souza", "s/o Kumar" and "al-Sayed". */
-const BEFORE_SURNAME = `(?:(?:van|von|der|den|de|da|del|dos|la|las|los|bin|binte|al|el|[sd]/o)${S}|al-)*`;
+/** Small words that begin a surname, as in "de Souza", "s/o Kumar", "S/O Kumar" and "al-Sayed". */
+const BEFORE_SURNAME = `(?:(?:van|von|der|den|de|da|del|dos|la|las|los|bin|binte|al|el|[SsDd]/[Oo])${S}|al-)*`;
 const SURNAMES = `(?:${S}${BEFORE_SURNAME}${CAPITAL}){0,2}`;
 const FULL_NAME = `(?:${CAPITAL}${SURNAMES})`;
 
@@ -268,11 +268,18 @@ const SPOKEN_RUN = new RegExp(
   'gu',
 );
 /** The same with a hesitation or a few written digits in it. It counts only where a number is due. */
-const LOOSE_MARKS = '[ ,.;…/\u2013\u2014-]{1,5}';
+const LOOSE_MARKS = '[ ,.;\u2026/\u2013\u2014-]{1,5}';
 const LOOSE_GAP = `${LOOSE_MARKS}(?:${anyCase('(?:and|then|uh|um|er|erm)')}${LOOSE_MARKS}){0,2}`;
-const LOOSE_DIGITS = `(?:${DIGIT_WORD}|(?:${anyCase('(?:double|triple)')}${S})?[oO]|\\d{1,4})`;
+/**
+ * What may stand beside written digits. A full stop, "and" or "then" may not, because what is counted
+ * after it is mostly something else, as in "Our number was 4000. One, two, three months later".
+ */
+const CLOSE_MARKS = '[ ,/\u2013\u2014-]{1,5}';
+const CLOSE_GAP = `${CLOSE_MARKS}(?:${anyCase('(?:uh|um|er|erm)')}${CLOSE_MARKS}){0,2}`;
+const SAID = `(?:${DIGIT_WORD}|(?:${anyCase('(?:double|triple)')}${S})?[oO])`;
 const LOOSE_SPOKEN_RUN = new RegExp(
-  `${START}(?:${anyCase('plus')}${S})?${LOOSE_DIGITS}(?:${LOOSE_GAP}${LOOSE_DIGITS})*${END}`,
+  `${START}(?:${anyCase('plus')}${S})?(?:${SAID}|\\d{1,4})` +
+    `(?:(?<=\\p{L})${LOOSE_GAP}${SAID}|${CLOSE_GAP}(?:${SAID}|\\d{1,4}))*${END}`,
   'gu',
 );
 /** What may stand in such a run and is no digit. */
