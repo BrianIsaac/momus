@@ -2,10 +2,16 @@ import { ConvexError, v } from 'convex/values';
 import { isAllowed } from '../shared/interview/states';
 import { SESSION_LIFETIME_MS, type SessionView } from '../shared/interview/types';
 import { internal } from './_generated/api';
-import { action, internalMutation, mutation, query } from './_generated/server';
+import { action, internalMutation, type MutationCtx, mutation, query } from './_generated/server';
 import { openAnswer } from './answers';
 import { findSession, hashSecret, makeSecret, requireSession } from './lib/owner';
 import { finishedState, interviewState, liveState, round } from './schema';
+import { dayOf, findDay, writeDay } from './spend';
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/** The most sessions that may be started in any hour, by everybody together. */
+const MAX_STARTS_PER_HOUR = 20;
 
 /**
  * Starts a session.
@@ -24,11 +30,12 @@ export const start = action({
   },
 });
 
-/** Writes the row of a new session, which can be opened for two hours. */
+/** Writes the row of a new session, which can be opened for two hours, unless too many are new. */
 export const create = internalMutation({
   args: { secretHash: v.string() },
   returns: v.null(),
   handler: async (ctx, { secretHash }) => {
+    await countStart(ctx);
     await ctx.db.insert('sessions', {
       secretHash,
       state: { stage: 'preparing' },
@@ -101,3 +108,29 @@ export const move = mutation({
     return null;
   },
 });
+
+/**
+ * Counts a session that is being started among those of the last hour.
+ *
+ * The starts are kept with the days of spending, where they outlive the sessions. An hour can begin
+ * on the day before, so that day is read too.
+ *
+ * @param ctx - The mutation that is running.
+ * @throws ConvexError when as many as are allowed have been started already.
+ */
+async function countStart(ctx: MutationCtx): Promise<void> {
+  const now = Date.now();
+  const hourAgo = now - HOUR_MS;
+  const listRecent = async (day: string): Promise<number[]> =>
+    ((await findDay(ctx, day))?.recentStarts ?? []).filter((start) => start > hourAgo);
+  const today = dayOf(now);
+  const dayBefore = dayOf(hourAgo);
+  const recent = await listRecent(today);
+  const earlier = dayBefore === today ? [] : await listRecent(dayBefore);
+  if (earlier.length + recent.length >= MAX_STARTS_PER_HOUR) {
+    throw new ConvexError(
+      'Many interviews have been started in the last hour. Try again a little later.',
+    );
+  }
+  await writeDay(ctx, today, { recentStarts: [...recent, now] });
+}
