@@ -255,6 +255,13 @@ describe('textOrder', () => {
     const { worst, model, service } = textOrder(requestFor(job));
 
     expect(worst.inputToken).toBeGreaterThanOrEqual(bytes);
+    const longer = {
+      ...requestFor(job),
+      schema: { name: 'a_shape', schema: { type: 'x'.repeat(500) } },
+    };
+    expect(textOrder(longer).worst.inputToken).toBeGreaterThanOrEqual(
+      500 + bytes - 'object'.length,
+    );
     expect(worst.outputToken).toBe(50);
     expect({ model, service }).toEqual({ model: 'a-model', service: 'hedra_judge' });
   });

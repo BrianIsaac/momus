@@ -43,7 +43,7 @@ const SOCIAL_SITES = ['instagram.com', 'tiktok.com', 'twitter.com', 'x.com'];
 export function readPublicLink(link: string): string {
   const text = link.trim();
   const url = text.length <= MAX_LINK_LENGTH && URL.canParse(text) ? new URL(text) : null;
-  const host = url?.hostname.toLowerCase().replace(/\.$/, '') ?? '';
+  const host = url?.hostname ?? '';
   const isPublic =
     url?.protocol === 'https:' &&
     url.username === '' &&

@@ -127,9 +127,7 @@ export async function hedraText(
       if (deadline.signal.aborted) {
         throw new TextFailure('timeout', null);
       }
-      throw error instanceof HedraError
-        ? new TextFailure(error.kind, error.status)
-        : new TextFailure('unreachable', null);
+      throw error instanceof HedraError ? new TextFailure(error.kind, error.status) : error;
     } finally {
       clearTimeout(timer);
     }

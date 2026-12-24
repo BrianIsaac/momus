@@ -19,11 +19,16 @@ const PAGE = `# Planner
  *
  * @param metadata - What to change in what is said about the page.
  * @param markdown - The page.
+ * @param success - Whether Firecrawl says that it worked.
  */
-function reply(metadata: Record<string, unknown> = {}, markdown: unknown = PAGE): Response {
+function reply(
+  metadata: Record<string, unknown> = {},
+  markdown: unknown = PAGE,
+  success = true,
+): Response {
   return new Response(
     JSON.stringify({
-      success: true,
+      success,
       data: { markdown, metadata: { sourceURL: LINK, url: LINK, statusCode: 200, ...metadata } },
     }),
   );
@@ -216,7 +221,7 @@ Plan the shifts of two warehouses, every week, with C++.
     ['is far too long', () => reply({}, 'word '.repeat(20_001))],
     ['does not say where it led', () => reply({ url: undefined })],
     ['is refused by Firecrawl', () => new Response(`{"error":"${LINK}"}`, { status: 402 })],
-    ['has failed', () => new Response(JSON.stringify({ success: false, error: LINK }))],
+    ['has failed', () => reply({}, PAGE, false)],
     ['is answered with something else', () => new Response(`<html>${LINK}</html>`)],
   ])('says to paste the text when the page %s, and does not repeat the link', async (_, make) => {
     const { readPage } = await openBackend();
