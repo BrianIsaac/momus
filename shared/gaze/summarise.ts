@@ -15,7 +15,7 @@ export interface GazeMeasures {
 /** Why there is nothing to say: no three-second look, or too little of the answer was seen. */
 export type GazeGap = 'noLookAtCamera' | 'tooLittleSeen';
 
-/** Counts one answer while it lasts. It holds sums and the run it is in, never a reading. */
+/** Counts one answer while it lasts. It holds sums, the run and the look it is in, never a reading. */
 export interface GazeTally {
   /** Takes in one reading, which holds until the next. */
   addGaze(gaze: Gaze, atMs: number): void;
@@ -33,8 +33,10 @@ const LOOKED_AWAY_MS = 3000;
  * counts too. Otherwise they count as what they said. When those that differ come to 0.4 seconds, the
  * state is left, and the stretch then being read starts the new one.
  *
- * When that new state is looking away, the time read as away since the first differing reading is added
- * to the new look's length, for the three seconds alone: it is counted as time away once.
+ * A look away is timed by itself, from its first reading away to its last reading away, across returns
+ * each shorter than `GAZE_SETTLES_MS`; it is told when that is more than `LOOKED_AWAY_MS`. Two limits:
+ * where the state of looking away is left inside a look, its parts are timed apart, and a look is told
+ * more than once when that state, with the time away in doubt before it, lasted that long each time.
  */
 /** Readings that differ from the settled state, of either kind, end it when they add up to this. */
 const GAZE_SETTLES_MS = 400;
@@ -55,6 +57,14 @@ export function startGazeTally(startMs: number): GazeTally {
   let last: { readonly gaze: Gaze; readonly atMs: number } | null = null;
   /** The state that has settled, how long it has lasted, and the time away read before it settled. */
   let run: { readonly gaze: Gaze; ms: number; readonly earlierAwayMs: number } | null = null;
+  /** The look being read, and where its part in the present state, or on the way to it, began. */
+  let look: {
+    readonly fromMs: number;
+    toMs: number;
+    partFromMs: number | null;
+    isLong: boolean;
+    longRuns: number;
+  } | null = null;
   /** The readings since the first that differed from the run: what they said, and the last stretch. */
   let doubt: Record<Gaze, number> = { facing: 0, away: 0, absent: 0 };
   let stretch: { readonly gaze: Gaze; ms: number } | null = null;
@@ -78,7 +88,10 @@ export function startGazeTally(startMs: number): GazeTally {
   const leaveRun = (): void => {
     if (run) {
       counted[run.gaze] += run.ms;
-      awayTimes += run.gaze === 'away' && run.earlierAwayMs + run.ms > LOOKED_AWAY_MS ? 1 : 0;
+      if (look && run.gaze === 'away') {
+        look.longRuns += run.earlierAwayMs + run.ms > LOOKED_AWAY_MS ? 1 : 0;
+        look.partFromMs = null;
+      }
     }
     counted.facing += doubt.facing;
     counted.away += doubt.away;
@@ -87,7 +100,25 @@ export function startGazeTally(startMs: number): GazeTally {
     run = null;
   };
 
-  const spend = (gaze: Gaze, ms: number): void => {
+  /** Tells the look, if it was long enough from its first reading away to its last. */
+  const leaveLook = (): void => {
+    if (look && look.toMs - look.fromMs > LOOKED_AWAY_MS) {
+      awayTimes += Math.max(look.longRuns, look.isLong ? 1 : 0);
+    }
+    look = null;
+  };
+
+  const spend = (gaze: Gaze, fromMs: number, toMs: number): void => {
+    const ms = toMs - fromMs;
+    if (gaze === 'away') {
+      if (look && fromMs - look.toMs >= GAZE_SETTLES_MS) {
+        leaveLook();
+      }
+      look ??= { fromMs, toMs, partFromMs: null, isLong: false, longRuns: 0 };
+      look.partFromMs ??= fromMs;
+      look.toMs = toMs;
+      look.isLong ||= toMs - look.partFromMs > LOOKED_AWAY_MS;
+    }
     if (stretch && stretch.gaze !== gaze) {
       doubt[stretch.gaze] += stretch.ms;
       stretch = null;
@@ -121,12 +152,13 @@ export function startGazeTally(startMs: number): GazeTally {
     }
     stretch = null;
     leaveRun();
+    leaveLook();
   };
 
   /** Gives the last reading the time up to now, unless that is too long to know what happened. */
   const passTime = (atMs: number): void => {
     if (last && atMs - last.atMs <= LONGEST_GAP_MS) {
-      spend(last.gaze, atMs - last.atMs);
+      spend(last.gaze, last.atMs, atMs);
     } else {
       endReadings();
     }
