@@ -14,118 +14,137 @@ const SESSION = {
 } as const;
 
 /**
- * Every field of every table, at every depth: `[]` is each item of a list, and `|2` the third form a
- * value can take. A later unit that adds a field must add it here too, knowingly.
+ * What a stored field may be, and the type it then has in the schema. None of these is a judgement, a
+ * rating or a feeling, because momus keeps facts and never a view of the person.
+ *
+ * The set holds what the schema needs and no more. A field that fits none of them needs a new kind
+ * here, in plain sight.
  */
-const FIELDS = {
-  sessions: [
-    'company',
-    'expiresAt',
-    'facts',
-    'jobPost',
-    'round',
-    'sample',
-    'secretHash',
-    'state',
-    'state|0.stage',
-    'state|1.stage',
-    'state|2.question',
-    'state|2.stage',
-    'state|2.step',
-    'state|3.stage',
-  ],
-  questions: [
-    'asks',
-    'because',
-    'order',
-    'session',
-    'text',
-    'voice',
-    'voice|0.state',
-    'voice|1.state',
-    'voice|2.file',
-    'voice|2.state',
-    'voice|3.state',
-  ],
-  answers: [
-    'feedback',
-    'feedback.betterAnswer',
-    'feedback.betterAnswer[].source',
-    'feedback.betterAnswer[].text',
-    'feedback.comments',
-    'feedback.comments[].about',
-    'feedback.comments[].quote',
-    'feedback.comments[].text',
-    'judgeCallsLeft',
-    'nudges',
-    'nudges[].kind',
-    'nudges[].shownAtMs',
-    'question',
-    'session',
-    'transcript',
-  ],
-  spendDays: ['committedMicros', 'day', 'recentStarts'],
-  spendHolds: ['answer', 'calls', 'day', 'heldMicros', 'service', 'session', 'settledMicros'],
-};
+const KINDS = {
+  /** What Convex calls a row, or a stored file. */
+  id: 'id',
+  /** The hash of a secret, from which the secret cannot be read. */
+  hash: 'string',
+  /** A moment in time, in milliseconds since 1970. */
+  moment: 'float64',
+  /** A day in UTC, such as `2026-12-24`. */
+  day: 'string',
+  /** A length of time, in milliseconds. */
+  duration: 'float64',
+  /** How many there are of something. */
+  count: 'float64',
+  /** A place in an order, counted from 0. */
+  place: 'float64',
+  /** An amount of money, in millionths of a US dollar. */
+  money: 'float64',
+  /** Words that came from the person or the job post, whole or quoted. */
+  givenWords: 'string',
+  /** Words the app puts on the screen or says aloud. */
+  appWords: 'string',
+  /** The name of an outside service and of the job it does. */
+  service: 'string',
+  /** A yes or no about the session, not about the person. */
+  switch: 'boolean',
+  /** One of a few words the schema names. Such a field is listed with those words. */
+  choice: 'literal',
+  /** Nothing of its own: it holds other fields, and each of them has a kind. */
+  group: 'object',
+} as const;
+
+/** The kind of a field, or the exact words of a fixed choice, in the order of the schema. */
+type Fact = Exclude<keyof typeof KINDS, 'choice'> | readonly string[];
 
 /**
- * momus reports what can be seen or counted and never judges a person, so no field may hold that.
- * Each word is looked for anywhere in a name, so `score` also finds `scored` and `overallscore`.
+ * Every field of every table, at every depth, with its kind: `[]` is each item of a list, and `|2`
+ * the third form a value can take. A later unit that adds a field must add it here too, knowingly.
  */
-const JUDGEMENTS = [
-  'score',
-  'scoring',
-  'grade',
-  'grading',
-  'rated',
-  'rating',
-  'mark',
-  'rank',
-  'verdict',
-  'judgement',
-  'judgment',
-  'confidence',
-  'confident',
-  'composure',
-  'calm',
-  'nerve',
-  'nervous',
-  'anxiety',
-  'anxious',
-  'stress',
-  'panic',
-  'worry',
-  'worried',
-  'emotion',
-  'feeling',
-  'mood',
-  'sentiment',
-  'happy',
-  'happiness',
-  'personality',
-  'temperament',
-  'trait',
-  'charisma',
-  'attitude',
-];
+const FIELDS: Record<string, Record<string, Fact>> = {
+  sessions: {
+    secretHash: 'hash',
+    state: 'group',
+    'state|0.stage': ['preparing'],
+    'state|1.stage': ['ready'],
+    'state|2.stage': ['live'],
+    'state|2.question': 'place',
+    'state|2.step': ['asking', 'answering', 'reviewing', 'done'],
+    'state|3.stage': ['finished'],
+    company: 'givenWords',
+    round: ['recruiter', 'manager', 'technical', 'final'],
+    jobPost: 'givenWords',
+    facts: 'givenWords',
+    sample: 'switch',
+    expiresAt: 'moment',
+  },
+  questions: {
+    session: 'id',
+    order: 'place',
+    text: 'appWords',
+    asks: ['ownPart', 'specifics', 'result'],
+    because: 'givenWords',
+    voice: 'group',
+    'voice|0.state': ['waiting'],
+    'voice|1.state': ['making'],
+    'voice|2.state': ['ready'],
+    'voice|2.file': 'id',
+    'voice|3.state': ['failed'],
+  },
+  answers: {
+    session: 'id',
+    question: 'id',
+    transcript: 'givenWords',
+    nudges: 'group',
+    'nudges[].kind': ['missing_own_part', 'missing_specifics', 'missing_result', 'wrap_up'],
+    'nudges[].shownAtMs': 'duration',
+    feedback: 'group',
+    'feedback.comments': 'group',
+    'feedback.comments[].about': ['worked', 'missing'],
+    'feedback.comments[].text': 'appWords',
+    'feedback.comments[].quote': 'givenWords',
+    'feedback.betterAnswer': 'group',
+    'feedback.betterAnswer[].text': 'appWords',
+    'feedback.betterAnswer[].source': ['answer', 'notes', 'gap'],
+    judgeCallsLeft: 'count',
+  },
+  spendDays: {
+    day: 'day',
+    committedMicros: 'money',
+    recentStarts: 'moment',
+  },
+  spendHolds: {
+    day: 'day',
+    service: 'service',
+    calls: 'count',
+    heldMicros: 'money',
+    settledMicros: 'money',
+    session: 'id',
+    answer: 'id',
+  },
+};
 
-/** Words that judge nobody and only happen to hold one that does. Add one here when it is needed. */
-const HARMLESS = /remark|market|generated|generating|operating|confidential/g;
+/** A tripwire: these whole words catch a careless name, and `KINDS` is the rule. */
+const JUDGEMENTS = new Set(
+  `score scores scored scoring grade grades graded grading rated rating ratings mark marks
+  rank ranks ranked ranking verdict verdicts judgement judgements judgment judgments
+  confidence confident composure calm calmness nerve nerves nervous nervousness
+  anxiety anxious stress stresses stressed panic panicked worry worries worried
+  emotion emotions emotional feeling feelings mood moods sentiment sentiments
+  happy happier happiness personality temperament trait traits charisma attitude`.split(/\s+/),
+);
 
 /**
  * Lists every field a validator lets through, at every depth.
  *
  * @param validator - What to look through.
  * @param path - Where it was found, or nothing at the top of a table.
- * @returns The path of each field, in the notation of `FIELDS`.
+ * @returns The path of each field, in the notation of `FIELDS`, and what the field takes.
  * @throws Error when the validator takes fields it does not name, as `v.any()` and `v.record()` do.
  */
-function listFields(validator: GenericValidator, path = ''): string[] {
+function listFields(validator: GenericValidator, path = ''): [string, GenericValidator][] {
   switch (validator.kind) {
     case 'object':
       return Object.entries<GenericValidator>(validator.fields).flatMap(([name, field]) => {
         const at = path === '' ? name : `${path}.${name}`;
-        return [at, ...listFields(field, at)];
+        return [[at, field], ...listFields(field, at)];
       });
     case 'array':
       return listFields(validator.element, `${path}[]`);
@@ -148,32 +167,103 @@ function listFields(validator: GenericValidator, path = ''): string[] {
 }
 
 /**
+ * Lists the single values a field can hold, taking lists and unions apart.
+ *
+ * @param validator - What the field takes.
+ */
+function listValues(validator: GenericValidator): GenericValidator[] {
+  switch (validator.kind) {
+    case 'array':
+      return listValues(validator.element);
+    case 'union':
+      return (validator.members as GenericValidator[]).flatMap(listValues);
+    default:
+      return [validator];
+  }
+}
+
+/**
+ * Says what is wrong with the kind a field was given.
+ *
+ * @param field - What the field takes.
+ * @param fact - What `FIELDS` says it is.
+ * @returns What is wrong, or null when the field is what it is said to be.
+ */
+function findFault(field: GenericValidator, fact: Fact | undefined): string | null {
+  if (fact === undefined) {
+    return 'has no kind';
+  }
+  const kind = typeof fact === 'string' ? fact : 'choice';
+  if (!Object.hasOwn(KINDS, kind)) {
+    return `has the kind "${kind}", which is not in the set`;
+  }
+  const wrong = listValues(field).find((value) => value.kind !== KINDS[kind]);
+  return wrong ? `is a ${kind}, which is never a v.${wrong.kind}()` : null;
+}
+
+/**
+ * Lists the words of each fixed choice.
+ *
+ * @param fields - Fields, as `listFields` gives them.
+ * @returns The path of each field that takes a literal, and every literal it takes.
+ */
+function listChoices(fields: [string, GenericValidator][]): Record<string, unknown[]> {
+  const choices = fields.map(([path, field]) => [
+    path,
+    listValues(field).flatMap((value) => (value.kind === 'literal' ? [value.value] : [])),
+  ]);
+  return Object.fromEntries(choices.filter(([, words]) => words?.length));
+}
+
+/**
  * Tells whether a name holds one of the words of `JUDGEMENTS`.
  *
  * @param name - The name of a table, or the path of a field.
  */
 function isJudgement(name: string): boolean {
-  // Word by word, so that `errorAtEdge` does not read as "rated".
-  const words = name.match(/[A-Z]?[a-z]+|[A-Z]+/g) ?? [];
-  return words
-    .map((word) => word.toLowerCase().replaceAll(HARMLESS, ' '))
-    .some((word) => JUDGEMENTS.some((one) => word.includes(one)));
+  // A run of capitals leaves its last one to the word after it: `AIScore` is "AI" and "Score".
+  const words = name.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+/g) ?? [];
+  return words.some((word) => JUDGEMENTS.has(word.toLowerCase()));
 }
 
 describe('the tables', () => {
+  const tables = Object.entries(schema.tables).map(([table, definition]) => ({
+    table,
+    fields: listFields(definition.validator),
+    facts: FIELDS[table] ?? {},
+  }));
+
   it('hold these fields and no others, at every depth', () => {
-    const tables = Object.entries(schema.tables).map(([table, definition]) => [
+    const names = tables.map(({ table, fields }) => [table, fields.map(([path]) => path).sort()]);
+    const known = Object.entries(FIELDS).map(([table, facts]) => [
       table,
-      listFields(definition.validator).sort(),
+      Object.keys(facts).sort(),
     ]);
 
-    expect(Object.fromEntries(tables)).toEqual(FIELDS);
+    expect(Object.fromEntries(names)).toEqual(Object.fromEntries(known));
+  });
+
+  it('hold only fields of a known kind of fact', () => {
+    const faults = tables.flatMap(({ table, fields, facts }) =>
+      fields.flatMap(([path, field]) => {
+        const fault = findFault(field, facts[path]);
+        return fault ? [`${table}.${path} ${fault}`] : [];
+      }),
+    );
+
+    expect(faults).toEqual([]);
+  });
+
+  it.each(tables)('hold these fixed choices and no others, in $table', ({ fields, facts }) => {
+    const known = Object.entries(facts).filter(([, fact]) => typeof fact !== 'string');
+
+    expect(listChoices(fields)).toEqual(Object.fromEntries(known));
   });
 
   it('hold no judging word in a name', () => {
-    const names = Object.entries(schema.tables).flatMap(([table, definition]) => [
+    const names = tables.flatMap(({ table, fields }) => [
       table,
-      ...listFields(definition.validator).map((field) => `${table}.${field}`),
+      ...fields.map(([path]) => `${table}.${path}`),
     ]);
 
     expect(names.filter(isJudgement)).toEqual([]);
@@ -181,51 +271,23 @@ describe('the tables', () => {
 });
 
 describe('the search for fields', () => {
-  it('finds a judgement wherever it is put', () => {
+  it('finds a field wherever it is put', () => {
     const planted = v.object({
-      score: v.number(),
-      list: v.array(v.object({ overallScores: v.number() })),
-      maybe: v.optional(v.object({ confidence_level: v.number() })),
-      either: v.union(v.null(), v.object({ stressAtEnd: v.string() })),
-      remarks: v.string(),
+      top: v.number(),
+      list: v.array(v.object({ inList: v.number() })),
+      maybe: v.optional(v.object({ inMaybe: v.number() })),
+      either: v.union(v.null(), v.object({ inEither: v.string() })),
     });
 
-    expect(listFields(planted).filter(isJudgement)).toEqual([
-      'score',
-      'list[].overallScores',
-      'maybe.confidence_level',
-      'either|1.stressAtEnd',
+    expect(listFields(planted).map(([path]) => path)).toEqual([
+      'top',
+      'list',
+      'list[].inList',
+      'maybe',
+      'maybe.inMaybe',
+      'either',
+      'either|1.inEither',
     ]);
-  });
-
-  it.each([
-    'anxious',
-    'composure',
-    'temperament',
-    'scored',
-    'grading',
-    'rated',
-    'verdict',
-    'stresses',
-    'happiness',
-    'calmness',
-    'trait',
-    'confidencescore',
-    'SCOREValue',
-    'marketscore',
-  ])('takes "%s" for a judgement', (name) => {
-    expect(isJudgement(name)).toBe(true);
-  });
-
-  it.each([
-    'remarks',
-    'marketSector',
-    'generatedAt',
-    'operatingHours',
-    'confidentialNotes',
-    'errorAtEdge',
-  ])('does not take "%s" for one', (name) => {
-    expect(isJudgement(name)).toBe(false);
   });
 
   it.each([
@@ -233,6 +295,57 @@ describe('the search for fields', () => {
     { kind: 'record', hides: v.record(v.string(), v.number()) },
   ])('refuses a v.$kind(), which can hold a field of any name', ({ hides }) => {
     expect(() => listFields(v.object({ extra: v.array(hides) }))).toThrow('"extra[]"');
+  });
+});
+
+describe('the kind of a field', () => {
+  it.each<{ field: GenericValidator; fact: string | string[] | undefined; fault: string | null }>([
+    { field: v.number(), fact: 'count', fault: null },
+    { field: v.array(v.number()), fact: 'moment', fault: null },
+    { field: v.union(v.literal('a'), v.literal('b')), fact: ['a', 'b'], fault: null },
+    { field: v.number(), fact: undefined, fault: 'has no kind' },
+    { field: v.number(), fact: 'score', fault: 'has the kind "score", which is not in the set' },
+    { field: v.string(), fact: 'count', fault: 'is a count, which is never a v.string()' },
+    { field: v.string(), fact: ['a'], fault: 'is a choice, which is never a v.string()' },
+    {
+      field: v.union(v.number(), v.literal('unsure')),
+      fact: 'count',
+      fault: 'is a count, which is never a v.literal()',
+    },
+  ])('is checked: $fact, $fault', ({ field, fact, fault }) => {
+    expect(findFault(field, fact as Fact | undefined)).toBe(fault);
+  });
+});
+
+describe('the tripwire', () => {
+  it.each([
+    'score',
+    'overallScores',
+    'confidence_level',
+    'either|1.stressAtEnd',
+    'AIScore',
+    'AIRating',
+    'AIGrade',
+    'AIConfidence',
+    'GPAScore',
+    'STARScore',
+    'SCOREValue',
+    'happier',
+  ])('takes "%s" for a judgement', (name) => {
+    expect(isJudgement(name)).toBe(true);
+  });
+
+  it.each([
+    'upgradedAt',
+    'migratedAt',
+    'bookmarkedAt',
+    'generatedAt',
+    'operatingSystem',
+    'marketName',
+    'remarks',
+    'errorAtEdge',
+  ])('does not take "%s" for one', (name) => {
+    expect(isJudgement(name)).toBe(false);
   });
 });
 
