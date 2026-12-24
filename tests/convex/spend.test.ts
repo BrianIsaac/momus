@@ -32,7 +32,8 @@ type Backend = ReturnType<typeof openBackend>;
 /** One made-up cent, in millionths of a dollar. */
 const CENT = 10_000;
 const NOON = Date.parse('2026-12-24T12:00:00Z');
-const FULL = 'momus has reached what it may spend today. Try again tomorrow.';
+const FULL =
+  'momus has reached what it may spend today. Try again after 00:00 UTC, which is 08:00 in Singapore.';
 const USED_UP = 'This interview has used all it may of one of its services.';
 const ENDED = 'This interview has ended or its two hours are up.';
 
@@ -206,7 +207,7 @@ describe('the cap', () => {
       await expect(backend.mutation(internal.spend.startCall, order)).rejects.toThrow(
         'DAILY_SPEND_CAP_CENTS',
       );
-      await expect(backend.query(api.spend.hasRoom, {})).resolves.toBe(false);
+      await expect(backend.query(api.spend.hasRoom, { day: '2026-12-24' })).resolves.toBe(false);
       expect(await readHolds(backend)).toEqual([]);
     },
   );
@@ -592,6 +593,138 @@ describe('a held call looks again', () => {
   });
 });
 
+describe('any sequence of holds and calls', () => {
+  it('starts no call past the cap of the moment, the day or the end of a session', async () => {
+    const backend = openBackend();
+    // A small generator with a fixed seed, so that a failure can be seen again.
+    let seed = 20261225;
+    const pick = (below: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % below;
+    };
+    const caps = ['1', '1', '1', '1', '0.6', '0.3', '', '0', 'lots'];
+    let cap = '1';
+    const sessions: { id: Id<'sessions'>; endsAt: number }[] = [];
+    const held: { answer: Id<'answers'>; session: (typeof sessions)[number]; worst: number }[] = [];
+    const calls: { ticket: spend.Ticket; day: string; cost: number; isOver: boolean }[] = [];
+    const refused = { cap: 0, room: 0, session: 0 };
+    let brought = 0;
+
+    /** Starts a call by either route and checks the three looks by sums of this test's own. */
+    const start = async (
+      session: (typeof sessions)[number],
+      worst: number,
+      ask: () => Promise<spend.Ticket>,
+    ) => {
+      const day = spend.dayOf(Date.now());
+      const ticket = await ask().catch((error: Error) => {
+        refused.cap += error.message.includes('DAILY_SPEND_CAP_CENTS') ? 1 : 0;
+        refused.room += error.message.includes(FULL) ? 1 : 0;
+        refused.session += error.message.includes(ENDED) ? 1 : 0;
+      });
+      if (ticket) {
+        calls.push({ ticket, day, cost: worst, isOver: false });
+        const spent = calls.filter((call) => call.day === day).reduce((sum, c) => sum + c.cost, 0);
+        expect(Number(cap)).toBeGreaterThan(0);
+        expect(spent).toBeLessThanOrEqual(Number(cap) * CENT);
+        expect(session.endsAt).toBeGreaterThan(Date.now());
+      }
+    };
+
+    for (let step = 0; step < 2500; step += 1) {
+      const session =
+        sessions[sessions.length - 1 - pick(Math.min(Math.max(sessions.length, 1), 3))];
+      const hold = held[held.length - 1 - pick(Math.min(Math.max(held.length, 1), 6))];
+      const action = pick(20);
+      if (action < 2 || !session) {
+        const lasts = 1 + pick(2 * 60 * 60 * 1000);
+        sessions.push({ id: await addSession(backend, lasts), endsAt: Date.now() + lasts });
+      } else if (action < 6 || !hold) {
+        const worst = 1 + pick(300);
+        const answer = await addAnswer(backend, session.id);
+        const order = { service: 'hedra_judge', answer, worst: { outputToken: worst } } as const;
+        await backend.mutation(internal.spend.reserve, { ...order, calls: 1 + pick(10) }).then(
+          () => held.push({ answer, session, worst }),
+          () => {},
+        );
+      } else if (action < 13) {
+        await start(hold.session, hold.worst, async () => {
+          const before = await readHolds(backend);
+          const ticket = await startJudge(backend, hold.answer);
+          brought += before.some(({ _id }) => _id === ticket.hold) ? 0 : 1;
+          return ticket;
+        });
+      } else if (action < 14) {
+        const worst = 1 + pick(300);
+        const order = {
+          service: 'hedra_feedback',
+          answer: hold.answer,
+          worst: { outputToken: worst },
+        } as const;
+        await start(hold.session, worst, () => backend.mutation(internal.spend.startCall, order));
+      } else if (action < 16) {
+        const call = calls[pick(Math.max(calls.length, 1))];
+        if (call && !call.isOver) {
+          call.isOver = true;
+          call.cost = pick(call.cost + 1);
+          const used = { outputToken: call.cost };
+          await backend.mutation(internal.spend.finishCall, { ...call.ticket, used });
+        }
+      } else if (action === 16) {
+        const key = { service: 'hedra_judge', answer: hold.answer } as const;
+        await backend.mutation(internal.spend.close, key);
+      } else if (action === 17) {
+        cap = caps[pick(caps.length)] ?? '1';
+        vi.stubEnv('DAILY_SPEND_CAP_CENTS', cap);
+      } else if (action === 18 && pick(4) === 0 && session.endsAt > Date.now()) {
+        const isDeleted = pick(2) === 0;
+        session.endsAt = Date.now();
+        await backend.run((ctx) =>
+          isDeleted
+            ? ctx.db.delete(session.id)
+            : ctx.db.patch(session.id, { state: { stage: 'finished' } }),
+        );
+      } else {
+        vi.setSystemTime(Date.now() + pick(60 * 60 * 1000));
+      }
+    }
+
+    // That it went everywhere it should have.
+    expect(calls.length).toBeGreaterThan(100);
+    expect(new Set(calls.map(({ day }) => day)).size).toBeGreaterThan(2);
+    expect(brought).toBeGreaterThan(3);
+    expect(Math.min(refused.cap, refused.room, refused.session)).toBeGreaterThan(5);
+  });
+});
+
+describe('removeHolds', () => {
+  it('gives back what was never called, keeps what was, and leaves nothing of the session', async () => {
+    const backend = openBackend();
+    const session = await addSession(backend);
+    const answer = await holdJudge(backend, 15, 100, session);
+    const known = await startJudge(backend, answer);
+    await backend.mutation(internal.spend.finishCall, { ...known, used: { outputToken: 7 } });
+    const underWay = await startJudge(backend, answer);
+    await backend.mutation(internal.spend.startCall, {
+      service: 'firecrawl_scrape',
+      session,
+      worst: { credit: 1 },
+    });
+    const other = await holdJudge(backend, 1, 50);
+
+    await backend.run(async (ctx) => {
+      await spend.removeHolds(ctx, session);
+      await ctx.db.delete(session);
+    });
+
+    expect(await readCommitted(backend)).toBe(7 + 100 + 100 + 50);
+    expect(await readHolds(backend)).toMatchObject([{ answer: other }]);
+    await backend.mutation(internal.spend.finishCall, { ...underWay, used: { outputToken: 1 } });
+    await expect(startJudge(backend, answer)).rejects.toThrow(USED_UP);
+    expect(await readCommitted(backend)).toBe(7 + 100 + 100 + 50);
+  });
+});
+
 describe('the limits for one session', () => {
   const perAnswer: { service: Service; calls: number; worst: Amounts }[] = [
     { service: 'hedra_judge', calls: 15, worst: { outputToken: 1 } },
@@ -768,18 +901,27 @@ describe('a price', () => {
 });
 
 describe('spend.hasRoom', () => {
-  it('says whether anything is left today, and never how much', async () => {
+  it('says whether anything is left on a day, and never how much', async () => {
     const backend = openBackend();
-    await expect(backend.query(api.spend.hasRoom, {})).resolves.toBe(true);
+    const ask = () => backend.query(api.spend.hasRoom, { day: '2026-12-24' });
+    await expect(ask()).resolves.toBe(true);
 
     await holdJudge(backend, 1, CENT - 1);
-    await expect(backend.query(api.spend.hasRoom, {})).resolves.toBe(true);
+    await expect(ask()).resolves.toBe(true);
 
     await holdJudge(backend, 1, 1);
-    await expect(backend.query(api.spend.hasRoom, {})).resolves.toBe(false);
+    await expect(ask()).resolves.toBe(false);
+  });
 
-    vi.setSystemTime(NOON + 24 * 60 * 60 * 1000);
-    await expect(backend.query(api.spend.hasRoom, {})).resolves.toBe(true);
+  it('goes by the day it is asked about and never by the clock, which cannot wake a query', async () => {
+    const backend = openBackend();
+    await holdJudge(backend, 1, CENT);
+
+    for (const now of [NOON, NOON + 24 * 60 * 60 * 1000]) {
+      vi.setSystemTime(now);
+      await expect(backend.query(api.spend.hasRoom, { day: '2026-12-24' })).resolves.toBe(false);
+      await expect(backend.query(api.spend.hasRoom, { day: '2026-12-25' })).resolves.toBe(true);
+    }
   });
 
   it('is the only part of the cap a page can reach', () => {

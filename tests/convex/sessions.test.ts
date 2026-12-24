@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../../convex/_generated/api';
 import { hashSecret } from '../../convex/lib/owner';
 import schema from '../../convex/schema';
+import { writeDay } from '../../convex/spend';
 import type { InterviewState, QuestionStep } from '../../shared/interview/types';
 import { SESSION_LIFETIME_MS } from '../../shared/interview/types';
 import { modules } from './modules';
@@ -156,6 +157,48 @@ describe('the sessions started in an hour', () => {
     });
 
     await expect(backend.action(api.sessions.start, {})).rejects.toThrow(TOO_MANY);
+  });
+
+  describe('leave their times', () => {
+    const noon = Date.parse('2026-12-24T12:00:00Z');
+    const midnight = Date.parse('2026-12-25T00:00:00Z');
+
+    /**
+     * Lists the times of starting that are kept, by day.
+     *
+     * @param backend - Where to look.
+     */
+    async function readStarts(backend: Awaited<ReturnType<typeof startSession>>['backend']) {
+      const days = await backend.run((ctx) => ctx.db.query('spendDays').collect());
+      return Object.fromEntries(days.map(({ day, recentStarts }) => [day, recentStarts]));
+    }
+
+    it('until they are an hour old and something else is written for the day', async () => {
+      vi.useFakeTimers({ now: noon, toFake: ['Date'] });
+      const { backend } = await startSession();
+      vi.setSystemTime(noon + 30 * MINUTE);
+      await startMany(backend, 1);
+      vi.setSystemTime(noon + 60 * MINUTE);
+
+      await backend.run((ctx) => writeDay(ctx, '2026-12-24', { committedMicros: 5 }));
+
+      expect(await readStarts(backend)).toEqual({ '2026-12-24': [noon + 30 * MINUTE] });
+    });
+
+    it('on the newest day alone', async () => {
+      vi.useFakeTimers({ now: midnight - 90 * MINUTE, toFake: ['Date'] });
+      const { backend } = await startSession();
+      vi.setSystemTime(midnight - 10 * MINUTE);
+      await startMany(backend, 1);
+      vi.setSystemTime(midnight + 10 * MINUTE);
+
+      await backend.run((ctx) => writeDay(ctx, '2026-12-25', { committedMicros: 5 }));
+
+      expect(await readStarts(backend)).toEqual({
+        '2026-12-24': [],
+        '2026-12-25': [midnight - 10 * MINUTE],
+      });
+    });
   });
 
   it('are not passed when many ask at once', async () => {
