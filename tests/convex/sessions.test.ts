@@ -95,6 +95,27 @@ describe('sessions.start', () => {
     ]);
     expect(JSON.stringify(rows)).not.toContain(secret);
   });
+
+  it.each([
+    ['nothing stated', {}, 'Missing required field `microphone`'],
+    ['a no', { microphone: false }, 'Expected `true`, got `false`'],
+    ['a yes in a word', { microphone: 'true' }, 'Expected `true`, got '],
+    ['a yes as a number', { microphone: 1 }, 'Expected `true`, got '],
+    ['null', { microphone: null }, 'Expected `true`, got '],
+    ['a yes to the camera alone', { camera: true }, '`microphone`'],
+    ['a field more than the yes', { microphone: true, camera: true }, 'Unexpected field `camera`'],
+  ])('refuses %s, and writes no row', async (_title, args, why) => {
+    const backend = convexTest(schema, modules);
+
+    await expect(backend.action(api.sessions.start, args as never)).rejects.toThrow(why);
+
+    expect(
+      await backend.run(async (ctx) => [
+        ...(await ctx.db.query('sessions').collect()),
+        ...(await ctx.db.query('spendDays').collect()),
+      ]),
+    ).toEqual([]);
+  });
 });
 
 describe('the sessions started in an hour', () => {
@@ -209,6 +230,22 @@ describe('the sessions started in an hour', () => {
     );
 
     expect(asked.filter(({ status }) => status === 'fulfilled')).toHaveLength(19);
+  });
+
+  it('are counted after the yes is asked for, so a refused one takes no place', async () => {
+    const backend = convexTest(schema, modules);
+    const startWithoutYes = () => backend.action(api.sessions.start, {} as never);
+    const missing = 'Missing required field `microphone`';
+    for (let refused = 0; refused < 21; refused += 1) {
+      await expect(startWithoutYes()).rejects.toThrow(missing);
+    }
+
+    await startMany(backend, 20);
+
+    await expect(backend.action(api.sessions.start, { microphone: true })).rejects.toThrow(
+      TOO_MANY,
+    );
+    await expect(startWithoutYes()).rejects.toThrow(missing);
   });
 
   it('do not need a cap, and leave what is committed alone', async () => {
