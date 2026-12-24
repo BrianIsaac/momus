@@ -108,6 +108,18 @@ describe('a call to Firecrawl', () => {
 
   it.each<[string, string, string | undefined, () => Promise<Response>]>([
     ['is refused', 'call_refused', '402', async () => json({ error: WORDS }, 402)],
+    [
+      'is answered by Firecrawl with its own timeout',
+      'call_timed_out',
+      '408',
+      async () => json({ success: false, code: 'SCRAPE_TIMEOUT', error: WORDS }, 408),
+    ],
+    [
+      'takes too long for the gateway of Firecrawl',
+      'call_timed_out',
+      '504',
+      async () => new Response(`<html>${WORDS}</html>`, { status: 504 }),
+    ],
     ['is refused in words', 'call_refused', undefined, async () => reply({}, WORDS, false)],
     [
       'finds nobody',

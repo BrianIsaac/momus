@@ -214,6 +214,18 @@ describe('a failure to get a token', () => {
       async () => new Response(`${WORDS} ${KEY}`, { status: 401 }),
     ],
     [
+      'a timeout of AssemblyAI',
+      'call_timed_out',
+      '408',
+      async () => Response.json({ error: `${WORDS} ${KEY}` }, { status: 408 }),
+    ],
+    [
+      'a timeout of the gateway of AssemblyAI',
+      'call_timed_out',
+      '504',
+      async () => new Response(`${WORDS} ${KEY}`, { status: 504 }),
+    ],
+    [
       'an unreachable host',
       'call_unreachable',
       undefined,

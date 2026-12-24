@@ -57,6 +57,18 @@ describe('postJson', () => {
       async () => Promise.reject(new TypeError(WORDS)),
       'could not be reached.',
     ],
+    [
+      'timeout',
+      408,
+      async () => new Response(WORDS, { status: 408 }),
+      'did not reply in time (408).',
+    ],
+    [
+      'timeout',
+      504,
+      async () => new Response(WORDS, { status: 504 }),
+      'did not reply in time (504).',
+    ],
     ['unreadable', 200, async () => new Response(WORDS), 'gave a reply that cannot be read (200).'],
   ])('says that a call was %s, and nothing of what was said', async (kind, status, does, why) => {
     vi.useFakeTimers();
