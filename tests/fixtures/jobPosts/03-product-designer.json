@@ -1,0 +1,49 @@
+{
+  "made": "Written by hand. The company does not exist, and no model wrote the reply.",
+  "company": "Larkspur Energy",
+  "round": "technical",
+  "post": "Product Designer (contract, 6 months)\nLarkspur Energy\n\nOur app shows people what their heating costs. Half of them never open it twice.\nWe need a designer who finds out why, and then changes it.\n\n1. Run interviews with customers every week\n2. Turn what you hear into flows that we can test within days\n3. Work beside four engineers, in the open\n\nAccessibility is not an extra here.\nFigma",
+  "notes": "",
+  "reply": {
+    "questions": [
+      {
+        "text": "Half of the people never come back to this app. How would you find out why?",
+        "asks": ["specifics"],
+        "because": "Half of them never open it twice."
+      },
+      {
+        "text": "Tell me about something a customer said that changed your design.",
+        "asks": ["ownPart", "specifics", "result"],
+        "because": "Run interviews with customers every week"
+      },
+      {
+        "text": "Which choice did you make for accessibility that cost you something?",
+        "asks": ["ownPart", "specifics"],
+        "because": "Accessibility is not an extra here."
+      },
+      {
+        "text": "How do you keep a Figma file usable for four engineers?",
+        "asks": ["specifics"],
+        "because": "Figma"
+      }
+    ]
+  },
+  "kept": [
+    {
+      "text": "Half of the people never come back to this app. How would you find out why?",
+      "because": "Half of them never open it twice."
+    },
+    {
+      "text": "Tell me about something a customer said that changed your design.",
+      "because": "Run interviews with customers every week"
+    },
+    {
+      "text": "Which choice did you make for accessibility that cost you something?",
+      "because": "Accessibility is not an extra here."
+    },
+    {
+      "text": "How do you keep a Figma file usable for four engineers?",
+      "because": "Figma"
+    }
+  ]
+}
