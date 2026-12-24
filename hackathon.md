@@ -63,7 +63,8 @@ The backend now keeps interview sessions with their questions and answers. A ran
 secret, given to the page once, opens a session for two hours, and the backend keeps
 only its SHA-256 (`convex/sessions.ts`, `convex/lib/owner.ts`). The page has a screen for
 each step from consent to finished, all placeholders that say "This screen is not
-built yet.", and a reload comes back to the same step (`src/App.tsx`, `src/screens/`,
+built yet.", and once consent has been given a reload comes back to the same step
+(`src/App.tsx`, `src/screens/`,
 `src/session/useSession.ts`). It follows the session instead of the health query, so
 `src/BackendStatus.tsx` is gone, and the backend functions are tested in memory, not on
 a deployment (`tests/convex/`). Convex features: schema, indexes, queries, mutations,
