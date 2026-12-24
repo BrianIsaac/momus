@@ -18,6 +18,7 @@ import type * as health from "../health.js";
 import type * as lib_owner from "../lib/owner.js";
 import type * as questions from "../questions.js";
 import type * as sessions from "../sessions.js";
+import type * as spend from "../spend.js";
 
 /**
  * A utility for referencing Convex functions in your app's API.
@@ -33,6 +34,7 @@ declare const fullApi: ApiFromModules<{
   "lib/owner": typeof lib_owner;
   questions: typeof questions;
   sessions: typeof sessions;
+  spend: typeof spend;
 }>;
 export declare const api: FilterApi<
   typeof fullApi,
