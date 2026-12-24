@@ -4,6 +4,7 @@ import { MAX_QUESTIONS } from '../shared/interview/types';
 import type { Doc } from './_generated/dataModel';
 import { internalMutation, type MutationCtx, mutation, query } from './_generated/server';
 import { findSession, requireSession } from './lib/owner';
+import { toRedacted } from './lib/redacted';
 import { questionFields } from './schema';
 
 const newQuestion = v.object(questionFields);
@@ -51,7 +52,13 @@ export const list = query({
   },
 });
 
-/** Writes the questions of a session that is being prepared, which makes it ready. */
+/**
+ * Writes the questions of a session that is being prepared, which makes it ready.
+ *
+ * Names and contact details are removed from each text here, as far as they can be found, whatever
+ * the caller has removed already: a quote that is put together from two lines can show a name that
+ * neither line did.
+ */
 export const write = internalMutation({
   args: { session: v.id('sessions'), questions: v.array(newQuestion) },
   returns: v.null(),
@@ -60,7 +67,15 @@ export const write = internalMutation({
     if (!session) {
       throw new ConvexError('This interview has ended or its two hours are up.');
     }
-    await writeQuestions(ctx, session, questions);
+    await writeQuestions(
+      ctx,
+      session,
+      questions.map(({ text, because, ...rest }) => ({
+        ...rest,
+        text: toRedacted(text),
+        because: toRedacted(because),
+      })),
+    );
     return null;
   },
 });
