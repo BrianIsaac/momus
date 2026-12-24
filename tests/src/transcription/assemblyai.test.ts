@@ -591,6 +591,60 @@ describe('the report of a connection that fails for good', () => {
     expect(reports[0]).not.toMatch(/Bronagh|token [12]/);
   });
 
+  describe.each<[string, () => Promise<unknown>]>([
+    ['drops', async () => socket().drop()],
+    ['closes with the code 1000', async () => socket().drop(1000)],
+    ['closes because it is refused', async () => socket().drop(1008)],
+    ['sends an error', async () => socket().tell({ type: 'Error', error_code: 3005 })],
+    ['stays silent for ten seconds', async () => vi.advanceTimersByTimeAsync(10_000)],
+  ])('of the first one, when it %s after the answer is ended', (_, fail) => {
+    it.each([
+      ['with speech not yet heard', 600, 'The last words may be missing. You can type them.'],
+      ['with every word heard', 0, null],
+    ])('leaves once %s, and no second one is tried', async (_case, unheardMs, problem) => {
+      await open();
+      await hear(300);
+      socket().tell(turn(0, WORDS));
+      await hear(unheardMs);
+      void stream.finish();
+      expect(latest()?.phase).toBe('ending');
+      await fail();
+      expect(latest()).toMatchObject({ phase: 'over', problem });
+
+      const reports = await readReports();
+      expect(reports).toHaveLength(1);
+      expect(reports[0]).toContain('"tags":{"code":"transcription_lost"}');
+      expect(reports[0]).not.toMatch(/Bronagh|token [12]/);
+      expect(requestToken).toHaveBeenCalledTimes(1);
+      expect(FakeSocket.made).toHaveLength(1);
+    });
+  });
+
+  it('leaves once when the first one is not made in the ten seconds after the answer is ended', async () => {
+    let give = (_token: string): void => {};
+    requestToken.mockReturnValue(
+      new Promise((resolve) => {
+        give = resolve;
+      }),
+    );
+    stream.connect();
+    await hear(600);
+    void stream.finish();
+    await vi.advanceTimersByTimeAsync(2000);
+    give('token 1');
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(latest()).toMatchObject({
+      phase: 'over',
+      problem: 'The last words may be missing. You can type them.',
+    });
+
+    const reports = await readReports();
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toContain('"tags":{"code":"transcription_lost"}');
+    expect(reports[0]).not.toMatch(/token 1/);
+    expect(FakeSocket.made).toHaveLength(1);
+  });
+
   it.each<[string, () => Promise<unknown>]>([
     [
       'drops once and is made again',
@@ -618,12 +672,31 @@ describe('the report of a connection that fails for good', () => {
       },
     ],
     [
-      'drops for the first time after the answer is ended',
+      'ends in the ordinary way after the answer is ended',
       async () => {
         await open();
         await hear(600);
         void stream.finish();
-        socket().drop();
+        socket().tell(TERMINATION);
+      },
+    ],
+    [
+      'has used its time for the first time after the answer is ended',
+      async () => {
+        await open();
+        await hear(600);
+        void stream.finish();
+        socket().drop(3008);
+      },
+    ],
+    [
+      'was never asked for, because no first token came after the answer was ended',
+      async () => {
+        requestToken.mockReturnValue(new Promise(() => {}));
+        stream.connect();
+        await hear(600);
+        void stream.finish();
+        await vi.advanceTimersByTimeAsync(10_000);
       },
     ],
     [
