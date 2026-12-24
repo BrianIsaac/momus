@@ -6,9 +6,7 @@ import { action, internalMutation, type MutationCtx, mutation, query } from './_
 import { openAnswer } from './answers';
 import { findSession, hashSecret, makeSecret, requireSession } from './lib/owner';
 import { finishedState, interviewState, liveState, round } from './schema';
-import { dayOf, findDay, writeDay } from './spend';
-
-const HOUR_MS = 60 * 60 * 1000;
+import { dayOf, listRecentStarts, writeDay } from './spend';
 
 /** The most sessions that may be started in any hour, by everybody together. */
 const MAX_STARTS_PER_HOUR = 20;
@@ -112,25 +110,18 @@ export const move = mutation({
 /**
  * Counts a session that is being started among those of the last hour.
  *
- * The starts are kept with the days of spending, where they outlive the sessions. An hour can begin
- * on the day before, so that day is read too.
+ * The starts are kept with the newest day of spending, where they outlive the sessions.
  *
  * @param ctx - The mutation that is running.
  * @throws ConvexError when as many as are allowed have been started already.
  */
 async function countStart(ctx: MutationCtx): Promise<void> {
-  const now = Date.now();
-  const hourAgo = now - HOUR_MS;
-  const listRecent = async (day: string): Promise<number[]> =>
-    ((await findDay(ctx, day))?.recentStarts ?? []).filter((start) => start > hourAgo);
-  const today = dayOf(now);
-  const dayBefore = dayOf(hourAgo);
-  const recent = await listRecent(today);
-  const earlier = dayBefore === today ? [] : await listRecent(dayBefore);
-  if (earlier.length + recent.length >= MAX_STARTS_PER_HOUR) {
+  const recent = await listRecentStarts(ctx);
+  if (recent.length >= MAX_STARTS_PER_HOUR) {
     throw new ConvexError(
       'Many interviews have been started in the last hour. Try again a little later.',
     );
   }
-  await writeDay(ctx, today, { recentStarts: [...recent, now] });
+  const now = Date.now();
+  await writeDay(ctx, dayOf(now), { recentStarts: [...recent, now] });
 }

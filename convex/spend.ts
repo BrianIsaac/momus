@@ -10,6 +10,7 @@ import { service } from './schema';
 declare const process: { readonly env: Readonly<Record<string, string | undefined>> };
 
 const MICROS_PER_CENT = 10_000;
+const HOUR_MS = 60 * 60 * 1000;
 
 /** How often a service may be called for one answer or one session. */
 interface Limit {
@@ -75,17 +76,18 @@ const ticket = v.object({ hold: v.id('spendHolds'), call: v.number() });
 export type Ticket = Infer<typeof ticket>;
 
 /**
- * Says whether anything may still be spent today. It never says how much.
+ * Says whether anything may still be spent on a day. It never says how much.
  *
- * True does not promise that the next call fits. That is settled when the call is held.
+ * The page names the day in UTC, such as `2026-12-24`, because a query is not run again when time
+ * passes: an answer about "today" could outlive the day. True does not promise that the next call
+ * fits. That is settled when the call is started.
  */
 export const hasRoom = query({
-  args: {},
+  args: { day: v.string() },
   returns: v.boolean(),
-  handler: async (ctx) => {
+  handler: async (ctx, { day }) => {
     const cap = readCap(process.env.DAILY_SPEND_CAP_CENTS);
-    const day = await findDay(ctx, dayOf(Date.now()));
-    return cap !== null && (day?.committedMicros ?? 0) < cap;
+    return cap !== null && ((await findDay(ctx, day))?.committedMicros ?? 0) < cap;
   },
 });
 
@@ -199,10 +201,31 @@ export async function findDay(
 }
 
 /**
+ * Finds the last day anything is kept about.
+ *
+ * @param ctx - The query or mutation that is running.
+ */
+async function findNewestDay(ctx: Pick<QueryCtx, 'db'>): Promise<Doc<'spendDays'> | null> {
+  return await ctx.db.query('spendDays').withIndex('by_day').order('desc').first();
+}
+
+/**
+ * Lists when the sessions of the last hour were started. The newest day alone keeps these times.
+ *
+ * @param ctx - The query or mutation that is running.
+ */
+export async function listRecentStarts(ctx: Pick<QueryCtx, 'db'>): Promise<number[]> {
+  return keepRecent((await findNewestDay(ctx))?.recentStarts ?? []);
+}
+
+/**
  * Changes what is kept about one day, which starts empty.
  *
+ * Every write drops the times of starting that are more than an hour old. A new day takes the rest
+ * over from the day before, so that no older day keeps any.
+ *
  * @param ctx - The mutation that is running.
- * @param day - The day in UTC.
+ * @param day - Today in UTC, or an earlier day that is kept already.
  * @param change - The fields to change.
  */
 export async function writeDay(
@@ -212,9 +235,44 @@ export async function writeDay(
 ): Promise<void> {
   const row = await findDay(ctx, day);
   if (row) {
-    await ctx.db.patch(row._id, change);
-  } else {
-    await ctx.db.insert('spendDays', { day, committedMicros: 0, recentStarts: [], ...change });
+    await ctx.db.patch(row._id, { recentStarts: keepRecent(row.recentStarts), ...change });
+    return;
+  }
+  const newest = await findNewestDay(ctx);
+  const recentStarts = keepRecent(newest?.recentStarts ?? []);
+  if (newest) {
+    await ctx.db.patch(newest._id, { recentStarts: [] });
+  }
+  await ctx.db.insert('spendDays', { day, committedMicros: 0, recentStarts, ...change });
+}
+
+/**
+ * Drops the times that are an hour old or more.
+ *
+ * @param starts - When sessions were started.
+ */
+function keepRecent(starts: readonly number[]): number[] {
+  const hourAgo = Date.now() - HOUR_MS;
+  return starts.filter((start) => start > hourAgo);
+}
+
+/**
+ * Settles and deletes every hold of a session, for the mutation that deletes the session.
+ *
+ * What was held for calls that were never made is given back to its day. A call that was made stays
+ * in the total of its day: at its cost, or at its worst case if that is not known yet, for good.
+ *
+ * @param ctx - The mutation that is running.
+ * @param session - The session.
+ */
+export async function removeHolds(ctx: MutationCtx, session: Id<'sessions'>): Promise<void> {
+  const holds = await ctx.db
+    .query('spendHolds')
+    .withIndex('by_session', (q) => q.eq('session', session))
+    .collect();
+  for (const hold of holds) {
+    await changeHold(ctx, hold, {}, true);
+    await ctx.db.delete(hold._id);
   }
 }
 
@@ -287,7 +345,9 @@ async function takeRoom(ctx: MutationCtx, micros: number): Promise<string> {
   const today = dayOf(Date.now());
   const committedMicros = ((await findDay(ctx, today))?.committedMicros ?? 0) + micros;
   if (committedMicros > cap) {
-    throw new ConvexError('momus has reached what it may spend today. Try again tomorrow.');
+    throw new ConvexError(
+      'momus has reached what it may spend today. Try again after 00:00 UTC, which is 08:00 in Singapore.',
+    );
   }
   if (micros > 0) {
     await writeDay(ctx, today, { committedMicros });

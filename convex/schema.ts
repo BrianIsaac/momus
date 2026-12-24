@@ -132,13 +132,19 @@ export default defineSchema({
     day: v.string(),
     /** Every hold of the day: at its worst case until it is settled, then at its true cost. */
     committedMicros: v.number(),
-    /** When the last hour's sessions started. Kept here because a finished session is deleted. */
+    /**
+     * When the last hour's sessions started. Kept here because a finished session is deleted. Only
+     * the newest day has any, and every write to it drops those that are more than an hour old.
+     */
     recentStarts: v.array(v.number()),
   }).index('by_day', ['day']),
 
   /** Room kept in a day's cap for one or more calls of one kind. `convex/spend.ts` alone writes it. */
   spendHolds: defineTable({
-    /** The day whose cap it counts against, even when it is settled on a later one. */
+    /**
+     * The day whose cap it counts against, even when it is settled on a later one. Calls that are
+     * left when the next is made on a later day go into a new hold, of that day.
+     */
     day: v.string(),
     service,
     /** How many calls it covers. */
