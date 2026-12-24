@@ -820,6 +820,40 @@ describe('what earlier replies found', () => {
     expect(unsure.asked.map(({ at }) => at)).toEqual([24_800, 29_800, 34_800]);
   });
 
+  it('does not keep a quote nobody had said, even if somebody says it later', () => {
+    const driver = new Driver(
+      (call) => ({
+        outcome: { said: { ...NOTHING_SAID, specifics: call === 1 ? 'part6x1' : null } },
+        after: 400,
+      }),
+      400,
+      ['specifics'],
+    );
+    breathe(driver, 5_000, 7, 790);
+
+    expect(driver.engine.counts.quotesNotFound).toBe(1);
+    expect(driver.asked.map(({ at }) => at)).toEqual([29_800, 34_800, 39_800]);
+  });
+
+  it('counts from the last place a result was said, whichever reply quoted it', () => {
+    const replies = [
+      { ...ALL_SAID_IN_WORDS, specifics: null, result: 'word99' },
+      { ...ALL_SAID_IN_WORDS, result: 'word10' },
+    ];
+    const driver = new Driver((call) => ({
+      outcome: { said: replies[call - 1] ?? NOTHING_SAID },
+      after: 400,
+    }));
+    const first = speak(0, 60_000, 100);
+    const second = [...first, ...speak(60_800, 80_000, 20, 'more')];
+    driver.pause(first, 60_790);
+    driver.pause(second, 80_790);
+    driver.pause([...second, ...speak(80_800, 91_000, 19, 'last')], 94_000);
+
+    expect(driver.asked.map(({ at }) => at)).toEqual([60_600, 80_600]);
+    expect(driver.nudges).toEqual([]);
+  });
+
   it('asks for no part that an earlier reply found, though a later one says it is unsaid', () => {
     const driver = new Driver((call) => ({
       outcome: { said: call === 1 ? { ...NOTHING_SAID, ...OWN_PART, ...RESULT } : NOTHING_SAID },
