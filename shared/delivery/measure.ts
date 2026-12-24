@@ -3,7 +3,7 @@ import type { Span, Word } from '../nudge/types.ts';
 import { FILLERS, HEDGES } from './wordLists.ts';
 
 /** A silence longer than this is not speaking time. */
-const LONGEST_BREATH_MS = 1000;
+export const LONGEST_BREATH_MS = 1000;
 
 /** A silence this long or longer is a pause. */
 export const PAUSE_MS = 2000;
