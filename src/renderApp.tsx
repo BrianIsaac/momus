@@ -2,25 +2,25 @@ import { ConvexProvider, ConvexReactClient } from 'convex/react';
 import { type ReactElement, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { App } from './App';
-import { BackendStatus } from './BackendStatus';
 import { type PageEnv, readConvexUrl } from './config';
 
 /**
- * Builds the page, connected to the backend when its address is usable.
+ * Builds the page, with a client for the backend when its address is usable.
  *
  * @param env - The settings the page was built with.
- * @returns The page. Without a usable address it says which setting to put right.
+ * @returns The page. Without a usable address, the way to the interview says which setting to put
+ *   right, and the rest works.
  */
 function buildPage(env: PageEnv): ReactElement {
   let url: string;
   try {
     url = readConvexUrl(env);
   } catch (error) {
-    return <App status={<p>{error instanceof Error ? error.message : String(error)}</p>} />;
+    return <App problem={error instanceof Error ? error.message : String(error)} />;
   }
   return (
     <ConvexProvider client={new ConvexReactClient(url)}>
-      <App status={<BackendStatus />} />
+      <App problem={null} />
     </ConvexProvider>
   );
 }
