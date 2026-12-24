@@ -3,11 +3,18 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { App } from '../../src/App';
 
-beforeEach(() => {
+/**
+ * Adds a sheet to the page.
+ *
+ * @param css - The text of the sheet.
+ */
+function addSheet(css: string): void {
   const sheet = document.createElement('style');
-  sheet.textContent = readFileSync('src/styles.css', 'utf8');
+  sheet.textContent = css;
   document.head.append(sheet);
-});
+}
+
+beforeEach(() => addSheet(readFileSync('src/styles.css', 'utf8')));
 
 afterEach(() => {
   cleanup();
@@ -32,9 +39,38 @@ function listOutlines(rules: CSSRuleList, parent = ''): string[] {
   });
 }
 
+/** Lists every rule of the page's sheets that draws an outline, at every depth. */
+function listAllOutlines(): string[] {
+  return Array.from(document.styleSheets).flatMap((sheet) => listOutlines(sheet.cssRules));
+}
+
+/**
+ * Lists the rules that ring an element after a mouse click, when a browser holds `:focus` to be true
+ * and `:focus-visible` false. jsdom takes the second for the first.
+ *
+ * @param element - The element that has the focus.
+ */
+function listMouseRings(element: HTMLElement): string[] {
+  return listAllOutlines().filter((selector) =>
+    element.matches(selector.replaceAll(':focus-visible', ':not(*)')),
+  );
+}
+
+/** Draws the page where a browser does: in the root element of the body that `index.html` gives it. */
+function drawPage(): void {
+  const page = new DOMParser().parseFromString(readFileSync('index.html', 'utf8'), 'text/html');
+  document.documentElement.lang = page.documentElement.lang;
+  document.body.replaceChildren(...page.body.children);
+  const container = document.getElementById('root');
+  if (!container) {
+    throw new Error('index.html has no element with the id "root".');
+  }
+  render(<App problem="The address is missing." />, { container });
+}
+
 /** Opens the sample with a click, which puts the focus on its heading. */
 function openSample(): HTMLElement {
-  render(<App problem="The address is missing." />);
+  drawPage();
   fireEvent.click(screen.getByRole('button', { name: 'See the sample' }));
   const heading = screen.getByRole('heading', { name: 'Sample' });
   expect(document.activeElement).toBe(heading);
@@ -42,7 +78,7 @@ function openSample(): HTMLElement {
 }
 
 it('shows where the focus is, on a button and on the heading of a new screen', () => {
-  render(<App problem="The address is missing." />);
+  drawPage();
   const button = screen.getByRole('button', { name: 'See the sample' });
   button.focus();
   expect(getComputedStyle(button).outlineStyle).toBe('solid');
@@ -53,13 +89,16 @@ it('shows where the focus is, on a button and on the heading of a new screen', (
 
 it('gives the heading its ring by :focus-visible and by no other rule', () => {
   const heading = openSample();
-  const outlines = Array.from(document.styleSheets).flatMap((sheet) =>
-    listOutlines(sheet.cssRules),
-  );
 
-  expect(outlines.filter((selector) => heading.matches(selector))).not.toEqual([]);
-
-  // jsdom takes `:focus-visible` for `:focus`. After a mouse click a browser holds only the second.
-  const afterMouse = outlines.map((selector) => selector.replaceAll(':focus-visible', ':not(*)'));
-  expect(afterMouse.filter((selector) => heading.matches(selector))).toEqual([]);
+  expect(listAllOutlines().filter((selector) => heading.matches(selector))).not.toEqual([]);
+  expect(listMouseRings(heading)).toEqual([]);
 });
+
+it.each(['h1:focus', '#root h1:focus', 'body > #root > .page h1:focus', ':lang(en) h1:focus'])(
+  'would see a ring drawn by "%s"',
+  (selector) => {
+    addSheet(`${selector} { outline: 3px solid var(--focus); }`);
+
+    expect(listMouseRings(openSample())).toEqual([selector]);
+  },
+);
