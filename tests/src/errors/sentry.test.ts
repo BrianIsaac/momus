@@ -90,7 +90,7 @@ describe('startReporting', () => {
       { event_id: lines[2].event_id, sent_at: expect.any(String) },
       { type: 'event' },
       {
-        event_id: expect.stringMatching(/^[0-9a-f]{32}$/),
+        event_id: expect.stringMatching(/^[0-9a-f]{12}4[0-9a-f]{3}8[0-9a-f]{15}$/),
         timestamp: expect.any(Number),
         platform: 'javascript',
         level: 'error',

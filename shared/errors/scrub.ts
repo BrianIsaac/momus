@@ -152,10 +152,16 @@ function startReport(code: string) {
   } as const;
 }
 
-/** Makes the number of a report. One that Sentry's code made is not taken over. */
+/**
+ * Makes the number of a report, a random uuid without its dashes. One that Sentry's code made is not
+ * taken over.
+ */
 function makeId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  const digits = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('');
+  // Two digits of a uuid are not random: they say that the rest of it is.
+  return `${digits.slice(0, 12)}4${digits.slice(13, 16)}8${digits.slice(17)}`;
 }
 
 /**

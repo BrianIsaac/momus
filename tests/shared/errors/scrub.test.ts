@@ -64,7 +64,7 @@ function collect(exception: object = {}) {
 describe('reportPage', () => {
   it('holds these fields and no others', () => {
     expect(reportPage(collect(), BUILD)).toEqual({
-      event_id: expect.stringMatching(/^[0-9a-f]{32}$/),
+      event_id: expect.stringMatching(/^[0-9a-f]{12}4[0-9a-f]{3}8[0-9a-f]{15}$/),
       timestamp: expect.closeTo(Date.now() / 1000, -1),
       platform: 'javascript',
       level: 'error',
@@ -263,7 +263,7 @@ describe('rewrapPage', () => {
 describe('reportCall', () => {
   it('holds these fields and no others', () => {
     expect(reportCall('hedra_judge', new TypeError(EVERYTHING))).toEqual({
-      event_id: expect.stringMatching(/^[0-9a-f]{32}$/),
+      event_id: expect.stringMatching(/^[0-9a-f]{12}4[0-9a-f]{3}8[0-9a-f]{15}$/),
       timestamp: expect.any(Number),
       platform: 'javascript',
       level: 'error',
