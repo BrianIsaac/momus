@@ -137,8 +137,22 @@ describe('readPublicLink', () => {
     'https://mobile.twitter.com/somebody',
     'https://instagram.com/somebody',
     'https://www.tiktok.com/@somebody/video/1',
+    'https://www.linkedin.com/jobs?currentJobId=1',
+    'https://www.linkedin.com/authwall',
   ])('refuses %s, which is about people and dearer than one credit', (link) => {
-    expect(() => readPublicLink(link)).toThrow('momus does not read profiles');
+    expect(() => readPublicLink(link)).toThrow(
+      'momus does not read this page, because it is on Instagram, TikTok, X or LinkedIn. ' +
+        'Paste the text instead.',
+    );
+  });
+
+  it.each([
+    'https://www.facebook.com/somebody',
+    'https://www.threads.net/@somebody',
+    'https://www.reddit.com/user/somebody',
+    'https://www.youtube.com/@somebody',
+  ])('takes %s, a site the refusal does not name', (link) => {
+    expect(readPublicLink(link)).toBe(link);
   });
 });
 
