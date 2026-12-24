@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type PageBuild,
   reportCall,
@@ -26,6 +26,33 @@ const PRIVATE = {
   token: 'wss://streaming.example.com/v3/ws?token=tok_9f31',
 } as const;
 const EVERYTHING = Object.values(PRIVATE).join(' ');
+
+/**
+ * What a report makes itself: its number and its time. They are fixed here to hold digits of what is
+ * planted below, as a random number and the clock now and then do.
+ */
+const OWN: Readonly<Record<string, unknown>> = {
+  event_id: 'c0ffee85000040008912345678841000',
+  timestamp: 1_798_841_850,
+  sent_at: '2027-01-01T22:17:30.000Z',
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: Number(OWN.timestamp) * 1000, toFake: ['Date'] });
+  vi.spyOn(crypto, 'getRandomValues').mockImplementation((bytes) => {
+    new Uint8Array(bytes?.buffer ?? []).set(
+      String(OWN.event_id)
+        .match(/../g)
+        ?.map((byte) => Number.parseInt(byte, 16)) ?? [],
+    );
+    return bytes;
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 /**
  * Lists the words of a person that are in what would be sent.
@@ -60,6 +87,13 @@ function collect(exception: object = {}) {
     },
   };
 }
+
+it('makes its number and its time itself', () => {
+  const [header, [[, report]]] = wrapReport(reportPage(collect(), BUILD));
+
+  expect({ ...header, timestamp: report.timestamp }).toEqual(OWN);
+  expect(report.event_id).toBe(OWN.event_id);
+});
 
 describe('reportPage', () => {
   it('holds these fields and no others', () => {
