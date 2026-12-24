@@ -380,7 +380,7 @@ export class NudgeEngine {
     const isTooLong = wordsSince === null || wordsSince >= RULES.wordsAfterResult;
     const candidate = NUDGES.filter(
       (rule) =>
-        this.#asks.includes(rule.part) &&
+        (!isMissingPart(rule) || this.#asks.includes(rule.part)) &&
         elapsed >= rule.from &&
         isMissingPart(rule) === elapsed < RULES.endingFromMs,
     ).find((rule) => (isMissingPart(rule) ? places[rule.part] === null : isTooLong));
