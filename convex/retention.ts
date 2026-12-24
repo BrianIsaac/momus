@@ -3,6 +3,7 @@ import { internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { internalMutation, type MutationCtx, mutation } from './_generated/server';
 import { hashSecret } from './lib/owner';
+import { removeHolds } from './spend';
 
 /** The most sessions one sweep removes, so that it stays within what one mutation may do. */
 export const SWEEP_SIZE = 50;
@@ -49,9 +50,14 @@ export const sweep = internalMutation({
 });
 
 /**
- * Deletes a session with its questions, its answers and its voice files.
+ * Deletes a session with its questions, its answers and its voice files, and with what it had set
+ * aside of the day's cap.
  *
  * A file that is already gone is passed over. Failing on it would keep the session for ever.
+ *
+ * The holds go in the same mutation: in one of its own, a session still alive could hold again in
+ * between. They go by `removeHolds` and never by hand, so that a call still under way is counted at
+ * what it cost.
  *
  * @param ctx - The mutation that is running.
  * @param session - The session.
@@ -74,5 +80,6 @@ async function deleteSession(ctx: MutationCtx, session: Id<'sessions'>): Promise
     }
     await ctx.db.delete(_id);
   }
+  await removeHolds(ctx, session);
   await ctx.db.delete(session);
 }
