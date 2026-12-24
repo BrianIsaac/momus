@@ -665,7 +665,7 @@ describe('a transcript that changes', () => {
     const words = speak(0, 26_000);
     const driver = new Driver(NOTHING_SAID, 100);
     driver.engine.hear(words.slice(0, -2));
-    driver.engine.sound(26_000);
+    driver.engine.sound(25_900);
     driver.run(26_700);
     driver.engine.hear(words);
     driver.run(29_000);
