@@ -4,6 +4,7 @@
   --muted: light-dark(#5f5a53, #aaa399);
   --paper: light-dark(#fbf9f5, #171614);
   --rule: light-dark(#ddd7cc, #38342f);
+  --focus: light-dark(#1f5fbf, #8ab4f8);
   font-family: system-ui, sans-serif;
   line-height: 1.5;
 }
@@ -28,20 +29,68 @@ body {
   letter-spacing: -0.03em;
 }
 
-.tagline {
+.page h1:focus {
+  outline: none;
+}
+
+.lead {
   margin: 1rem 0 0;
   font-size: 1.25rem;
   text-wrap: balance;
 }
 
-.status {
-  margin-top: 2.5rem;
+.progress {
+  margin: 1rem 0 0;
+  color: var(--muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 2rem;
+}
+
+button {
+  padding: 0.75rem 1.25rem;
+  border: 1px solid var(--ink);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+.actions button:first-child {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.notice {
+  margin: 2rem 0 0;
   padding-top: 1rem;
   border-top: 1px solid var(--rule);
-  color: var(--muted);
   overflow-wrap: anywhere;
 }
 
-.status p {
-  margin: 0;
+/* What went wrong is said below the screen, in the same column. */
+.failure {
+  box-sizing: border-box;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0 1.5rem 3rem;
+}
+
+.failure .notice {
+  margin-top: 0;
 }

@@ -110,6 +110,13 @@ describe('questions.list', () => {
     },
   );
 
+  it('reads nothing when the secret is missing', async () => {
+    const { backend } = await startSession();
+
+    // @ts-expect-error the secret is left out on purpose
+    await expect(backend.query(api.questions.list, {})).rejects.toThrow();
+  });
+
   it('reads only the questions of its own session', async () => {
     const { backend, secret } = await startSession();
     await backend.mutation(api.questions.writePlaceholders, { secret });

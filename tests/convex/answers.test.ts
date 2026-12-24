@@ -104,6 +104,13 @@ describe('answers.get', () => {
     },
   );
 
+  it('reads nothing when the secret is missing', async () => {
+    const { backend } = await startAt('answering');
+
+    // @ts-expect-error the secret is left out on purpose
+    await expect(backend.query(api.answers.get, { question: 0 })).rejects.toThrow();
+  });
+
   it('reads nothing for a question that has no answer yet', async () => {
     const { backend, secret } = await startAt('asking');
 
