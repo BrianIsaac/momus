@@ -873,6 +873,18 @@ describe('a transcript that changes', () => {
     expect(driver.asked.map(({ heard }) => heard.split(' ').length)).toEqual([58, 60]);
     expect(driver.nudges.map(({ afterWord }) => afterWord)).toEqual([59]);
   });
+
+  it('takes a last word that lasts no time for the word before the pause, not one after it', () => {
+    const spoken = speak(0, 26_000);
+    const words = [...spoken, { text: 'yes', start: 26_100, end: 26_100 }];
+    const driver = new Driver(NOTHING_SAID, 100);
+    driver.pause(words, 26_900);
+    driver.engine.hear([...words]);
+    driver.run(29_000);
+
+    expect(driver.asked.map(({ at }) => at)).toEqual([26_700]);
+    expect(driver.nudges.map(({ shownAt }) => shownAt)).toEqual([27_300]);
+  });
 });
 
 describe('silence when unsure', () => {
