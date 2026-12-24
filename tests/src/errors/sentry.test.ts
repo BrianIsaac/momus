@@ -149,6 +149,41 @@ describe('startReporting', () => {
     expect(readSent()).toHaveLength(3);
   });
 
+  it('has written an error again before the last door, and not only at it', async () => {
+    startReporting({ VITE_SENTRY_DSN: DSN });
+    const passed: unknown[] = [];
+    getClient()?.on('beforeSendEvent', (event) => passed.push(structuredClone(event)));
+
+    throwInPage(new Error(WORDS));
+    await settle();
+
+    expect(passed).toHaveLength(1);
+    expect(JSON.stringify(passed)).toContain('"value":"Something in the page failed."');
+    expect(JSON.stringify(passed)).not.toMatch(PRIVATE);
+  });
+
+  it('names the files this page has loaded from its own host, and no other', async () => {
+    const own = [`${location.origin}/assets/one.js`, `${location.origin}/assets/two.js`];
+    const other = 'https://other.example.org/assets/three.js';
+    document.head.innerHTML = `
+      <script type="text/plain" src="${own[0]}"></script>
+      <script type="text/plain" src="${other}"></script>
+      <link rel="modulepreload" href="${own[1]}">`;
+    startReporting({ VITE_SENTRY_DSN: DSN });
+    const error = new Error('No.');
+    const files = [...own, other, `${location.origin}/assets/four.js`];
+    error.stack = ['Error: No.', ...files.map((file) => `    at x (${file}:1:2)`)].join('\n');
+
+    throwInPage(error);
+    await settle();
+
+    expect(
+      readSent()[0]
+        ?.match(/[a-z:/.]*\/assets\/\w+\.js/g)
+        ?.sort(),
+    ).toEqual(['/assets/one.js', '/assets/two.js']);
+  });
+
   it('sends nothing before the person has agreed, and nothing of that later', async () => {
     withdrawConsent();
     startReporting({ VITE_SENTRY_DSN: DSN });
