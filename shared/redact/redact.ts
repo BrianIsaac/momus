@@ -373,7 +373,7 @@ export function redact(text: string, { ownName = '' }: RedactOptions = {}): stri
     NAME_LIST,
     (_whole, before: string, names: string) => before + names.replace(ANY_FULL_NAME, NAME_MARK),
   );
-  return applyRules(left, NAMES).replace(/\[name\](?: \[name\])+/g, NAME_MARK);
+  return applyRules(left, NAMES);
 }
 
 /**
