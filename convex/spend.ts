@@ -103,7 +103,11 @@ export const startCall = internalMutation({
   handler: async (ctx, wanted) => await takeCall(ctx, await openHold(ctx, wanted, 1)),
 });
 
-/** Starts one of the calls that `reserve` made room for. It does not touch the total of the day. */
+/**
+ * Starts one of the calls that `reserve` made room for.
+ *
+ * The hold is a promise of room and no more: the cap, the day and the session are looked at again.
+ */
 export const startHeldCall = internalMutation({
   args: heldFields,
   returns: ticket,
@@ -113,7 +117,8 @@ export const startHeldCall = internalMutation({
     if (!hold) {
       throw new ConvexError('This interview has used all it may of one of its services.');
     }
-    return await takeCall(ctx, hold);
+    await requireLiveSession(ctx, hold.session);
+    return await takeCall(ctx, await bringToToday(ctx, hold));
   },
 });
 
@@ -214,7 +219,7 @@ export async function writeDay(
 }
 
 /**
- * Makes room for calls in the cap of today, or refuses them.
+ * Holds calls in the cap of today, or refuses them.
  *
  * @param ctx - The mutation that is running.
  * @param wanted - What is to be called, for whom, and the worst case of one call.
@@ -230,35 +235,91 @@ async function openHold(
   if (!Number.isInteger(calls) || calls < 1) {
     throw new RangeError('A hold covers one call or more.');
   }
-  const cap = readCap(process.env.DAILY_SPEND_CAP_CENTS);
-  if (cap === null) {
-    throw new ConvexError('DAILY_SPEND_CAP_CENTS is not set to an amount, so nothing is paid for.');
-  }
   const callMicros = worstCaseOf(findPrice(wanted), wanted.worst);
   const owner = await admit(ctx, wanted, calls);
-  const day = dayOf(Date.now());
-  const heldMicros = calls * callMicros;
-  const committedMicros = ((await findDay(ctx, day))?.committedMicros ?? 0) + heldMicros;
-  if (committedMicros > cap) {
-    throw new ConvexError('momus has reached what it may spend today. Try again tomorrow.');
-  }
-  await writeDay(ctx, day, { committedMicros });
+  return await keepHold(ctx, { service: wanted.service, calls, callMicros, ...owner });
+}
+
+/**
+ * Makes room in the cap of today and writes down the hold that takes it.
+ *
+ * @param ctx - The mutation that is running.
+ * @param wanted - The service, how many calls, the worst case of one, and whom they are for.
+ * @returns The hold.
+ * @throws ConvexError when there is no cap or no room.
+ */
+async function keepHold(
+  ctx: MutationCtx,
+  wanted: Pick<Doc<'spendHolds'>, 'service' | 'calls' | 'callMicros' | 'session' | 'answer'>,
+): Promise<Doc<'spendHolds'>> {
+  const heldMicros = wanted.calls * wanted.callMicros;
+  const day = await takeRoom(ctx, heldMicros);
   const id = await ctx.db.insert('spendHolds', {
+    ...wanted,
     day,
-    service: wanted.service,
-    calls,
     callsMade: 0,
     callsOpen: [],
-    callMicros,
     heldMicros,
     knownMicros: 0,
-    ...owner,
   });
   const hold = await ctx.db.get(id);
   if (!hold) {
     throw new Error('A hold was written and cannot be read.');
   }
   return hold;
+}
+
+/**
+ * Looks at the cap as it is set now and at the total of today, and adds to that total.
+ *
+ * Every call passes here in the mutation that starts it, whichever way it takes to a provider.
+ *
+ * @param ctx - The mutation that is running.
+ * @param micros - What to add, or 0 for a call that the total of today holds already.
+ * @returns Today, in UTC.
+ * @throws ConvexError when there is no cap, or when the total would be over it.
+ */
+async function takeRoom(ctx: MutationCtx, micros: number): Promise<string> {
+  const cap = readCap(process.env.DAILY_SPEND_CAP_CENTS);
+  if (cap === null) {
+    throw new ConvexError('DAILY_SPEND_CAP_CENTS is not set to an amount, so nothing is paid for.');
+  }
+  const today = dayOf(Date.now());
+  const committedMicros = ((await findDay(ctx, today))?.committedMicros ?? 0) + micros;
+  if (committedMicros > cap) {
+    throw new ConvexError('momus has reached what it may spend today. Try again tomorrow.');
+  }
+  if (micros > 0) {
+    await writeDay(ctx, today, { committedMicros });
+  }
+  return today;
+}
+
+/**
+ * Makes sure that today has room for what is left of a hold.
+ *
+ * A hold of today is in the total already. What an earlier day kept for calls that were not made
+ * counts against today instead, in a hold of its own. The calls that were made stay where they are.
+ *
+ * @param ctx - The mutation that is running.
+ * @param hold - A hold with a call left.
+ * @returns The hold of today to take the call from.
+ * @throws ConvexError when there is no cap or no room. Nothing is moved then.
+ */
+async function bringToToday(ctx: MutationCtx, hold: Doc<'spendHolds'>): Promise<Doc<'spendHolds'>> {
+  if (hold.day === dayOf(Date.now())) {
+    await takeRoom(ctx, 0);
+    return hold;
+  }
+  const { service: name, calls, callsMade, callMicros, session, answer } = hold;
+  await changeHold(ctx, hold, { calls: callsMade, heldMicros: callsMade * callMicros }, true);
+  return await keepHold(ctx, {
+    service: name,
+    calls: calls - callsMade,
+    callMicros,
+    ...(session && { session }),
+    ...(answer && { answer }),
+  });
 }
 
 /**
@@ -291,6 +352,9 @@ async function admit(
 ): Promise<{ session?: Id<'sessions'>; answer?: Id<'answers'> }> {
   const limit = LIMITS[wanted.service];
   if (!limit) {
+    if (wanted.session || wanted.answer) {
+      throw new Error(`${wanted.service} is for no session.`);
+    }
     return {};
   }
   const id = wanted[limit.per];
@@ -301,11 +365,10 @@ async function admit(
     throw new Error(`${wanted.service} may last ${limit.seconds} seconds at most.`);
   }
   const answer = limit.per === 'answer' && wanted.answer ? await ctx.db.get(wanted.answer) : null;
-  const sessionId = limit.per === 'answer' ? answer?.session : wanted.session;
-  const session = sessionId ? await ctx.db.get(sessionId) : null;
-  if (!session || session.expiresAt <= Date.now()) {
-    throw new ConvexError('This interview has ended or its two hours are up.');
-  }
+  const session = await requireLiveSession(
+    ctx,
+    limit.per === 'answer' ? answer?.session : wanted.session,
+  );
   const holds = answer
     ? await listHolds(ctx, { service: wanted.service, answer: answer._id })
     : await ctx.db
@@ -317,6 +380,24 @@ async function admit(
     throw new ConvexError('This interview has used all it may of one of its services.');
   }
   return { session: session._id, ...(answer && { answer: answer._id }) };
+}
+
+/**
+ * Reads a session that calls may still be made for.
+ *
+ * @param ctx - The mutation that is running.
+ * @param id - The session, or nothing when the answer that names it is gone.
+ * @throws ConvexError when the session is finished, has run out or has been deleted.
+ */
+async function requireLiveSession(
+  ctx: MutationCtx,
+  id: Id<'sessions'> | undefined,
+): Promise<Doc<'sessions'>> {
+  const session = id ? await ctx.db.get(id) : null;
+  if (!session || session.state.stage === 'finished' || session.expiresAt <= Date.now()) {
+    throw new ConvexError('This interview has ended or its two hours are up.');
+  }
+  return session;
 }
 
 /**
@@ -360,13 +441,13 @@ async function listOpenHolds(ctx: MutationCtx, wanted: Held): Promise<Doc<'spend
  *
  * @param ctx - The mutation that is running.
  * @param hold - The hold as it is kept now.
- * @param known - What has become known about its calls.
+ * @param known - What has become known about its calls, or how many it still covers.
  * @param settles - Whether no more calls will be started on it.
  */
 async function changeHold(
   ctx: MutationCtx,
   hold: Doc<'spendHolds'>,
-  known: Partial<Pick<Doc<'spendHolds'>, 'callsOpen' | 'knownMicros'>>,
+  known: Partial<Pick<Doc<'spendHolds'>, 'calls' | 'callsOpen' | 'heldMicros' | 'knownMicros'>>,
   settles: boolean,
 ): Promise<void> {
   const next = { ...hold, ...known };

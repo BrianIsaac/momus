@@ -12,7 +12,8 @@ export type Call<T> = (spent: (used: Amounts) => void) => Promise<T>;
 /**
  * Makes one paid call: holds its worst case, calls, and settles at what it cost.
  *
- * This and `heldCall` are the only ways to reach a provider.
+ * This and `heldCall` are the only ways to reach a provider. Right before the request each has the
+ * backend look at the cap, at the total of today with this call in it, and at the session.
  *
  * @param ctx - The action that is running.
  * @param order - The service, whom the call is for, and the most it can use.
@@ -29,14 +30,15 @@ export async function paidCall<T>(
 }
 
 /**
- * Makes one of the calls that `internal.spend.reserve` has made room for. Between the asking and the
- * request it only counts the call, on the hold itself.
+ * Makes one of the calls that `internal.spend.reserve` has made room for. The hold does not stand in
+ * for the looks of `paidCall`: they are taken again for every call.
  *
  * @param ctx - The action that is running.
  * @param held - The answer and the service the hold is for.
- * @param call - The request. It is not made when the hold has no call left.
+ * @param call - The request. It is not made when the call is refused.
  * @returns What the request returned.
- * @throws ConvexError when no call is left, and whatever the request throws.
+ * @throws ConvexError when no call is left, the session is over, or today has no cap or no room, and
+ * whatever the request throws.
  */
 export async function heldCall<T>(
   ctx: Pick<ActionCtx, 'runMutation'>,
