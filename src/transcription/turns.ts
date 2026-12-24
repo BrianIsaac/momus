@@ -92,22 +92,30 @@ export class TurnLog {
     return this.words.reduce((latest, { end }) => Math.max(latest, end), 0);
   }
 
-  /**
-   * The words as one text, for redaction.
-   *
-   * The transcriber ends every turn with a mark. Between two figures that mark is left out: a
-   * telephone number with a pause in it comes as "9123." and "4567", and is not found with the mark.
-   */
+  /** The words as one text, for redaction. See `joinTexts`. */
   get text(): string {
-    return this.#entries
-      .map(({ words }) => words.map(({ text }) => text).join(' '))
-      .filter((text) => text !== '')
-      .reduce((said, next) => {
-        const isFigure = /\d[.,]$/.test(said) && /^\d/.test(next);
-        return `${isFigure ? said.slice(0, -1) : said} ${next}`;
-      }, '')
-      .trim();
+    return joinTexts(this.#entries.map(({ words }) => words.map(({ text }) => text).join(' ')));
   }
+}
+
+/**
+ * Joins texts that follow each other into one, so that a name or a number over two of them is found
+ * by redaction.
+ *
+ * The transcriber ends every turn with a mark. Between two figures that mark is left out: a telephone
+ * number with a pause in it comes as "9123." and "4567", and is not found with the mark.
+ *
+ * @param texts - The texts of the turns, and what was typed after them.
+ */
+export function joinTexts(texts: readonly string[]): string {
+  return texts
+    .map((text) => text.trim())
+    .filter((text) => text !== '')
+    .reduce((said, next) => {
+      const isFigure = /\d[.,]$/.test(said) && /^\d/.test(next);
+      return `${isFigure ? said.slice(0, -1) : said} ${next}`;
+    }, '')
+    .trim();
 }
 
 /**

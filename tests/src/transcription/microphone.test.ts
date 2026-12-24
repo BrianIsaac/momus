@@ -2,57 +2,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { agreeTo, withdrawConsent } from '../../../src/session/consent';
 import { openMicrophone } from '../../../src/transcription/microphone';
 import type { SoundFrame } from '../../../src/transcription/pcmWorklet';
-
-/** A microphone track that notes when it is stopped, and can be lost. */
-class FakeTrack extends EventTarget {
-  readonly stop = vi.fn();
-}
-
-/** The audio context of a browser, as far as the microphone uses it. */
-class FakeContext {
-  static readonly made: FakeContext[] = [];
-  static loads: () => Promise<void> = async () => {};
-  readonly source = { connect: vi.fn() };
-  readonly close = vi.fn(async () => {});
-  readonly resume = vi.fn(async () => {});
-  readonly createMediaStreamSource = vi.fn(() => this.source);
-  readonly audioWorklet = { addModule: vi.fn((_address: string) => FakeContext.loads()) };
-
-  constructor() {
-    FakeContext.made.push(this);
-  }
-}
-
-/** The page's side of the worklet. */
-class FakeNode extends EventTarget {
-  static readonly made: FakeNode[] = [];
-  readonly port = { onmessage: null as ((event: { data: SoundFrame }) => void) | null };
-  readonly given: readonly unknown[];
-
-  constructor(...given: readonly unknown[]) {
-    super();
-    this.given = given;
-    FakeNode.made.push(this);
-  }
-}
+import {
+  FakeContext,
+  FakeNode,
+  type FakeTrack,
+  getUserMedia,
+  plugIn,
+} from '../../fixtures/transcripts/fakeMicrophone';
 
 const FRAME: SoundFrame = { pcm: new ArrayBuffer(1600), level: 0.1 };
-const getUserMedia = vi.fn<(wanted: MediaStreamConstraints) => Promise<unknown>>();
 const onSound = vi.fn<(frame: SoundFrame) => void>();
 const onLost = vi.fn<() => void>();
 let track: FakeTrack;
 
 beforeEach(() => {
-  track = new FakeTrack();
-  FakeContext.made.length = 0;
-  FakeContext.loads = async () => {};
-  FakeNode.made.length = 0;
+  track = plugIn();
   onSound.mockReset();
   onLost.mockReset();
-  getUserMedia.mockReset().mockResolvedValue({ getTracks: () => [track] });
-  vi.stubGlobal('AudioContext', FakeContext);
-  vi.stubGlobal('AudioWorkletNode', FakeNode);
-  vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
 });
 
 afterEach(() => {
