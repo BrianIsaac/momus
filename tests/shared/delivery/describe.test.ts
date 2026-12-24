@@ -197,6 +197,72 @@ describe('the first concrete point', () => {
   });
 });
 
+describe('answers and timings nobody would plan for', () => {
+  it.each<[string, [number, number][], string, string]>([
+    [
+      'one word',
+      [[600, 900]],
+      '1 word in 0.3 seconds of speaking.',
+      'No pause of 2 seconds or longer between words.',
+    ],
+    [
+      'no pause',
+      [
+        [0, 900],
+        [900, 2000],
+      ],
+      '2 words in 2 seconds of speaking, which is 60 words a minute.',
+      'No pause of 2 seconds or longer between words.',
+    ],
+    [
+      'all pause',
+      [
+        [1000, 1000],
+        [31000, 31000],
+      ],
+      '2 words in 0 seconds of speaking.',
+      '1 pause of 2 seconds or longer. It lasted 30 seconds.',
+    ],
+    [
+      'words at the same instant',
+      [
+        [500, 500],
+        [500, 500],
+      ],
+      '2 words in 0 seconds of speaking.',
+      'No pause of 2 seconds or longer between words.',
+    ],
+    [
+      'words that overlap',
+      [
+        [0, 4000],
+        [500, 1000],
+        [3500, 5000],
+        [7000, 8000],
+      ],
+      '4 words in 6 seconds of speaking, which is 40 words a minute.',
+      '1 pause of 2 seconds or longer. It lasted 2 seconds.',
+    ],
+    [
+      'timings that run backwards',
+      [
+        [5500, 5000],
+        [500, 0],
+        [1000, 600],
+      ],
+      '3 words in 1.5 seconds of speaking, which is 120 words a minute.',
+      '1 pause of 2 seconds or longer. It lasted 4 seconds.',
+    ],
+  ])('gives sentences for %s', (_, times, pace, pauses) => {
+    const words = times.map(([start, end], index) => ({ text: `w${index}`, start, end }));
+    const facts = describeDelivery(measureDelivery({ words, specifics: null, countFillers: true }));
+
+    expect(facts).toHaveLength(5);
+    expect(facts[0]?.sentence).toBe(pace);
+    expect(facts[1]?.sentence).toBe(pauses);
+  });
+});
+
 describe('every sentence', () => {
   const JUDGING =
     /confiden|nerv|fluen|\b(good|great|well|poor|bad|strong|weak|clear|better|best|worse|worst|too|only|just|score|rating|mark|average|most people|other people|normal|ideal|should)\b/i;
