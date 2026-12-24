@@ -41,7 +41,7 @@ describe('what the consent screen says', () => {
     ],
     [
       'who reads the text',
-      /The text of what you say, type or paste, a job post or notes included, goes to an AI model hosted by Hedra\. Hedra may train on what it is sent/,
+      /The text of what you say, and of what you type or paste other than your name and a link, a job post or notes included, goes to an AI model hosted by Hedra\. Hedra may train on what it is sent/,
     ],
     [
       'that not everything is caught',
@@ -52,10 +52,7 @@ describe('what the consent screen says', () => {
       'who may keep the words meanwhile',
       /Your words may be kept on momus's own server, which Convex runs, until they are deleted\./,
     ],
-    [
-      'who reads a link',
-      /A link to a job post goes to Firecrawl, which reads the page for momus\./,
-    ],
+    ['who reads a link', /If you give a link to a job post, Firecrawl reads the page for momus\./],
     ['what is never sent', /The name you give in set-up stays in this tab\./],
     ['who serves the page', /The page is served by Vercel\./],
     ['that there is no score', /momus gives no score and does not judge how you feel/],
