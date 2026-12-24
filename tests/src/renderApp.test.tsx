@@ -46,7 +46,7 @@ describe('renderApp', () => {
 
     expect(openedClients).toEqual(['https://example.convex.cloud']);
     pressStart();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Consent');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Before you start');
   });
 
   it('still shows the page, and says what is missing, when there is no address', () => {

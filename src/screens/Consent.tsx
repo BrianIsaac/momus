@@ -1,12 +1,18 @@
-import type { ReactElement } from 'react';
+import { type ReactElement, useEffect, useRef, useState } from 'react';
+import { agreeTo, withdrawConsent } from '../session/consent';
+import './Consent.css';
 
 /**
- * The consent screen, a placeholder until unit 5 of the build plan.
+ * The consent screen. It says where the voice, the words and the picture go, and asks for the
+ * microphone and the camera separately. Nothing is recorded or sent before it is agreed to.
+ *
+ * It calls no backend: what happens next is up to whoever shows it.
  *
  * @param props.busy - True while the session is being started.
- * @param props.onAgree - Called when the person goes on. It starts the session.
- * @param props.onRefuse - Called when the person refuses. It leads to the sample, and works even
- *   while the backend does not reply.
+ * @param props.onAgree - Called when the person agrees and has allowed the microphone. The consent
+ *   record is written before.
+ * @param props.onRefuse - Called when the person refuses. It works even while the backend does not
+ *   reply.
  */
 export function Consent({
   busy,
@@ -17,15 +23,127 @@ export function Consent({
   onAgree: () => void;
   onRefuse: () => void;
 }): ReactElement {
+  const [microphone, setMicrophone] = useState(false);
+  const [camera, setCamera] = useState(false);
+  const [wasStopped, setWasStopped] = useState(false);
+  const microphoneBox = useRef<HTMLInputElement>(null);
+  const needsMicrophone = wasStopped && !microphone;
+
+  // Being asked again means that an earlier yes no longer holds.
+  useEffect(withdrawConsent, []);
+
+  const agree = (): void => {
+    if (!microphone) {
+      setWasStopped(true);
+      microphoneBox.current?.focus();
+      return;
+    }
+    agreeTo({ microphone, camera });
+    onAgree();
+  };
+
+  const refuse = (): void => {
+    withdrawConsent();
+    onRefuse();
+  };
+
   return (
-    <main className="page">
-      <h1>Consent</h1>
-      <p className="lead">This screen is not built yet.</p>
+    <main className="page consent">
+      <h1>Before you start</h1>
+      <p className="lead">Here is where your voice, your words and your picture go.</p>
+
+      <dl className="consent-facts">
+        <div>
+          <dt>Your voice</dt>
+          <dd>
+            <p>Your voice goes to AssemblyAI to be turned into text, names included.</p>
+            <p>
+              momus uses AssemblyAI's free account. On it, AssemblyAI may keep the sound and the
+              text, use them to improve its products and train its AI on them. We cannot switch this
+              off.
+            </p>
+          </dd>
+        </div>
+        <div>
+          <dt>Your words</dt>
+          <dd>
+            <p>
+              The text of what you say, type or paste, a job post or notes included, goes to an AI
+              model hosted by Hedra. Hedra may train on what it is sent.
+            </p>
+            <p>
+              Before that, momus removes names and contact details where it can find them. It does
+              not catch every name, phone number or address, so leave out any that you would not
+              want to share.
+            </p>
+            <p>
+              Your words are kept on momus's own server, which Convex runs, until they are deleted.
+            </p>
+          </dd>
+        </div>
+        <div>
+          <dt>Your picture</dt>
+          <dd>
+            <p>Your camera picture never leaves this device.</p>
+          </dd>
+        </div>
+        <div>
+          <dt>Afterwards</dt>
+          <dd>
+            <p>
+              Everything momus keeps about your interview is deleted two hours after you start, or
+              up to about 15 minutes later. momus cannot delete what AssemblyAI and Hedra have
+              received.
+            </p>
+            <p>momus gives no score and does not judge how you feel.</p>
+          </dd>
+        </div>
+      </dl>
+
+      <fieldset className="consent-choices" disabled={busy}>
+        <legend>What may momus use?</legend>
+        <label>
+          <input
+            ref={microphoneBox}
+            type="checkbox"
+            checked={microphone}
+            onChange={(event) => setMicrophone(event.target.checked)}
+            aria-labelledby="consent-microphone"
+            aria-describedby="consent-microphone-hint consent-problem"
+            aria-invalid={needsMicrophone}
+          />
+          <span>
+            <span id="consent-microphone">Microphone</span>
+            <span id="consent-microphone-hint" className="consent-hint">
+              Needed for the interview, to hear your answers.
+            </span>
+          </span>
+        </label>
+        <p id="consent-problem" className="consent-problem" role="alert">
+          {needsMicrophone && 'Tick the microphone to go on, or see the sample instead.'}
+        </p>
+        <label>
+          <input
+            type="checkbox"
+            checked={camera}
+            onChange={(event) => setCamera(event.target.checked)}
+            aria-labelledby="consent-camera"
+            aria-describedby="consent-camera-hint"
+          />
+          <span>
+            <span id="consent-camera">Camera</span>
+            <span id="consent-camera-hint" className="consent-hint">
+              Up to you. The interview works without it.
+            </span>
+          </span>
+        </label>
+      </fieldset>
+
       <div className="actions">
-        <button type="button" disabled={busy} onClick={onAgree}>
-          Next step
+        <button type="button" disabled={busy} onClick={agree}>
+          Agree and continue
         </button>
-        <button type="button" onClick={onRefuse}>
+        <button type="button" onClick={refuse}>
           See the sample instead
         </button>
       </div>
