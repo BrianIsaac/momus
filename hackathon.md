@@ -59,7 +59,8 @@ against Hedra itself (`shared/hedra/chat.ts`, `tests/harness/run.test.ts`). No p
 the engine yet.
 
 ### 2026-12-24 - bc882e0
-The backend now keeps interview sessions with their questions and answers. A random
+The backend now has functions that keep interview sessions with their questions and answers.
+A random
 secret, given to the page once, opens a session for two hours, and the backend keeps
 only its SHA-256 (`convex/sessions.ts`, `convex/lib/owner.ts`). The page has a screen for
 each step from consent to finished, all placeholders that say "This screen is not
