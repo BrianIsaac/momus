@@ -44,6 +44,18 @@ const CAUGHT: readonly (readonly [given: string, left: string])[] = [
   ['Will told me it was late.', '[name] told me it was late.'],
   ['Me and Mark and Will and Grace shipped it.', 'Me and [name] and [name] and [name] shipped it.'],
   ['I told Sarah, Mark, May and Will.', 'I told [name], [name], [name] and [name].'],
+  // Names in a script without capitals, after words that announce one, and titles in small letters.
+  ['My manager 王伟 said no.', 'My manager [name] said no.'],
+  ['My manager محمد said no.', 'My manager [name] said no.'],
+  ["Hi, I'm प्रिया.", "Hi, I'm [name]."],
+  ['i asked mr tan', 'i asked mr [name]'],
+  ['then i spoke to dr venkataraman about it', 'then i spoke to dr [name] about it'],
+  ['My neighbour Kwabena helped.', 'My neighbour [name] helped.'],
+  // Handles.
+  ['Find me as @jane_smith.', 'Find me as [contact].'],
+  ['It is @jsmith_dev, if you want it.', 'It is [contact], if you want it.'],
+  ['Follow me at @janesmith.', 'Follow me at [contact].'],
+  ['My handle is kwabena_a on Discord.', 'My handle is [contact] on Discord.'],
   // Email addresses, written and spoken.
   ['Write to jo.bloggs+work@mail.example.com.', 'Write to [contact].'],
   ['My email is jane at example dot com.', 'My email is [contact].'],
@@ -70,6 +82,7 @@ const CAUGHT: readonly (readonly [given: string, left: string])[] = [
   ['Call me at 9 on 34567890 most evenings.', 'Call me at 9 on [contact] most evenings.'],
   ['You can ring 5550199 after six.', 'You can ring [contact] after six.'],
   ['My mobile is still 6500-8000.', 'My mobile is still [contact].'],
+  ['Call 91234567 or 5550199.', 'Call [contact] or [contact].'],
   // Numbers that nothing marks, with the shape of a telephone number.
   ['Here it is: 4155550132.', 'Here it is: [contact].'],
   ['It is 81234567, thanks.', 'It is [contact], thanks.'],
@@ -148,6 +161,14 @@ const UNTOUCHED: readonly string[] = [
   'The MR was open for 200 ms, and nobody saw it.',
   'My role as an engineer, in Python, was to test.',
   'The order number is 2023-10-14.',
+  // Software, files and firms that are named like a web address.
+  'We used java.io and System.IO, then Spring.io.',
+  'It is set in config.dev, and it ran on fly.io.',
+  'I worked at booking.com for a year.',
+  'We put @Override on it and moved to @angular/core.',
+  // Small letters where a title would be.
+  'i opened an mr yesterday, and the mr was merged after our dr drill',
+  'i spoke to dr who fixed it',
   // Figures: a unit or a counted thing after them.
   'We went from 6000-8000 daily users.',
   'We had 6500 1200 rows.',
@@ -191,7 +212,9 @@ const MISSED: readonly string[] = [
   'i worked with grace on the rota',
   'I worked with Kwabena and Yui.',
   'Kwabena told me it was late.',
-  'Find me as @jane_smith.',
+  'I met 王伟 there.',
+  'It is @jane, I think.',
+  'My team lead, whom I liked, was kwabena.',
   'You have it: 34567890.',
   'It is 5550199.',
   'It is 912 345 678, as I said.',
@@ -209,6 +232,10 @@ describe('redact', () => {
 
   it.each(MISSED)('does not catch the name or handle in "%s"', (sentence) => {
     expect(redact(sentence)).toBe(sentence);
+  });
+
+  it('leaves the rest of a name that the transcript has broken in two', () => {
+    expect(redact('My manager Sar ah said no.')).toBe('My manager [name] ah said no.');
   });
 
   it('changes nothing the second time, because the backend redacts again', () => {
@@ -260,10 +287,23 @@ describe('redact, given the name of the person', () => {
       'I will hire young people, said [name].',
     ],
     ['An So', 'So I sent an email to An So.', 'So I sent an email to [name].'],
+    ['Jose Nunez', 'Then José fixed it with Núñez.', 'Then [name] fixed it with [name].'],
+    ['Lukasz Soren', 'Then Łukasz met Søren.', 'Then [name] met [name].'],
+    ['Minh Le', 'Then Le fixed it. Le was quick.', 'Then [name] fixed it. [name] was quick.'],
+    ['An So', 'So I sent it, and An said yes.', 'So I sent it, and [name] said yes.'],
+    ['Mei-Ling Tan', 'Then Mei Ling and mei left.', 'Then [name] and [name] left.'],
+    ["Sean O'Hare", 'Then O’Hare left.', 'Then [name] left.'],
     ['  ', 'Nothing changes here.', 'Nothing changes here.'],
     ['J. (Jo) Smith*', 'Then Smith and Jo left.', 'Then [name] and [name] left.'],
   ])('removes %s from "%s"', (ownName, given, left) => {
     expect(redact(given, { ownName })).toBe(left);
+  });
+
+  it('leaves nothing for the backend to find, which is not told the name', () => {
+    for (const sentence of ['Then Bronagh and Will left.', 'Quill, Mark and May left.']) {
+      const page = redact(sentence, { ownName: 'Bronagh Quill' });
+      expect(redact(page)).toBe(page);
+    }
   });
 
   it('does not find the name inside another word', () => {
