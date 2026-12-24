@@ -447,6 +447,67 @@ describe('redact', () => {
   });
 });
 
+describe('redact, on chains that are found one link at a time', () => {
+  /** The longest answer the backend keeps, less one character. */
+  const LONG = 9_999;
+
+  it.each(
+    ['Mark Obi and ', 'May Okafor and ', 'Will de Souza and '].flatMap((link) =>
+      [11, 40].map((count) => [count, link] as const),
+    ),
+  )('leaves no name in %i times "%s"', (count, link) => {
+    const once = redact(`We met ${link.repeat(count)}Sarah.`);
+
+    expect(once).toBe(`We met ${'[name] and '.repeat(count)}[name].`);
+    expect(redact(once)).toBe(once);
+  });
+
+  it('settles a text of the longest kind that holds a chain', () => {
+    const chain = redact(`We met ${'May 王 and '.repeat(12)}Sarah.`);
+    const page = redact(chain + ' so'.repeat(LONG).slice(0, LONG - chain.length));
+
+    expect(page).toHaveLength(LONG);
+    expect(redact(page)).toBe(page);
+  });
+
+  it('settles every made-up chain, short or long', () => {
+    const links = [
+      ...['Mark Obi and ', 'May and ', 'Grace Lee Tan and ', 'Will de Souza and Mark and '],
+      ...['May Okafor and Mark, ', 'Mark Obi & ', 'Hope al-Sayed and\u00a0', 'May 王 and Obi and '],
+      ...['5550199 or ', '91234567.', '@foo_1', 'jane@foo_1', 'com.', 'Mark@foo_1 and '],
+    ];
+    const ends = ['Sarah.', 'I left.', 'May Obi said so.', 'nobody.', ''];
+    for (const link of links) {
+      for (const end of ends) {
+        for (const count of [1, 2, 9, 10, 11, 12, 25, 60]) {
+          const given = `Call me or ${link.repeat(count)}${end}`;
+          const once = redact(given);
+          expect(redact(once), given).toBe(once);
+        }
+      }
+    }
+  });
+
+  it.each(['@foo_1', '91234567.'])(
+    'keeps only a mark of a long text that is still changing after much work, as with "%s"',
+    (link) => {
+      const given = link.repeat(LONG / link.length);
+      const { text, passes } = settle(given);
+
+      expect(text).toBe('[contact]');
+      expect(redact(text)).toBe(text);
+      expect(passes).toBeLessThan(2 * MAX_PASSES);
+    },
+  );
+
+  it.each(['Name', 'Contact'])('marks a person who is called %s once', (ownName) => {
+    const once = redact(`Then ${ownName} left. Ring 07700 900 123.`, { ownName });
+
+    expect(once).toBe('Then [name] left. Ring [contact].');
+    expect(redact(once, { ownName })).toBe(once);
+  });
+});
+
 describe('redact, given the name of the person', () => {
   it.each([
     ['Bronagh Quill', 'Then Bronagh fixed it.', 'Then [name] fixed it.'],

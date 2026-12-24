@@ -76,6 +76,31 @@ describe('answers.save', () => {
     );
   });
 
+  it('keeps no name of a long chain of joined names', async () => {
+    const { backend, secret } = await startAt('answering');
+    const transcript = `We met ${'Mark Obi and '.repeat(11)}Sarah.`;
+
+    await backend.mutation(api.answers.save, { secret, ...TOLD, transcript });
+
+    expect((await backend.query(api.answers.get, { secret, question: 0 }))?.transcript).toBe(
+      `We met ${'[name] and '.repeat(11)}[name].`,
+    );
+  });
+
+  it('does not refuse words that the page has redacted to just under the limit', async () => {
+    const { backend, secret } = await startAt('answering');
+    const chain = redact(`We met ${'May 王 and '.repeat(12)}Sarah.`);
+    const filler = ' so'.repeat(MAX_TRANSCRIPT_LENGTH).slice(0, MAX_TRANSCRIPT_LENGTH - 1);
+    const transcript = redact(chain + filler.slice(chain.length));
+
+    await backend.mutation(api.answers.save, { secret, ...TOLD, transcript });
+
+    expect(transcript).toHaveLength(MAX_TRANSCRIPT_LENGTH - 1);
+    expect((await backend.query(api.answers.get, { secret, question: 0 }))?.transcript).toBe(
+      transcript,
+    );
+  });
+
   it.each([
     ['once the marks are in them', 'Tim, '.repeat(MAX_TRANSCRIPT_LENGTH / 5)],
     ['until the marks are in them', 'Write to jo.bloggs@example.com. '.repeat(400)],

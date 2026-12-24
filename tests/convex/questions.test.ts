@@ -44,6 +44,30 @@ describe('questions.write', () => {
     expect(view?.questionCount).toBe(2);
   });
 
+  it.each([
+    [
+      'report to our manager Kwabena and own the data pipelines',
+      'report to our manager [name] and own the data pipelines',
+    ],
+    ['ring us on 9123 4567', 'ring us on [contact]'],
+  ])('removes names and contact details itself from "%s"', async (given, kept) => {
+    const { backend, session } = await startSession();
+
+    await backend.mutation(internal.questions.write, {
+      session,
+      questions: [
+        { ...QUESTION, because: given },
+        { ...QUESTION, text: given },
+      ],
+    });
+
+    const rows = await backend.run((ctx) => ctx.db.query('questions').collect());
+    expect(rows.map(({ text, asks, because }) => ({ text, asks, because }))).toEqual([
+      { ...QUESTION, because: kept },
+      { ...QUESTION, text: kept },
+    ]);
+  });
+
   it.each([0, MAX_QUESTIONS + 1])('refuses %i questions', async (count) => {
     const { backend, secret, session } = await startSession();
 
