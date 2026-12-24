@@ -1,0 +1,101 @@
+/* This screen has more to read than the others, so it starts higher up. */
+.page.consent {
+  padding-top: clamp(2rem, 8vh, 5rem);
+}
+
+.consent-facts {
+  margin: 2rem 0 0;
+}
+
+.consent-facts > div {
+  padding: 1rem 0;
+  border-top: 1px solid var(--rule);
+}
+
+.consent-facts dt {
+  font-weight: 600;
+}
+
+.consent-facts dd {
+  margin: 0.25rem 0 0;
+}
+
+.consent-facts p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.consent-facts p + p {
+  margin-top: 0.5rem;
+}
+
+@media (min-width: 40rem) {
+  .consent-facts > div {
+    display: grid;
+    grid-template-columns: 8rem 1fr;
+    gap: 1rem;
+  }
+
+  .consent-facts dd {
+    margin-top: 0;
+  }
+}
+
+.consent-choices {
+  min-width: 0;
+  margin: 1rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.consent-choices legend {
+  padding: 0;
+  font-size: 1.25rem;
+}
+
+.consent-choices label {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  margin-top: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.consent-choices label:has(:checked) {
+  border-color: var(--ink);
+}
+
+.consent-choices input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0.125rem 0 0;
+  accent-color: var(--ink);
+  cursor: inherit;
+}
+
+.consent-choices input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.consent-choices:disabled label {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+.consent-hint {
+  display: block;
+  color: var(--muted);
+}
+
+.consent-problem {
+  margin: 0.5rem 0 0;
+}
+
+.consent-problem:empty {
+  display: none;
+}
