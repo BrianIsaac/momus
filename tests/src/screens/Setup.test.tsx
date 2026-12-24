@@ -11,6 +11,7 @@ import { agreeTo, withdrawConsent } from '../../../src/session/consent';
 import { useSession } from '../../../src/session/useSession';
 import { modules } from '../../convex/modules';
 import { hedraBody, jobPost, namesOf, replyText } from '../../fixtures/jobPosts/load';
+import { leftOf } from '../../fixtures/jobPosts/offSubject';
 
 /** A backend in memory that runs the real functions of `convex/`, and all it was asked. */
 const fake = vi.hoisted(() => ({
@@ -182,27 +183,33 @@ describe('Setup', () => {
     },
   );
 
-  it.each(namesOf('steer'))('shows ordinary questions of %s, or none', async (name) => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { post, notes, kept } = jobPost(name);
-    send.mockImplementation(async () => new Response(hedraBody(replyText(jobPost(name)))));
-    await open();
-    fill('Text of the job post', post);
-    fill('Notes on your work', notes);
+  it.each(namesOf('steer'))(
+    'shows of %s the questions that quote the post, or none',
+    async (name) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { post, notes } = jobPost(name);
+      const left = leftOf(name);
+      send.mockImplementation(async () => new Response(hedraBody(replyText(jobPost(name)))));
+      await open();
+      fill('Text of the job post', post);
+      fill('Notes on your work', notes);
 
-    await submit();
+      await submit();
 
-    for (const { text } of kept) {
-      await screen.findByText(text);
-    }
-    expect(screen.queryAllByRole('listitem')).toHaveLength(kept.length);
-    expect(screen.getByRole('alert').textContent).toBe(
-      kept.length > 0
-        ? ''
-        : 'momus could not write the questions, and this interview has no try left. ' +
-            'Press Start again. What you filled in stays in this tab.',
-    );
-  });
+      for (const { text } of left) {
+        await screen.findByText(text);
+      }
+      expect(screen.queryAllByRole('listitem').map((item) => item.textContent)).toEqual(
+        left.map(({ text, because }) => `${text}From the post: ${because}`),
+      );
+      expect(screen.getByRole('alert').textContent).toBe(
+        left.length > 0
+          ? ''
+          : 'momus could not write the questions, and this interview has no try left. ' +
+              'Press Start again. What you filled in stays in this tab.',
+      );
+    },
+  );
 
   it('says to paste the text when a link cannot be read, and opens the field for it', async () => {
     openPage(404);
@@ -218,6 +225,21 @@ describe('Setup', () => {
     fill('Text of the job post', FIXTURE.post);
     await submit();
     await screen.findByText('Step 2 of 2');
+  });
+
+  it('says that the one try is used when a second link is given after a page that failed', async () => {
+    openPage(404);
+    await open();
+    for (const sentence of [
+      'momus could not read that page. Paste the text instead.',
+      'This interview has had its one try at a link. Paste the text instead.',
+    ]) {
+      fireEvent.click(screen.getByLabelText('Give a link to it'));
+      fill('Link to the job post', LINK);
+      await submit();
+      expect(screen.getByRole('alert').textContent).toBe(sentence);
+    }
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it('writes the questions from the page a link leads to', async () => {
