@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import crons from '../../../convex/crons';
+import { SESSION_LIFETIME_MS } from '../../../shared/interview/types';
 import { Consent } from '../../../src/screens/Consent';
 import { agreeTo, readConsent, withdrawConsent } from '../../../src/session/consent';
 
@@ -39,19 +41,37 @@ describe('what the consent screen says', () => {
     ],
     [
       'who reads the text',
-      /goes to an AI model hosted by Hedra\. Hedra may train on what it is sent/,
+      /The text of what you say, type or paste, a job post or notes included, goes to an AI model hosted by Hedra\. Hedra may train on what it is sent/,
     ],
     [
-      'that not every name is caught',
-      /removes names and contact details where it can find them\. It does not catch every name/,
+      'that not everything is caught',
+      /removes names and contact details where it can find them\. It does not catch every name, phone number or address, so leave out/,
     ],
     ['that the picture stays', /camera picture.*never leaves this device/i],
-    ['when it is deleted', /deleted when you finish, or after two hours/],
+    [
+      'who keeps the words meanwhile',
+      /Your words are kept on momus's own server, which Convex runs, until they are deleted/,
+    ],
+    ['that there is no score', /momus gives no score and does not judge how you feel/],
     ['what cannot be deleted', /cannot delete what AssemblyAI and Hedra have received/],
   ])('says %s', (_what, words) => {
     draw();
 
     expect(screen.getByRole('main').textContent).toMatch(words);
+  });
+});
+
+describe('when the consent screen says things are deleted', () => {
+  it('gives the time that the backend keeps to, and promises nothing at the end', () => {
+    const hours = SESSION_LIFETIME_MS / (60 * 60 * 1000);
+    const { schedule } = crons.crons['delete expired sessions'] ?? {};
+    draw();
+
+    const said = screen.getByRole('main').textContent;
+
+    expect([hours, schedule]).toEqual([2, { type: 'interval', minutes: 15 }]);
+    expect(said).toMatch(/is deleted two hours after you start, or up to about 15 minutes later/);
+    expect(said).not.toMatch(/when you finish/);
   });
 });
 
