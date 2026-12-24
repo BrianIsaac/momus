@@ -1,6 +1,10 @@
 import type { AskedPart, Round } from '../interview/types.ts';
 import { MAX_QUESTIONS } from '../interview/types.ts';
 
+/** The longest job post that is sent, in characters. */
+export const MAX_POST_LENGTH = 15_000;
+/** The shortest text that is taken for a job post, in characters. */
+export const MIN_POST_LENGTH = 80;
 /** The longest question, in characters. It is read aloud, so it has to be short. */
 export const MAX_QUESTION_LENGTH = 300;
 /** The most words of the post that one question may quote. */

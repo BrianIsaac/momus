@@ -16,9 +16,12 @@ import type {
 import type * as answers from "../answers.js";
 import type * as crons from "../crons.js";
 import type * as health from "../health.js";
+import type * as lib_firecrawl from "../lib/firecrawl.js";
+import type * as lib_hedraText from "../lib/hedraText.js";
 import type * as lib_owner from "../lib/owner.js";
 import type * as lib_paidCall from "../lib/paidCall.js";
 import type * as lib_redacted from "../lib/redacted.js";
+import type * as prepare from "../prepare.js";
 import type * as questions from "../questions.js";
 import type * as retention from "../retention.js";
 import type * as sessions from "../sessions.js";
@@ -36,9 +39,12 @@ declare const fullApi: ApiFromModules<{
   answers: typeof answers;
   crons: typeof crons;
   health: typeof health;
+  "lib/firecrawl": typeof lib_firecrawl;
+  "lib/hedraText": typeof lib_hedraText;
   "lib/owner": typeof lib_owner;
   "lib/paidCall": typeof lib_paidCall;
   "lib/redacted": typeof lib_redacted;
+  prepare: typeof prepare;
   questions: typeof questions;
   retention: typeof retention;
   sessions: typeof sessions;
