@@ -42,6 +42,8 @@ const CAUGHT: readonly (readonly [given: string, left: string])[] = [
   ["I'm Bronagh, by the way.", "I'm [name], by the way."],
   ['Me and Kwabena wrote it.', 'Me and [name] wrote it.'],
   ['Will told me it was late.', '[name] told me it was late.'],
+  ['Me and Mark and Will and Grace shipped it.', 'Me and [name] and [name] and [name] shipped it.'],
+  ['I told Sarah, Mark, May and Will.', 'I told [name], [name], [name] and [name].'],
   // Email addresses, written and spoken.
   ['Write to jo.bloggs+work@mail.example.com.', 'Write to [contact].'],
   ['My email is jane at example dot com.', 'My email is [contact].'],
@@ -137,7 +139,7 @@ describe('redact', () => {
   });
 
   it('changes nothing the second time, because the backend redacts again', () => {
-    for (const [given] of CAUGHT) {
+    for (const given of [...CAUGHT.map(([sentence]) => sentence), ...UNTOUCHED, ...MISSED]) {
       const once = redact(given);
       expect(redact(once)).toBe(once);
     }
