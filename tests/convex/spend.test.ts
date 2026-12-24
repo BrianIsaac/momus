@@ -807,6 +807,10 @@ describe('removeHolds', () => {
 
     expect(await readCommitted(backend)).toBe(280);
     expect(await readHolds(backend)).toEqual([]);
+    const planned = await backend.run((ctx) =>
+      ctx.db.system.query('_scheduled_functions').collect(),
+    );
+    expect(planned).toEqual([]);
   });
 
   it('does not count a call twice that is settled twice, or drop the one beside it', async () => {
@@ -875,15 +879,44 @@ describe('removeHolds', () => {
     const slow = await startJudge(backend, answer);
     await remove(backend, session, true);
 
-    vi.advanceTimersByTime(HOUR - 1);
+    vi.advanceTimersByTime(HOUR - 1000);
     await backend.finishInProgressScheduledFunctions();
     await finish(backend, slow, 5000);
     expect(await readCommitted(backend)).toBe(5100);
     expect(await readHolds(backend)).toMatchObject([{ callsOpen: [silent.call] }]);
 
-    vi.advanceTimersByTime(1);
+    vi.advanceTimersByTime(2000);
     await backend.finishInProgressScheduledFunctions();
     expect(await readCommitted(backend)).toBe(5100);
+    expect(await readHolds(backend)).toEqual([]);
+  });
+
+  it('does not keep one row for good because another went by itself', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ now: NOON });
+    const backend = openBackend();
+    const session = await addSession(backend);
+    const settled = await startJudge(backend, await holdJudge(backend, 1, 100, session));
+    await startJudge(backend, await holdJudge(backend, 1, 100, session));
+    await remove(backend, session, true);
+    await finish(backend, settled, 300);
+    expect(await readHolds(backend)).toHaveLength(1);
+
+    vi.advanceTimersByTime(HOUR + 1000);
+    await backend.finishInProgressScheduledFunctions();
+
+    expect(await readHolds(backend)).toEqual([]);
+    expect(await readCommitted(backend)).toBe(400);
+  });
+
+  it('is not needed for the service that is for no session: its row goes when it is settled', async () => {
+    const backend = openBackend();
+    const order = { service: 'nothing', worst: {} } as const;
+    const ticket = await backend.mutation(internal.spend.startCall, order);
+    expect(await readHolds(backend)).toHaveLength(1);
+
+    await backend.mutation(internal.spend.finishCall, { ...ticket, used: {} });
+
     expect(await readHolds(backend)).toEqual([]);
   });
 

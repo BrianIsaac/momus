@@ -2,6 +2,7 @@ import { ConvexError, type Infer, v } from 'convex/values';
 import { JUDGE_CALLS_PER_ANSWER, MAX_QUESTIONS } from '../shared/interview/types';
 import { costOf, worstCaseOf } from '../shared/spend/estimate';
 import { PRICES, type Price, type Service } from '../shared/spend/prices';
+import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalMutation, type MutationCtx, type QueryCtx, query } from './_generated/server';
 import { service } from './schema';
@@ -11,6 +12,12 @@ declare const process: { readonly env: Readonly<Record<string, string | undefine
 
 const MICROS_PER_CENT = 10_000;
 const HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * How long the holds of a deleted session wait for calls still under way. A call is settled by the
+ * action that made it, and Convex stops an action after ten minutes, so none is settled later.
+ */
+const LAST_SETTLEMENT_MS = HOUR_MS;
 
 /** How often a service may be called for one answer or one session. */
 interface Limit {
@@ -127,7 +134,9 @@ export const startHeldCall = internalMutation({
 /**
  * Writes down what a call used. The hold is settled when that was the last call it covers.
  *
- * It changes nothing for a call written down before, or when the hold has been deleted.
+ * It counts on the day of the hold, also when the session is gone and `removeHolds` has left the hold
+ * for this alone. Such a hold is deleted with its last call. A call written down before changes
+ * nothing.
  */
 export const finishCall = internalMutation({
   args: { hold: v.id('spendHolds'), call: v.number(), used: amounts },
@@ -142,6 +151,9 @@ export const finishCall = internalMutation({
     const known = { callsOpen, knownMicros: hold.knownMicros + costOf(price, used) };
     const isLast = callsOpen.length === 0 && hold.callsMade === hold.calls;
     await changeHold(ctx, hold, known, isLast);
+    if (!hold.session && callsOpen.length === 0) {
+      await ctx.db.delete(id);
+    }
     return null;
   },
 });
@@ -157,6 +169,23 @@ export const close = internalMutation({
   handler: async (ctx, wanted) => {
     for (const hold of await listOpenHolds(ctx, wanted)) {
       await changeHold(ctx, hold, {}, true);
+    }
+    return null;
+  },
+});
+
+/**
+ * Deletes what `removeHolds` left for calls that were under way and never said what they cost. They
+ * stay in the total of their day at their worst case.
+ */
+export const clearHolds = internalMutation({
+  args: { holds: v.array(v.id('spendHolds')) },
+  returns: v.null(),
+  handler: async (ctx, { holds }) => {
+    for (const id of holds) {
+      if (await ctx.db.get(id)) {
+        await ctx.db.delete(id);
+      }
     }
     return null;
   },
@@ -257,10 +286,11 @@ function keepRecent(starts: readonly number[]): number[] {
 }
 
 /**
- * Settles and deletes every hold of a session, for the mutation that deletes the session.
+ * Settles and removes every hold of a session, for the mutation that deletes the session.
  *
- * What was held for calls that were never made is given back to its day. A call that was made stays
- * in the total of its day: at its cost, or at its worst case if that is not known yet, for good.
+ * Only what was held for calls that were never started is given back to its day. A hold with a call
+ * still under way is closed and no longer names the session or the answer. It stays until
+ * `finishCall` has written down its last call, or until `clearHolds` deletes it an hour from now.
  *
  * @param ctx - The mutation that is running.
  * @param session - The session.
@@ -270,11 +300,22 @@ export async function removeHolds(ctx: MutationCtx, session: Id<'sessions'>): Pr
     .query('spendHolds')
     .withIndex('by_session', (q) => q.eq('session', session))
     .collect();
+  const underWay: Id<'spendHolds'>[] = [];
   for (const hold of holds) {
     if (hold.settledMicros === undefined) {
       await changeHold(ctx, hold, {}, true);
     }
-    await ctx.db.delete(hold._id);
+    if (hold.callsOpen.length === 0) {
+      await ctx.db.delete(hold._id);
+    } else {
+      await ctx.db.patch(hold._id, { session: undefined, answer: undefined });
+      underWay.push(hold._id);
+    }
+  }
+  if (underWay.length > 0) {
+    await ctx.scheduler.runAfter(LAST_SETTLEMENT_MS, internal.spend.clearHolds, {
+      holds: underWay,
+    });
   }
 }
 

@@ -161,6 +161,7 @@ export default defineSchema({
     knownMicros: v.number(),
     /** What the hold came to, once no more calls can be started on it. */
     settledMicros: v.optional(v.number()),
+    /** Whom it is for. A hold that waits for its last call after its session is deleted names nobody. */
     session: v.optional(v.id('sessions')),
     answer: v.optional(v.id('answers')),
   })
