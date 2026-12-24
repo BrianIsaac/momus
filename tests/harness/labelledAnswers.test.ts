@@ -44,7 +44,7 @@ describe('the ten written answers with the scripted judge', () => {
     const score = scorePass(replays);
 
     expect(score).toMatchObject({ expected: 6, hits: 6, falseNudges: 0, lost: 0, passed: true });
-    expect(score.counts.calls).toBeGreaterThan(30);
+    expect(score.counts.calls).toBe(29);
     expect(score.slowestMs).toBeLessThan(2_000);
   });
 });
