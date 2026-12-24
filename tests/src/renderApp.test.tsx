@@ -1,4 +1,4 @@
-import { act, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,10 +13,17 @@ vi.mock('convex/react', () => ({
     }
   },
   ConvexProvider: ({ children }: { children: ReactNode }) => children,
-  useQuery: () => ({ service: 'momus', ready: true }),
+  useQuery: () => undefined,
+  useMutation: () => async () => null,
+  useAction: () => async () => '',
 }));
 
 let root: Root | undefined;
+
+/** Asks for an interview, as a person would from the landing screen. */
+function pressStart(): void {
+  act(() => void fireEvent.click(screen.getByRole('button', { name: 'Start an interview' })));
+}
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -38,7 +45,8 @@ describe('renderApp', () => {
     });
 
     expect(openedClients).toEqual(['https://example.convex.cloud']);
-    expect(screen.getByText('The backend is ready.')).toBeDefined();
+    pressStart();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Consent');
   });
 
   it('still shows the page, and says what is missing, when there is no address', () => {
@@ -48,6 +56,7 @@ describe('renderApp', () => {
 
     expect(openedClients).toEqual([]);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('momus');
+    pressStart();
     expect(screen.getByText(/VITE_CONVEX_URL is not set/)).toBeDefined();
   });
 
@@ -60,6 +69,7 @@ describe('renderApp', () => {
 
     expect(openedClients).toEqual([]);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('momus');
+    pressStart();
     expect(screen.getByText(/VITE_CONVEX_URL is not a full web address/)).toBeDefined();
   });
 

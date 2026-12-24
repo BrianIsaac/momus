@@ -1,0 +1,103 @@
+import { ConvexError, v } from 'convex/values';
+import { isAllowed } from '../shared/interview/states';
+import { SESSION_LIFETIME_MS, type SessionView } from '../shared/interview/types';
+import { internal } from './_generated/api';
+import { action, internalMutation, mutation, query } from './_generated/server';
+import { openAnswer } from './answers';
+import { findSession, hashSecret, makeSecret, requireSession } from './lib/owner';
+import { finishedState, interviewState, liveState, round } from './schema';
+
+/**
+ * Starts a session.
+ *
+ * It is an action because only an action has random numbers nobody can repeat.
+ *
+ * @returns The secret that opens the session. It is given once and kept nowhere in the backend.
+ */
+export const start = action({
+  args: {},
+  returns: v.string(),
+  handler: async (ctx): Promise<string> => {
+    const secret = makeSecret();
+    await ctx.runMutation(internal.sessions.create, { secretHash: await hashSecret(secret) });
+    return secret;
+  },
+});
+
+/** Writes the row of a new session, which can be opened for two hours. */
+export const create = internalMutation({
+  args: { secretHash: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { secretHash }) => {
+    await ctx.db.insert('sessions', {
+      secretHash,
+      state: { stage: 'preparing' },
+      sample: false,
+      expiresAt: Date.now() + SESSION_LIFETIME_MS,
+    });
+    return null;
+  },
+});
+
+/**
+ * Tells the page where its interview has got to.
+ *
+ * @returns The session, or null when the secret opens none.
+ */
+export const get = query({
+  args: { secret: v.string() },
+  returns: v.union(
+    v.null(),
+    v.object({
+      state: interviewState,
+      questionCount: v.number(),
+      company: v.union(v.string(), v.null()),
+      round: v.union(round, v.null()),
+      sample: v.boolean(),
+      expiresAt: v.number(),
+    }),
+  ),
+  handler: async (ctx, { secret }): Promise<SessionView | null> => {
+    const session = await findSession(ctx, secret);
+    if (!session) {
+      return null;
+    }
+    const questions = await ctx.db
+      .query('questions')
+      .withIndex('by_session', (q) => q.eq('session', session._id))
+      .collect();
+    return {
+      state: session.state,
+      questionCount: questions.length,
+      company: session.company ?? null,
+      round: session.round ?? null,
+      sample: session.sample,
+      expiresAt: session.expiresAt,
+    };
+  },
+});
+
+/**
+ * Takes the interview to its next state. The page asks for the state by name, so asking twice
+ * cannot skip one. `ready` cannot be asked for: a session is ready when its questions are written.
+ */
+export const move = mutation({
+  args: { secret: v.string(), to: v.union(liveState, finishedState) },
+  returns: v.null(),
+  handler: async (ctx, { secret, to }) => {
+    const session = await requireSession(ctx, secret);
+    const questions = await ctx.db
+      .query('questions')
+      .withIndex('by_session', (q) => q.eq('session', session._id))
+      .collect();
+    if (!isAllowed(session.state, to, questions.length)) {
+      throw new ConvexError('The interview cannot take that step from here.');
+    }
+    const question = to.stage === 'live' ? questions[to.question] : undefined;
+    if (question && to.stage === 'live' && to.step === 'answering') {
+      await openAnswer(ctx, question);
+    }
+    await ctx.db.patch(session._id, { state: to });
+    return null;
+  },
+});
