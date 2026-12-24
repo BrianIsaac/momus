@@ -10,8 +10,8 @@ const PATIENCE_MS = 2000;
 /**
  * Reports a failed call to a provider to Sentry. With no `SENTRY_DSN` it does nothing.
  *
- * It says which service failed, how, and the type of the error, never what the error says. It never
- * throws: a report that cannot be sent must not change what becomes of the call.
+ * It says which service failed, how, the HTTP status and the type of the error, never what the error
+ * says. It never throws: a report that cannot be sent must not change what becomes of the call.
  *
  * @param service - The service that was called.
  * @param error - What the call threw.

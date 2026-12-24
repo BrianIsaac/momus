@@ -6,6 +6,7 @@ import {
   rewrapPage,
   wrapReport,
 } from '../../../shared/errors/scrub';
+import { HedraError } from '../../../shared/hedra/chat';
 
 const COMMIT = '0123456789abcdef0123456789abcdef01234567';
 const BUILD: PageBuild = {
@@ -274,6 +275,17 @@ describe('reportCall', () => {
     });
   });
 
+  it('says how Hedra failed, and nothing of its reply', () => {
+    const report = reportCall('hedra_judge', new HedraError('refused', EVERYTHING, 402));
+
+    expect(report).toMatchObject({
+      fingerprint: ['call_refused', 'hedra_judge', 'HedraError', '402'],
+      tags: { code: 'call_refused', status: '402' },
+      exception: { values: [{ type: 'HedraError', value: 'A provider refused a call.' }] },
+    });
+    expect(findPrivate(report)).toEqual([]);
+  });
+
   it('says when a call took too long', () => {
     const late = new DOMException(EVERYTHING, 'TimeoutError');
 
@@ -289,6 +301,7 @@ describe('reportCall', () => {
     ['the name and the stack', named],
     ['several errors in one', new AggregateError([named, new Error(EVERYTHING)], EVERYTHING)],
     ["a provider's reply", Object.assign(new Error('400'), { body: EVERYTHING, data: PRIVATE })],
+    ['the kind and the status', { kind: EVERYTHING, status: PRIVATE.address }],
     ['a plain object', { ...PRIVATE, name: PRIVATE.name }],
     ['a plain text', EVERYTHING],
     ['nothing', undefined],

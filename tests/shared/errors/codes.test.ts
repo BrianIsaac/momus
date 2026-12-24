@@ -5,6 +5,7 @@ import {
   readCallCode,
   readPageCode,
   readService,
+  readStatus,
   readType,
 } from '../../../shared/errors/codes';
 import { SERVICES } from '../../../shared/spend/prices';
@@ -45,14 +46,34 @@ describe('readService', () => {
 });
 
 describe('readCallCode', () => {
-  it('tells a call that took too long from one that failed', () => {
-    expect(['TimeoutError', 'AbortError', 'TypeError', 'OtherError'].map(readCallCode)).toEqual([
-      'call_timed_out',
-      'call_timed_out',
-      'call_failed',
-      'call_failed',
-    ]);
+  it.each([
+    ['refused', 'OtherError', 'call_refused'],
+    ['timeout', 'OtherError', 'call_timed_out'],
+    ['unreachable', 'HedraError', 'call_unreachable'],
+    ['unreadable', 'HedraError', 'call_unreadable'],
+    [undefined, 'TimeoutError', 'call_timed_out'],
+    [undefined, 'AbortError', 'call_timed_out'],
+    [undefined, 'TypeError', 'call_failed'],
+  ])('reads the kind %j of a %s as %s', (kind, type, code) => {
+    expect(readCallCode(kind, type)).toBe(code);
   });
+
+  it.each([...STRANGERS, 'I refused'])('takes %j for no kind', (kind) => {
+    expect(readCallCode(kind, 'Error')).toBe('call_failed');
+  });
+});
+
+describe('readStatus', () => {
+  it('knows the statuses of a refusal', () => {
+    expect([401, 402, 429, 503].map(readStatus)).toEqual(['401', '402', '429', '503']);
+  });
+
+  it.each([...STRANGERS, '429', 200, 429.5, 512, 85000, 91234567])(
+    'never passes on %j',
+    (given) => {
+      expect(readStatus(given)).toBeNull();
+    },
+  );
 });
 
 it('has a sentence of its own for every code', () => {

@@ -10,7 +10,10 @@ export const PAGE_FAILURES = {
 /** What can go wrong in a call to a provider, and the sentence that is reported for it. */
 export const CALL_FAILURES = {
   call_failed: 'A call to a provider failed.',
+  call_refused: 'A provider refused a call.',
   call_timed_out: 'A call to a provider took too long.',
+  call_unreachable: 'A provider could not be reached.',
+  call_unreadable: 'The reply of a provider could not be read.',
 } as const;
 
 /** The name of a failure of the page. */
@@ -36,6 +39,7 @@ const ERROR_TYPES: readonly string[] = [
   'TypeError',
   'URIError',
   'ConvexError',
+  'HedraError',
   // What a browser calls its own failures: the network, the microphone, the camera, storage.
   'AbortError',
   'DataCloneError',
@@ -57,6 +61,19 @@ const ERROR_TYPES: readonly string[] = [
 ];
 
 const TIMEOUTS: readonly string[] = ['AbortError', 'TimeoutError'];
+
+/** What the code that calls a provider may say of its failure, as `HedraError` does in `kind`. */
+const KINDS = new Map<unknown, CallCode>([
+  ['refused', 'call_refused'],
+  ['timeout', 'call_timed_out'],
+  ['unreachable', 'call_unreachable'],
+  ['unreadable', 'call_unreadable'],
+]);
+
+/** The HTTP statuses that may be reported. Any other number could be anything. */
+const STATUSES: readonly number[] = [
+  400, 401, 402, 403, 404, 408, 409, 413, 415, 422, 429, 500, 502, 503, 504, 529,
+];
 
 /**
  * Finds the type of an error on the list.
@@ -90,10 +107,21 @@ export function readService(name: unknown): Service | null {
 }
 
 /**
- * Turns the failure of a call into a code. Nothing but the type of the error is looked at.
+ * Turns the failure of a call into a code. Nothing the error says in its own words is looked at.
  *
- * @param type - The type, as `readType` gives it.
+ * @param kind - What should be the kind of failure.
+ * @param type - The type of the error, as `readType` gives it.
  */
-export function readCallCode(type: string): CallCode {
-  return TIMEOUTS.includes(type) ? 'call_timed_out' : 'call_failed';
+export function readCallCode(kind: unknown, type: string): CallCode {
+  return KINDS.get(kind) ?? (TIMEOUTS.includes(type) ? 'call_timed_out' : 'call_failed');
+}
+
+/**
+ * Finds an HTTP status on the list.
+ *
+ * @param status - What should be the status.
+ * @returns The status as text, or null when it is none that may be reported.
+ */
+export function readStatus(status: unknown): string | null {
+  return STATUSES.find((known) => known === status)?.toString() ?? null;
 }

@@ -5,6 +5,7 @@ import {
   readCallCode,
   readPageCode,
   readService,
+  readStatus,
   readType,
 } from './codes';
 
@@ -25,7 +26,7 @@ export interface Report {
   readonly release?: string;
   readonly transaction?: string;
   readonly fingerprint?: readonly string[];
-  readonly tags: { readonly code: string };
+  readonly tags: { readonly code: string; readonly status?: string };
   readonly exception: {
     readonly values: readonly [
       {
@@ -90,20 +91,23 @@ export function reportPage(event: unknown, build: PageBuild): Report {
 }
 
 /**
- * Writes the report of a failed call to a provider. Of the error it reads the name alone.
+ * Writes the report of a failed call to a provider. Of the error it reads the name, the kind and the
+ * HTTP status, each looked up on a list.
  *
  * @param service - The service that was called.
  * @param error - What the call threw.
  */
 export function reportCall(service: unknown, error: unknown): Report {
   const type = readType(read(error, 'name'));
-  const code = readCallCode(type);
+  const code = readCallCode(read(error, 'kind'), type);
+  const status = readStatus(read(error, 'status'));
   const place = readService(service) ?? 'unknown';
   return {
     ...startReport(code),
     transaction: place,
     // Without a place in the code, Sentry would put the failures of all services together.
-    fingerprint: [code, place, type],
+    fingerprint: [code, place, type, ...(status ? [status] : [])],
+    tags: { code, ...(status && { status }) },
     exception: { values: [{ type, value: CALL_FAILURES[code] }] },
   };
 }
