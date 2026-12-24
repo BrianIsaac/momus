@@ -116,6 +116,15 @@ describe('reportFailedCall', () => {
     expect(log.mock.calls).toEqual(NOT_REPORTED);
   });
 
+  it('leaves no clock running once Sentry has replied', async () => {
+    vi.useFakeTimers();
+
+    await reportFailedCall('hedra_judge', new Error('No.'));
+
+    expect(send).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('waits two seconds for Sentry and no longer', async () => {
     vi.useFakeTimers();
     send.mockReturnValue(new Promise(() => {}));
@@ -128,6 +137,5 @@ describe('reportFailedCall', () => {
     await reporting;
 
     expect(done).toHaveBeenCalledOnce();
-    expect(vi.getTimerCount()).toBe(0);
   });
 });

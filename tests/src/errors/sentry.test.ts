@@ -222,6 +222,7 @@ describe('startReporting', () => {
     expect(getClient()?.getOptions()).toMatchObject({
       maxBreadcrumbs: 0,
       sendClientReports: false,
+      dataCollection: { userInfo: false },
     });
     expect(getClient()?.getOptions()).not.toHaveProperty('tracesSampleRate');
   });
