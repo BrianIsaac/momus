@@ -180,6 +180,15 @@ describe('what is lost', () => {
     expect(result.nudges.map(({ afterWord }) => afterWord)).toEqual([129]);
   });
 
+  it('gives one reason for a call that was given up and then failed', async () => {
+    const result = await play(answerOf(BEFORE, STALL_FROM + 12_000), 9_000, () => {
+      throw new JudgeFailure('error', 'It broke.');
+    });
+
+    expect(result.counts).toMatchObject({ calls: 1, timeout: 1, error: 0 });
+    expect(result.reasons).toEqual(['No reply in time.']);
+  });
+
   it('stays silent on a failed call and keeps the reason', async () => {
     const result = await play(stalled, 100, () => {
       throw new JudgeFailure('malformed', 'Not JSON.');
