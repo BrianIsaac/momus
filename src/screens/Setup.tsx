@@ -21,6 +21,24 @@ const ROUNDS: readonly { readonly round: Round; readonly name: string }[] = [
  */
 let own = { secret: '', name: '' };
 
+/** The form with nothing filled in. */
+const EMPTY = {
+  source: 'text' as 'text' | 'link',
+  post: '',
+  link: '',
+  company: '',
+  round: 'manager' as Round,
+  name: '',
+  notes: '',
+};
+
+/**
+ * What was filled in when the person pressed "Start again", for the form of the next session. It is
+ * kept in memory alone and is not redacted, so nothing but that form may read it. A reload forgets
+ * it, and it is dropped once questions are written.
+ */
+let draft = EMPTY;
+
 /**
  * Tells the name the person gave in set-up, for `redact` to remove from their own words. It may go
  * nowhere else.
@@ -60,6 +78,9 @@ export function Setup({
       heading.current?.focus();
     }
     wasReady.current = isReady;
+    if (isReady) {
+      draft = EMPTY;
+    }
   }, [isReady]);
 
   const startAgain = (): Promise<void> =>
@@ -102,13 +123,13 @@ function Preparation({
 }): ReactElement {
   const readLink = useAction(api.prepare.readLink);
   const writeQuestions = useAction(api.prepare.writeQuestions);
-  const [source, setSource] = useState<'text' | 'link'>('text');
-  const [post, setPost] = useState('');
-  const [link, setLink] = useState('');
-  const [company, setCompany] = useState('');
-  const [round, setRound] = useState<Round>('manager');
-  const [name, setName] = useState(() => readOwnName(secret));
-  const [notes, setNotes] = useState('');
+  const [source, setSource] = useState(draft.source);
+  const [post, setPost] = useState(draft.post);
+  const [link, setLink] = useState(draft.link);
+  const [company, setCompany] = useState(draft.company);
+  const [round, setRound] = useState(draft.round);
+  const [name, setName] = useState(() => readOwnName(secret) || draft.name);
+  const [notes, setNotes] = useState(draft.notes);
   const [work, setWork] = useState('');
   const id = useId();
 
@@ -148,6 +169,11 @@ function Preparation({
       post: redact(text, { ownName: name }),
       notes: redact(notes, { ownName: name }),
     });
+  };
+
+  const startAgain = (): void => {
+    draft = { source, post, link, company, round, name, notes };
+    onStartAgain();
   };
 
   const submit = (event: FormEvent): void => {
@@ -275,7 +301,7 @@ function Preparation({
           Write my questions
         </button>
         {session.failure !== null && (
-          <button type="button" disabled={session.busy} onClick={onStartAgain}>
+          <button type="button" disabled={session.busy} onClick={startAgain}>
             Start again
           </button>
         )}

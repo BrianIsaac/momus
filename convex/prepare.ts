@@ -13,7 +13,8 @@ import { readJobPost } from './lib/firecrawl';
 import { hedraText, TextFailure, type TextRequest } from './lib/hedraText';
 import { requireSession } from './lib/owner';
 import { toRedacted } from './lib/redacted';
-import { questionFields, round } from './schema';
+import { questionFields, round, service } from './schema';
+import { LIMITS } from './spend';
 
 /** The longest notes that are kept, and the longest name of a company, in characters. */
 export const MAX_NOTES_LENGTH = 10_000;
@@ -22,6 +23,8 @@ export const MAX_COMPANY_LENGTH = 100;
 const MAX_TOKENS = 1500;
 /** How long to wait for the questions, in milliseconds. */
 const WAIT_MS = 30_000;
+/** What a person can do once both calls are used. The set-up screen keeps what was filled in. */
+const START_AGAIN = 'has no try left. Press Start again. What you filled in stays in this tab.';
 
 /**
  * Reads the job post a link leads to. Nothing of it is kept, and it is not sent to the text model:
@@ -34,6 +37,11 @@ export const readLink = action({
   returns: v.string(),
   handler: async (ctx, { secret, link }): Promise<string> => {
     const session = await ctx.runQuery(internal.prepare.open, { secret });
+    if (
+      !(await ctx.runQuery(internal.prepare.hasCallLeft, { session, service: 'firecrawl_scrape' }))
+    ) {
+      throw new ConvexError('This interview has read the one link it may. Paste the text instead.');
+    }
     return await readJobPost(ctx, session, link);
   },
 });
@@ -95,6 +103,22 @@ export const open = internalQuery({
 });
 
 /**
+ * Says whether a session may still call a service, by the limit of the spending cap. The cap itself
+ * is looked at when a call is made.
+ */
+export const hasCallLeft = internalQuery({
+  args: { session: v.id('sessions'), service },
+  returns: v.boolean(),
+  handler: async (ctx, { session, service: name }) => {
+    const holds = await ctx.db
+      .query('spendHolds')
+      .withIndex('by_session', (q) => q.eq('session', session).eq('service', name))
+      .collect();
+    return holds.reduce((total, { calls }) => total + calls, 0) < (LIMITS[name]?.calls ?? 0);
+  },
+});
+
+/**
  * Keeps the questions with what they were made from, all of it or nothing. Every text given to it has
  * been redacted.
  */
@@ -146,39 +170,51 @@ function refuseLongText({
 }
 
 /**
- * Asks the model for questions, and once more when its reply cannot be read.
+ * Asks the model for questions, and once more when its reply cannot be read and a call is left. What
+ * it says after a failure depends on whether the person can try again.
  *
  * @param ctx - The action that is running.
  * @param post - The post, as it is sent.
- * @param request - The request.
+ * @param request - The request, for a session.
  * @returns At least one question.
  * @throws ConvexError with a sentence for the person.
  */
 async function askForQuestions(
-  ctx: Pick<ActionCtx, 'runMutation'>,
+  ctx: Pick<ActionCtx, 'runMutation' | 'runQuery'>,
   post: string,
-  request: TextRequest,
+  request: TextRequest & { readonly job: { readonly service: 'hedra_questions' } },
 ): Promise<NewQuestion[]> {
+  const hasTryLeft = (): Promise<boolean> =>
+    ctx.runQuery(internal.prepare.hasCallLeft, request.job);
   const ask = async (): Promise<NewQuestion[]> =>
     parseQuestions(await hedraText(ctx, request), { post, instructions: request.instructions });
+  if (!(await hasTryLeft())) {
+    throw new ConvexError(`This interview ${START_AGAIN}`);
+  }
   let questions: NewQuestion[];
   try {
-    questions = await ask().catch((error: unknown) => {
-      if (isUnreadable(error)) {
-        return ask();
+    questions = await ask().catch(async (error: unknown) => {
+      if (isUnreadable(error) && (await hasTryLeft())) {
+        return await ask();
       }
       throw error;
     });
   } catch (error) {
     if (error instanceof TextFailure || error instanceof UnreadableReply) {
       console.error(error.message);
-      throw new ConvexError('momus could not write the questions. Try again.');
+      throw new ConvexError(
+        (await hasTryLeft())
+          ? 'momus could not write the questions. Try again.'
+          : `momus could not write the questions, and this interview ${START_AGAIN}`,
+      );
     }
     throw error;
   }
   if (questions.length === 0) {
     throw new ConvexError(
-      'momus found nothing to ask about in that text. Paste the whole job post.',
+      (await hasTryLeft())
+        ? 'momus found nothing to ask about in that text. Paste the whole job post.'
+        : `momus found nothing to ask about in that text, and this interview ${START_AGAIN}`,
     );
   }
   return questions;
