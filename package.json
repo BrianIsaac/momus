@@ -6,7 +6,7 @@
   "description": "An AI interview coach: a spoken mock interview for a real job post, with coaching while you answer.",
   "packageManager": "pnpm@9.15.0",
   "engines": {
-    "node": ">=22.18.0"
+    "node": "^22.22.2 || ^24.15.0 || ^26.0.0"
   },
   "scripts": {
     "dev": "vite",
