@@ -122,7 +122,7 @@ export class NudgeEngine {
     if (!last) {
       return;
     }
-    if (this.#pause && last.start < this.#pause.endedAt) {
+    if (this.#pause && !isAfter(last, this.#pause)) {
       // The same word, corrected.
       this.#pause.endedAt = last.end;
       this.#pause.silentFrom = Math.max(this.#pause.silentFrom, last.end);
@@ -240,7 +240,7 @@ export class NudgeEngine {
    */
   #resumedWith(pause: Pause): number {
     let index = this.#words.length;
-    while (index > 0 && (this.#words[index - 1] as Word).start >= pause.endedAt) {
+    while (index > 0 && isAfter(this.#words[index - 1] as Word, pause)) {
       index--;
     }
     return index;
@@ -453,6 +453,17 @@ export class NudgeEngine {
   #wasShown({ kind }: NudgeRule): boolean {
     return this.#shown.some((nudge) => nudge.kind === kind);
   }
+}
+
+/**
+ * Tells whether a word was spoken after a pause began.
+ *
+ * @param word - The word.
+ * @param pause - The pause.
+ * @returns False for the last word before it, also when that word begins and ends at once.
+ */
+function isAfter(word: Word, pause: Pause): boolean {
+  return word.start >= pause.endedAt && word.end > pause.endedAt;
 }
 
 /**
