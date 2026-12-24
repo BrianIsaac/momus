@@ -1,6 +1,8 @@
+import { close } from '@sentry/react';
 import { ConvexError } from 'convex/values';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TRANSCRIPTION } from '../../../shared/policy/contentPolicy';
+import { startReporting } from '../../../src/errors/sentry';
 import { agreeTo, withdrawConsent } from '../../../src/session/consent';
 import { AnswerStream, type StreamState } from '../../../src/transcription/assemblyai';
 import { FakeSocket } from '../../fixtures/transcripts/fakeSocket';
@@ -449,6 +451,161 @@ describe('a connection that drops', () => {
     socket().tell(turn(0, [['late', 0, 300]]));
 
     expect(textOf()).toBe('');
+  });
+});
+
+describe('the report of a connection that fails for good', () => {
+  const WORDS: Words = [['Bronagh', 0, 300]];
+  const send = vi.fn<typeof fetch>();
+
+  /** Reads what has left the page for Sentry, once its code has sent all it means to. */
+  async function readReports(): Promise<string[]> {
+    await vi.advanceTimersByTimeAsync(1000);
+    return send.mock.calls.map(([, request]) => String(request?.body));
+  }
+
+  /** Lets the first connection hear a name and drop, and the next one be asked for. */
+  async function dropOnce(): Promise<void> {
+    await open();
+    socket().tell(turn(0, WORDS));
+    await hear(600);
+    socket().drop();
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      'fetch',
+      send.mockReset().mockImplementation(async () => new Response('{}')),
+    );
+    startReporting({ VITE_SENTRY_DSN: 'https://abc123@o1.ingest.example.com/42' });
+  });
+
+  afterEach(async () => {
+    vi.useRealTimers();
+    await close(100);
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    [
+      'drops a second time',
+      async () => {
+        await dropOnce();
+        socket(1).accept();
+        socket(1).drop();
+      },
+    ],
+    [
+      'is not made in ten seconds, twice',
+      async () => {
+        stream.connect();
+        await vi.advanceTimersByTimeAsync(20_000);
+      },
+    ],
+    [
+      'is refused',
+      async () => {
+        await open();
+        socket().tell(turn(0, WORDS));
+        socket().drop(1008);
+      },
+    ],
+    [
+      'drops and gets no second token',
+      async () => {
+        requestToken.mockResolvedValueOnce('token 1').mockRejectedValue(new Error('Bronagh'));
+        await dropOnce();
+      },
+    ],
+    [
+      'drops and waits for a second token in vain',
+      async () => {
+        requestToken.mockResolvedValueOnce('token 1').mockReturnValue(new Promise(() => {}));
+        await dropOnce();
+        await vi.advanceTimersByTimeAsync(15_000);
+      },
+    ],
+    [
+      'drops, and the answer is ended before there is another',
+      async () => {
+        await dropOnce();
+        void stream.finish();
+        await vi.advanceTimersByTimeAsync(10_000);
+      },
+    ],
+    [
+      'cannot be made by the browser',
+      async () => {
+        vi.stubGlobal(
+          'WebSocket',
+          class {
+            constructor() {
+              throw new SyntaxError('Bronagh');
+            }
+          },
+        );
+        stream.connect();
+        await vi.advanceTimersByTimeAsync(0);
+      },
+    ],
+  ])('leaves once, as a code and no words, when it %s', async (_, fail) => {
+    await fail();
+    expect(latest()?.phase).toBe('over');
+
+    const reports = await readReports();
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toContain('"tags":{"code":"transcription_lost"}');
+    expect(reports[0]).toContain('"value":"The connection to the transcriber failed for good."');
+    expect(reports[0]).not.toMatch(/Bronagh|token [12]/);
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    [
+      'drops once and is made again',
+      async () => {
+        await dropOnce();
+        socket(1).accept();
+        void stream.finish();
+        socket(1).tell(TERMINATION);
+      },
+    ],
+    [
+      'has used its time',
+      async () => {
+        await open();
+        socket().drop(3008);
+      },
+    ],
+    [
+      'drops while the page is being left',
+      async () => {
+        await dropOnce();
+        stream.abandon();
+      },
+    ],
+    [
+      'was never asked for, because the backend gave no first token',
+      async () => {
+        requestToken.mockRejectedValue(new ConvexError('momus has reached its limit.'));
+        stream.connect();
+        await vi.advanceTimersByTimeAsync(0);
+      },
+    ],
+  ])('does not leave when it %s', async (_, end) => {
+    await end();
+    expect(latest()?.phase).toBe('over');
+
+    expect(await readReports()).toEqual([]);
+  });
+
+  it('does not leave without a yes to the microphone', async () => {
+    await dropOnce();
+    socket(1).accept();
+    withdrawConsent();
+    socket(1).drop();
+    expect(latest()?.phase).toBe('over');
+
+    expect(await readReports()).toEqual([]);
   });
 });
 
