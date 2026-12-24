@@ -274,6 +274,122 @@ describe('parseQuestions', () => {
     expect(quoteOf(post, because)).toBeUndefined();
   });
 
+  it.each([
+    [
+      'an unmarked list whose later items start with a small letter',
+      'You will be expected to do the following each week\nown the data pipelines for the whole finance team\nrun the weekly review with all of the stakeholders.',
+      'finance team run the weekly review',
+    ],
+    [
+      'an unmarked list of what is not asked',
+      'In this role you will not be asked to do any of\nwork weekends or be on call for the platform\ntravel to the other offices more than once a year.',
+      'for the platform travel to the other offices',
+    ],
+    [
+      'an unmarked list below a line with a mark',
+      '1. In this role you will be asked each week to\nown the data pipelines for the whole finance team\nrun the weekly review with all of the stakeholders.',
+      'finance team run the weekly review',
+    ],
+    [
+      'two items, the first of which starts with a digit',
+      '5 years of work on data pipelines for a finance team\nrun the weekly review with all of the stakeholders.',
+      'finance team run the weekly review',
+    ],
+    [
+      'two items, the second of which starts with a name in small letters',
+      'Own and look after the data pipelines\ndbt models and their tests.',
+      'the data pipelines dbt models',
+    ],
+    [
+      'a long heading and the line below it',
+      'Responsibilities and requirements of the role\nsql and python experience is needed for this post.',
+      'of the role sql and python',
+    ],
+  ])('takes for one wrapped text, though it is not: %s', (_, post, because) => {
+    expect(quoteOf(post, because)).toBe(because);
+  });
+
+  it.each([
+    [
+      'goes on with a capital',
+      'We are looking for a data engineer who has built services in\nPython and who can look after them when they break at night.',
+      'built services in Python',
+    ],
+    [
+      'goes on with a digit',
+      'We are looking for a data engineer with a minimum of at least\n5 years of work on pipelines that feed finance reports.',
+      'at least 5 years',
+    ],
+    [
+      'stands in a post with a much longer line',
+      `We are looking for a data engineer to join our team and look\nafter the pipelines that feed our reports.\n\n${'We welcome every person who applies. '.repeat(4)}`,
+      'look after the pipelines',
+    ],
+    [
+      'has no full stop at its end',
+      'We are looking for a data engineer to join our team and look\nafter the pipelines that feed our finance reports',
+      'look after the pipelines',
+    ],
+    [
+      'ends in a colon before a list',
+      'We are looking for a data engineer to join our team and look\nafter the following things that feed our finance reports:\n- pipelines',
+      'look after the following',
+    ],
+    [
+      'breaks after "e.g."',
+      'You will write services in a typed language of your choosing e.g.\nrust or go, and look after them when they break in the night.',
+      'language of your choosing e.g. rust',
+    ],
+    [
+      'is quoted from mail',
+      '> We are looking for a data engineer to join our team and look\n> after the pipelines that feed our finance reports every day.',
+      'look after the pipelines that feed',
+    ],
+    [
+      'stands in a narrow column',
+      'You will look after our\npipelines and keep the\nreports correct each day.',
+      'look after our pipelines and keep',
+    ],
+    [
+      'has a short line in its middle',
+      'We are looking for a data engineer to join our team and look after\nthe pipelines, the\ninstrumentation that feeds our finance reports each and every day.',
+      'look after the pipelines',
+    ],
+    [
+      'is an item of a list with no full stop',
+      '- Look after the pipelines that feed our finance reports and keep\n  them correct and on time for the whole of the company\n- Run the weekly review',
+      'keep them correct',
+    ],
+  ])('drops an honest quote over the end of a line when the text %s', (_, post, because) => {
+    expect(redact(post)).toBe(post);
+    expect(quoteOf(post, because)).toBeUndefined();
+  });
+
+  it('drops an honest quote of one line that redaction would change when it stands alone', () => {
+    const post = 'Build dashboards for Victoria Station and King Edward Hospital staff to use.';
+
+    expect(redact(post)).toBe(post);
+    expect(quoteOf(post, 'Station and King Edward')).toBeUndefined();
+    expect(quoteOf(post, post)).toBe(post);
+  });
+
+  it.each([
+    ['-> Own the pipelines', 'Own the pipelines'],
+    ['§ Own the pipelines', 'Own the pipelines'],
+    ['§Own the pipelines', '§Own the pipelines'],
+    ['A) Own the pipelines', 'A) Own the pipelines'],
+    ['1 Own the pipelines', '1 Own the pipelines'],
+  ])('shows the item "%s", whose mark is not known, as "%s"', (post, line) => {
+    expect(quoteOf(post, post)).toBe(line);
+  });
+
+  it('shows a word that was broken at the end of a line in its two parts', () => {
+    const post =
+      'We are looking for someone who will work closely with our custo-\nmers to understand what they need from the reporting tools.';
+
+    expect(quoteOf(post, 'with our customers to')).toBe('with our custo- mers to');
+  });
+
   it('drops a question that quotes the whole of a long post', () => {
     const post = 'word '.repeat(41);
 
