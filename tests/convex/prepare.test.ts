@@ -22,6 +22,10 @@ vi.mock('../../shared/spend/prices', async (importOriginal) => {
 const FIXTURE = jobPost('01-data-engineer');
 const LINK = 'https://jobs.example.com/data-engineer';
 
+/** What is said after a failure once both calls of an interview are used. */
+const NO_TRY_LEFT =
+  'this interview has no try left. Press Start again. What you filled in stays in this tab.';
+
 /** Starts a session on a backend of its own, and gives what the page can ask of it. */
 async function startSession() {
   const backend = convexTest(schema, modules);
@@ -126,7 +130,7 @@ describe('prepare.writeQuestions', () => {
       const { write, readQuestions, readSession } = await startSession();
 
       await expect(write(fixture)).rejects.toMatchObject({
-        data: 'momus could not write the questions. Try again.',
+        data: `momus could not write the questions, and ${NO_TRY_LEFT}`,
       });
 
       expect(sentToHedra()).toHaveLength(2);
@@ -232,13 +236,49 @@ describe('prepare.writeQuestions', () => {
     expect(await readQuestions()).toHaveLength(6);
   });
 
+  it('says to try again only while that can be done', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    send.mockImplementationOnce(async () => new Response('{}', { status: 503 }));
+    const { write, readQuestions } = await startSession();
+
+    await expect(write()).rejects.toMatchObject({
+      data: 'momus could not write the questions. Try again.',
+    });
+
+    await write();
+    expect(await readQuestions()).toHaveLength(6);
+  });
+
+  it.each([
+    ['cannot be read', 'Here are your questions!', 200],
+    ['is a refusal', '', 503],
+  ])('says that no try is left when the second reply %s', async (_, text, status) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    replyWith('{"questions":[]}', '');
+    const { write } = await startSession();
+    await expect(write()).rejects.toThrow('Paste the whole job post.');
+    send.mockImplementation(async () => new Response(hedraBody(text), { status }));
+
+    await expect(write()).rejects.toMatchObject({
+      data: `momus could not write the questions, and ${NO_TRY_LEFT}`,
+    });
+
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
   it('makes two calls for an interview and no third', async () => {
     replyWith('{"questions":[]}');
     const { write } = await startSession();
-    await expect(write()).rejects.toThrow('momus found nothing');
-    await expect(write()).rejects.toThrow('momus found nothing');
+    await expect(write()).rejects.toMatchObject({
+      data: 'momus found nothing to ask about in that text. Paste the whole job post.',
+    });
+    await expect(write()).rejects.toMatchObject({
+      data: `momus found nothing to ask about in that text, and ${NO_TRY_LEFT}`,
+    });
 
-    await expect(write()).rejects.toThrow('This interview has used all it may');
+    await expect(write()).rejects.toMatchObject({
+      data: `${NO_TRY_LEFT.replace('this', 'This')}`,
+    });
 
     expect(send).toHaveBeenCalledTimes(2);
   });
@@ -332,6 +372,20 @@ describe('prepare.readLink', () => {
     expect(text).toContain('Write to [contact] or call [name].');
     expect(await readSession()).toEqual(before);
     expect(sentToHedra()).toEqual([]);
+  });
+
+  it('reads one link for an interview, and then says to paste the text', async () => {
+    openPage();
+    const { backend, secret } = await startSession();
+    await backend.action(api.prepare.readLink, { secret, link: LINK });
+
+    await expect(
+      backend.action(api.prepare.readLink, { secret, link: LINK }),
+    ).rejects.toMatchObject({
+      data: 'This interview has read the one link it may. Paste the text instead.',
+    });
+
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it('reads nothing for a wrong secret', async () => {

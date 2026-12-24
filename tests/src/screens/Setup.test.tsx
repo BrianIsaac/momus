@@ -197,7 +197,10 @@ describe('Setup', () => {
     }
     expect(screen.queryAllByRole('listitem')).toHaveLength(kept.length);
     expect(screen.getByRole('alert').textContent).toBe(
-      kept.length > 0 ? '' : 'momus could not write the questions. Try again.',
+      kept.length > 0
+        ? ''
+        : 'momus could not write the questions, and this interview has no try left. ' +
+            'Press Start again. What you filled in stays in this tab.',
     );
   });
 
@@ -333,6 +336,21 @@ describe('Setup', () => {
     );
   });
 
+  it('lets nothing be pressed twice while the interview is being opened', async () => {
+    await open();
+    fill('Text of the job post', FIXTURE.post);
+    await submit();
+    const button = await screen.findByRole('button', { name: 'Start the interview' });
+    expect(button).toHaveProperty('disabled', false);
+
+    fireEvent.click(button);
+
+    expect(button).toHaveProperty('disabled', true);
+    await vi.waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Start the interview' })).toBeNull(),
+    );
+  });
+
   it('offers a new start only after something went wrong, and leaves nothing behind', async () => {
     vi.stubEnv('HEDRA_API_KEY', '');
     await open();
@@ -345,6 +363,50 @@ describe('Setup', () => {
 
     await screen.findByText('none');
     expect(await backend().run((ctx) => ctx.db.query('sessions').collect())).toEqual([]);
+  });
+
+  it('keeps all that was filled in for a new start, and in memory alone', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    send.mockImplementation(async () => new Response(hedraBody('No.')));
+    const given = {
+      'Text of the job post': FIXTURE.post,
+      'Company, if you like': 'Fernhollow',
+      Round: 'final',
+      'Your name': 'Quillon Vark',
+      'Notes on your work': 'I led it.',
+    };
+    const first = await open();
+    fireEvent.click(screen.getByLabelText('Give a link to it'));
+    fill('Link to the job post', LINK);
+    fireEvent.click(screen.getByLabelText('Paste the job post'));
+    for (const [label, value] of Object.entries(given)) {
+      fill(label, value);
+    }
+    await submit();
+    fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
+    await screen.findByText('none');
+    expect(readOwnName(first)).toBe('');
+    expect(JSON.stringify({ ...sessionStorage, ...localStorage })).toBe('{}');
+    expect(window.location.href).not.toMatch(/Fernhollow|Quillon/);
+    cleanup();
+    fake.asked = [];
+
+    await open();
+
+    for (const [label, value] of Object.entries(given)) {
+      expect(screen.getByLabelText(label)).toHaveProperty('value', value);
+    }
+    fireEvent.click(screen.getByLabelText('Give a link to it'));
+    expect(screen.getByLabelText('Link to the job post')).toHaveProperty('value', LINK);
+    fireEvent.click(screen.getByLabelText('Paste the job post'));
+    expect(fake.asked).toEqual([]);
+    send.mockImplementation(async () => new Response(hedraBody(replyText(FIXTURE))));
+    await submit();
+    await screen.findByText('Step 2 of 2');
+    cleanup();
+    await open();
+    expect(screen.getByLabelText('Text of the job post')).toHaveProperty('value', '');
+    expect(screen.getByLabelText('Your name')).toHaveProperty('value', '');
   });
 
   it('sends nothing after a reload until the person has agreed again', async () => {
