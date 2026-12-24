@@ -260,7 +260,7 @@ const LAST_POSTCODE = `(?:${PLAIN_POSTCODE}|${START}[A-Z]{2} ${ZIP}${END})`;
 const DWELLING = `(?:${anyCase('(?:flat|apartment|apt|unit|suite|block|blk|number|no)')}\\.?${S}\\p{L}?\\d{1,5}\\p{L}?|#\\d{1,3}-\\d{1,5})`;
 
 const DIGIT_WORD = `(?:${anyCase('(?:double|triple)')}${S})?${anyCase(
-  '(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)(?: hundred)?',
+  '(?:zero|nought|oh|one|two|three|four|five|six|seven|eight|nine)(?: hundred)?',
 )}`;
 /** Digits said one by one. */
 const SPOKEN_RUN = new RegExp(
@@ -268,17 +268,15 @@ const SPOKEN_RUN = new RegExp(
   'gu',
 );
 /** The same with a hesitation or a few written digits in it. It counts only where a number is due. */
-const LOOSE_GAP = `[ ,.…-]{1,5}(?:${anyCase('(?:and|then|uh|um|er|erm)')}[ ,.…-]{1,5}){0,2}`;
-const LOOSE_DIGITS = `(?:${DIGIT_WORD}|\\d{1,4})`;
+const LOOSE_MARKS = '[ ,.;…/\u2013\u2014-]{1,5}';
+const LOOSE_GAP = `${LOOSE_MARKS}(?:${anyCase('(?:and|then|uh|um|er|erm)')}${LOOSE_MARKS}){0,2}`;
+const LOOSE_DIGITS = `(?:${DIGIT_WORD}|(?:${anyCase('(?:double|triple)')}${S})?[oO]|\\d{1,4})`;
 const LOOSE_SPOKEN_RUN = new RegExp(
   `${START}(?:${anyCase('plus')}${S})?${LOOSE_DIGITS}(?:${LOOSE_GAP}${LOOSE_DIGITS})*${END}`,
   'gu',
 );
-/** How many digits a word stands for. "Double" and "triple" add to the one that follows them. */
-const DIGITS_IN_WORD: Readonly<Record<string, number>> = {
-  ...{ zero: 1, oh: 1, one: 1, two: 1, three: 1, four: 1, five: 1, six: 1, seven: 1, eight: 1 },
-  ...{ nine: 1, double: 1, triple: 2 },
-};
+/** What may stand in such a run and is no digit. */
+const NO_DIGITS = new Set(['plus', 'hundred', 'and', 'then', 'uh', 'um', 'er', 'erm']);
 /** The fewest digits that must be said in a run with written ones, or "100 000 one day" would do. */
 const MIN_SPOKEN = 3;
 
@@ -708,13 +706,17 @@ function redactSpoken(text: string): string {
 }
 
 /**
- * Counts the digits that are spoken as words.
+ * Counts the digits that are spoken as words. "Double" adds one to the digit after it and "triple"
+ * two. "Hundred" adds none, or three round numbers would be enough.
  *
- * @param run - Words for digits. "Hundred" adds none, or three round numbers would be enough.
+ * @param run - Words for digits, with what may stand between them.
  */
 function countSpoken(run: string): number {
   const words = run.toLowerCase().match(/\p{L}+/gu) ?? [];
-  return words.reduce((total, word) => total + (DIGITS_IN_WORD[word] ?? 0), 0);
+  return words.reduce(
+    (total, word) => total + (NO_DIGITS.has(word) ? 0 : word === 'triple' ? 2 : 1),
+    0,
+  );
 }
 
 /**

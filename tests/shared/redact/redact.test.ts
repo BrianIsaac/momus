@@ -279,20 +279,79 @@ const UNTOUCHED: readonly string[] = [
   'We visited 40 High Street shops.',
 ];
 
-/** What redaction is known to miss. The consent screen says that not every name is caught. */
+/**
+ * What redaction is known to miss, one or two of each kind that the handover lists. The consent
+ * screen says that not every name is caught.
+ */
 const MISSED: readonly string[] = [
+  // Names.
   'Then Bronagh fixed the build.',
-  'i worked with grace on the rota',
   'I worked with Kwabena and Yui.',
   'Kwabena told me it was late.',
-  'I met 王伟 there.',
-  'It is @quillrota, I think.',
+  'Then Mark fixed it.',
+  'i worked with grace on the rota',
   'My team lead, whom I liked, was kwabena.',
+  'MY MANAGER SARAH SAID NO.',
+  'My manager J. Smith said no.',
+  'My manager van Dijk said no.',
+  'SarahChen and priya2 wrote it.',
+  'I joined Priya for lunch.',
+  'I met 王伟 there.',
+  '我的经理王伟说不行。',
+  'Herr Schmidt came.',
+  'Captain Okafor came.',
+  'mdm tan signed.',
+  // Handles and web addresses.
+  'It is @quillrota, I think.',
+  'See kwabena.me for it.',
+  'See kwabena.studio for it.',
+  // Streets.
+  'I LIVE AT 12 BAKER STREET.',
+  'send it to 221b baker street london',
+  'My address is 10 Jalan Besar.',
+  'My address is Hauptstraße 5, Berlin.',
+  // Numbers.
   'You have it: 34567890.',
   'Call me on 4417.',
+  'Call me on four four one seven.',
   'It is 5550199.',
   'It is 912 345 678, as I said.',
-  'It is ninety-one twenty-three forty-five sixty-seven.',
+  'Ring 91234567x.',
+  'My number is ninety-one twenty-three forty-five sixty-seven.',
+  'It is nine one two three... four five six seven.',
+  // What else shows who somebody is.
+  'I was born on 14 March 1995.',
+];
+
+/** What it finds only a part of. */
+const PARTLY_MISSED: readonly (readonly [given: string, left: string])[] = [
+  ['My manager Sar ah said no.', 'My manager [name] ah said no.'],
+  ['My name is Nguyen Thi Minh Khai.', 'My name is [name] Khai.'],
+  ['I spoke to Zhang Wei yesterday.', 'I spoke to Zhang [name] yesterday.'],
+  ['My manager Ravi a/l Kumar said no.', 'My manager [name] a/l Kumar said no.'],
+  ['My manager sarah chen said no.', 'My manager [name] chen said no.'],
+  ['It is jane@example.', 'It is [name]@example.'],
+  ['I live at #08-12 Tampines Central 1.', 'I live at [contact] Tampines Central 1.'],
+];
+
+/** What it takes though nobody is meant. A change that makes this list longer needs a reason. */
+const TAKEN_BY_MISTAKE: readonly (readonly [given: string, left: string])[] = [
+  ['I am Confident.', 'I am [name].'],
+  ['My team lead Was Great.', 'My team lead [name].'],
+  ['Kafka and I got on.', '[name] and I got on.'],
+  ['We moved to github.com.', 'We moved to [contact].'],
+  ['We use @media_query in CSS.', 'We use [contact] in CSS.'],
+  ['We used the Laura Ashley brand.', 'We used the [name] brand.'],
+  ['I lived in Leon for a year.', 'I lived in [name] for a year.'],
+  ['We made 4155550132 last year.', 'We made [contact] last year.'],
+  ['One two three four five six seven, go.', '[contact], go.'],
+];
+
+/** Every sentence above, as it is given. */
+const ALL_GIVEN: readonly string[] = [
+  ...[...CAUGHT, ...PARTLY_MISSED, ...TAKEN_BY_MISTAKE].map(([given]) => given),
+  ...UNTOUCHED,
+  ...MISSED,
 ];
 
 describe('redact', () => {
@@ -304,16 +363,20 @@ describe('redact', () => {
     expect(redact(sentence)).toBe(sentence);
   });
 
-  it.each(MISSED)('does not catch the name or handle in "%s"', (sentence) => {
+  it.each(MISSED)('is known to miss what is in "%s"', (sentence) => {
     expect(redact(sentence)).toBe(sentence);
   });
 
-  it('leaves the rest of a name that the transcript has broken in two', () => {
-    expect(redact('My manager Sar ah said no.')).toBe('My manager [name] ah said no.');
+  it.each(PARTLY_MISSED)('is known to turn "%s" into no more than "%s"', (given, left) => {
+    expect(redact(given)).toBe(left);
+  });
+
+  it.each(TAKEN_BY_MISTAKE)('is known to turn "%s" into "%s" by mistake', (given, left) => {
+    expect(redact(given)).toBe(left);
   });
 
   it('changes nothing the second time, because the backend redacts again', () => {
-    for (const given of [...CAUGHT.map(([sentence]) => sentence), ...UNTOUCHED, ...MISSED]) {
+    for (const given of ALL_GIVEN) {
       const once = redact(given);
       expect(redact(once)).toBe(once);
     }
@@ -325,12 +388,7 @@ describe('redact', () => {
       `${'Mark and May and Will and Grace and '.repeat(50)}Sarah left.`,
       `Call ${'5550199 or '.repeat(50)}5550198.`,
     ];
-    for (const given of [
-      ...CAUGHT.map(([sentence]) => sentence),
-      ...UNTOUCHED,
-      ...MISSED,
-      ...lists,
-    ]) {
+    for (const given of [...ALL_GIVEN, ...lists]) {
       expect(settle(given).passes, given).toBeLessThan(MAX_PASSES);
     }
     expect(
