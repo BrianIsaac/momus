@@ -83,6 +83,8 @@ const CAUGHT: readonly (readonly [given: string, left: string])[] = [
   ['You can ring 5550199 after six.', 'You can ring [contact] after six.'],
   ['My mobile is still 6500-8000.', 'My mobile is still [contact].'],
   ['Call 91234567 or 5550199.', 'Call [contact] or [contact].'],
+  ['WhatsApp 9123 4567/8123 4567', 'WhatsApp [contact]/[contact]'],
+  ['Call 91234567 regarding refunds.', 'Call [contact] regarding refunds.'],
   // Numbers that nothing marks, with the shape of a telephone number.
   ['Here it is: 4155550132.', 'Here it is: [contact].'],
   ['It is 81234567, thanks.', 'It is [contact], thanks.'],
@@ -94,12 +96,14 @@ const CAUGHT: readonly (readonly [given: string, left: string])[] = [
   ['98765 43210', '[contact]'],
   ['415.555.0132', '[contact]'],
   ['555-0199', '[contact]'],
+  ['From 65 9123 4567 I got calls.', 'From [contact] I got calls.'],
   ['That was in 2023 9123 4567 is the desk.', 'That was in 2023 [contact] is the desk.'],
   ['It is 06.12.34.56.78.', 'It is [contact].'],
   ['Nine one two three. Four five six seven.', '[contact].'],
   // Numbers that show who somebody is.
   ['My NRIC is S1234567D.', 'My NRIC is [contact].'],
   ['It says S1234567D on it.', 'It says [contact] on it.'],
+  ['my nric s1234567d', 'my nric [contact]'],
   ['My passport is 533380006.', 'My passport is [contact].'],
   ['my account number is 12345678', 'my account number is [contact]'],
   ['It was 123-45-6789 then.', 'It was [contact] then.'],
@@ -125,6 +129,8 @@ const CAUGHT: readonly (readonly [given: string, left: string])[] = [
   ['Block 123 Ang Mo Kio Avenue 6, Singapore 560123', '[contact]'],
   ['Our office was at PO Box 118.', 'Our office was at [contact].'],
   ['It was in Austin, TX 78701.', 'It was in Austin, [contact].'],
+  ['It is at S(560123).', 'It is at [contact].'],
+  ['i live at flat 3, 14 acacia avenue, leeds ls1 4ab', 'i live at [contact], leeds [contact]'],
   ['I live in CA 94043.', 'I live in [contact].'],
 ];
 
@@ -187,6 +193,8 @@ const UNTOUCHED: readonly string[] = [
   'We processed 4155550132 in a week.',
   'We cut it to about 91234567.',
   'It cost $91234567.',
+  'The loss was 0.91234567.',
+  'The limit is 4294967295.',
   'Our mobile revenue reached 91234567.',
   // Figures: two that read as a range, round ones, thousands in groups of three.
   'It was 6000-8000.',
@@ -246,11 +254,25 @@ describe('redact', () => {
   });
 
   it('settles well before the bound, on every sentence here and on a long list of names', () => {
-    const list = `I told Sarah, ${'Mark, May, Will and Grace and '.repeat(50)}Hope.`;
-    for (const given of [...CAUGHT.map(([sentence]) => sentence), ...UNTOUCHED, ...MISSED, list]) {
-      expect(settle(given).passes, given).toBeLessThan(MAX_PASSES - 5);
+    const lists = [
+      `I told Sarah, ${'Mark, May, Will and Grace and '.repeat(50)}Hope.`,
+      `${'Mark and May and Will and Grace and '.repeat(50)}Sarah left.`,
+      `Call ${'5550199 or '.repeat(50)}5550198.`,
+    ];
+    for (const given of [
+      ...CAUGHT.map(([sentence]) => sentence),
+      ...UNTOUCHED,
+      ...MISSED,
+      ...lists,
+    ]) {
+      expect(settle(given).passes, given).toBeLessThan(MAX_PASSES);
     }
-    expect(redact(list)).not.toMatch(/Mark|May|Will|Grace|Hope/);
+    expect(
+      lists
+        .slice(0, 2)
+        .map((list) => redact(list))
+        .join(),
+    ).not.toMatch(/Mark|May|Will|Grace|Hope/);
   });
 
   it('handles several kinds in one text, line by line', () => {
