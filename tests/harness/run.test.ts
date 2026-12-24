@@ -243,7 +243,7 @@ describe('the exit code', () => {
 
     expect(output).toContain('PASSED: 3 of 3 passes');
     expect(output.match(/6 of 6 hit, 0 missed/g)).toHaveLength(3);
-    expect(output.match(/29 calls, middle 600 ms, slowest 600 ms/g)).toHaveLength(3);
+    expect(output.match(/23 calls, middle 600 ms, slowest 600 ms/g)).toHaveLength(3);
     expect(code).toBe(0);
   });
 

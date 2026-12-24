@@ -79,6 +79,12 @@ export class NudgeEngine {
     quotesNotFound: 0,
   };
   readonly #shown: Nudge[] = [];
+  /** For each part, every quote of a reply that was in the words the judge had been given. */
+  readonly #quotes: Readonly<Record<Part, Set<string>>> = {
+    ownPart: new Set(),
+    specifics: new Set(),
+    result: new Set(),
+  };
   #words: readonly Word[] = [];
   #lastSoundAt = Number.NEGATIVE_INFINITY;
   #pause: Pause | null = null;
@@ -183,8 +189,9 @@ export class NudgeEngine {
     } else if ('failure' in outcome) {
       this.#counts[outcome.failure]++;
     } else {
-      const places = this.#locate(open.words, outcome.said);
-      this.#judged = places && { words: open.words, pause: open.pause, places };
+      const { words, pause } = open;
+      const isSure = this.#learn(words, outcome.said);
+      this.#judged = isSure ? { words, pause, places: this.#known(words) } : null;
     }
   }
 
@@ -288,7 +295,7 @@ export class NudgeEngine {
 
   /**
    * Tells whether any nudge could be shown at the present pause, whatever the judge replies. It may
-   * find that more has been said, but it cannot take back a plain marker of a result.
+   * find that more has been said, but it cannot take back what is known to have been said.
    *
    * @param pause - The present pause.
    * @param now - The time.
@@ -303,35 +310,56 @@ export class NudgeEngine {
     if (rules.length === 0) {
       return false;
     }
-    const known = { ownPart: null, specifics: null, result: findResultMarker(words) };
+    const known = this.#known(words);
     return rules.some((rule) => isEarned(rule, words, known));
   }
 
   /**
-   * Finds every quote of a reply in the transcript.
+   * Keeps every quote of a reply that is in the transcript, and counts those that are not.
    *
    * @param words - The words the judge was given.
    * @param said - Its reply.
-   * @returns Where each part was said, or null when a quote cannot be found.
+   * @returns False when a quote cannot be found, so that the reply is not to be acted on.
    */
-  #locate(words: readonly Word[], said: Said): Places | null {
-    const places: Record<Part, Span | null> = { ownPart: null, specifics: null, result: null };
-    let unsure = false;
+  #learn(words: readonly Word[], said: Said): boolean {
+    let isSure = true;
     for (const part of this.#asks) {
       const quote = said[part];
-      if (quote !== null) {
-        places[part] = findQuote(words, quote);
-        if (!places[part]) {
-          this.#counts.quotesNotFound++;
-          unsure = true;
+      if (quote === null) {
+        continue;
+      }
+      if (findQuote(words, quote)) {
+        this.#quotes[part].add(quote);
+      } else {
+        this.#counts.quotesNotFound++;
+        isSure = false;
+      }
+    }
+    return isSure;
+  }
+
+  /**
+   * Finds what is known to have been said: the parts that replies have quoted, and a plain marker
+   * of a result. A transcript can change, so each quote is looked for again every time.
+   *
+   * @param words - The words to look in.
+   * @returns The last place each part was said, or null when none of its quotes is there.
+   */
+  #known(words: readonly Word[]): Places {
+    const places: Record<Part, Span | null> = {
+      ownPart: null,
+      specifics: null,
+      result: findResultMarker(words),
+    };
+    for (const part of this.#asks) {
+      for (const quote of this.#quotes[part]) {
+        const found = findQuote(words, quote);
+        if (found && found.toWord > (places[part]?.toWord ?? -1)) {
+          places[part] = found;
         }
       }
     }
-    const marker = findResultMarker(words);
-    if (marker && marker.toWord > (places.result?.toWord ?? -1)) {
-      places.result = marker;
-    }
-    return unsure ? null : places;
+    return places;
   }
 
   /**

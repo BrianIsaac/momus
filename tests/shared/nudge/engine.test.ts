@@ -430,7 +430,7 @@ describe('how often it speaks', () => {
   });
 
   it('asks the judge no more than 15 times', () => {
-    const driver = new Driver({ ownPart: 'part0x1', specifics: 'part0x2', result: 'part0x3' });
+    const driver = new Driver({ failure: 'error', reason: 'It broke.' });
     stallAt(
       driver,
       Array.from({ length: 23 }, (_, index) => 2_000 + index * 4_000),
