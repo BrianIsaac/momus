@@ -29,6 +29,20 @@ export interface PhraseUse {
   readonly context: string;
 }
 
+/**
+ * What a reading of the answer for its first concrete point gave. "Not checked" is for an answer that
+ * nobody read whole for one: it is never "none found", which says something about the answer.
+ */
+export type ConcretePoint = 'notChecked' | 'noneFound' | { readonly quote: string };
+
+/** When the first concrete point was said, or why there is no time to give. */
+export type FirstPoint =
+  | { readonly afterMs: number; readonly quote: string }
+  | 'notChecked'
+  | 'noneFound'
+  /** There is a quote, but it is not among the words. */
+  | 'quoteNotHeard';
+
 /** What can be counted in one answer from its words and their timings. */
 export interface Delivery {
   readonly wordCount: number;
@@ -44,15 +58,14 @@ export interface Delivery {
   readonly fillers: readonly PhraseUse[] | null;
   /** In the order they were said. */
   readonly hedges: readonly PhraseUse[];
-  /** Null when there is no quote, or when it is not among the words. */
-  readonly firstPoint: { readonly afterMs: number; readonly quote: string } | null;
+  readonly firstPoint: FirstPoint;
 }
 
 /** What the measures are taken from. */
 export interface DeliveryInput {
   readonly words: readonly Word[];
-  /** The exact words that say something concrete, or null when none were picked out. */
-  readonly specifics: string | null;
+  /** The exact words of the first concrete point, from the same text as `words`, or why there are none. */
+  readonly specifics: ConcretePoint;
   /** False when the transcript drops "um" and "uh": a count of them would then be untrue. */
   readonly countFillers: boolean;
 }
@@ -155,10 +168,36 @@ function findFirst(words: readonly Word[], quote: string): Span | null {
 }
 
 /**
+ * Times the first concrete point.
+ *
+ * @param words - What was heard.
+ * @param start - When the first word began.
+ * @param specifics - What a reading of the answer gave.
+ * @returns The time and the words as they were heard, or why there is no time.
+ */
+function timeFirstPoint(
+  words: readonly Word[],
+  start: number,
+  specifics: ConcretePoint,
+): FirstPoint {
+  if (specifics === 'notChecked' || specifics === 'noneFound') {
+    return specifics;
+  }
+  const place = findFirst(words, specifics.quote);
+  const first = place && words[place.fromWord];
+  return place && first
+    ? {
+        afterMs: startOf(first) - start,
+        quote: textOf(words, place.fromWord, place.toWord + 1),
+      }
+    : 'quoteNotHeard';
+}
+
+/**
  * Counts what can be heard in one answer. It uses the words and their timings and nothing else, and
  * works with any timings: the same instant, overlapping or running backwards.
  *
- * @param input - The words, the quote that says something concrete, and whether to count fillers.
+ * @param input - The words, the first concrete point if it was looked for, and whether to count fillers.
  * @returns The measures, with the words each came from.
  */
 export function measureDelivery({ words, specifics, countFillers }: DeliveryInput): Delivery {
@@ -173,8 +212,6 @@ export function measureDelivery({ words, specifics, countFillers }: DeliveryInpu
           .filter(({ ms }) => ms > LONGEST_BREATH_MS)
           .reduce((left, { ms }) => left - ms, end - start);
   const hasPace = spoken.length >= PACE_NEEDS.words && speakingMs >= PACE_NEEDS.speakingMs;
-  const point = specifics === null ? null : findFirst(words, specifics);
-  const pointWord = point && words[point.fromWord];
 
   return {
     wordCount: spoken.length,
@@ -189,12 +226,6 @@ export function measureDelivery({ words, specifics, countFillers }: DeliveryInpu
     pauses: silences.filter(({ ms }) => ms >= PAUSE_MS).sort((one, other) => other.ms - one.ms),
     fillers: countFillers ? findPhrases(words, FILLERS) : null,
     hedges: findPhrases(words, HEDGES),
-    firstPoint:
-      point && pointWord
-        ? {
-            afterMs: startOf(pointWord) - start,
-            quote: textOf(words, point.fromWord, point.toWord + 1),
-          }
-        : null,
+    firstPoint: timeFirstPoint(words, start, specifics),
   };
 }

@@ -12,7 +12,7 @@ const PLAIN: Delivery = {
   pauses: [],
   fillers: [],
   hedges: [],
-  firstPoint: null,
+  firstPoint: 'noneFound',
 };
 
 /**
@@ -52,7 +52,7 @@ describe('the facts', () => {
   });
 
   it('are one sentence when no words were heard', () => {
-    const empty = measureDelivery({ words: [], specifics: null, countFillers: true });
+    const empty = measureDelivery({ words: [], specifics: 'noneFound', countFillers: true });
 
     expect(describeDelivery(empty)).toEqual([
       { label: 'Words', sentence: 'No words were heard in this answer.', from: [], note: null },
@@ -155,8 +155,12 @@ describe('the filler line switched off', () => {
     const words = 'Um, you know, it was, uh, sort of late, and maybe the best of the lot.'
       .split(' ')
       .map((text, index) => ({ text, start: index * 400, end: index * 400 + 300 }));
-    const on = describeDelivery(measureDelivery({ words, specifics: null, countFillers: true }));
-    const off = describeDelivery(measureDelivery({ words, specifics: null, countFillers: false }));
+    const on = describeDelivery(
+      measureDelivery({ words, specifics: 'noneFound', countFillers: true }),
+    );
+    const off = describeDelivery(
+      measureDelivery({ words, specifics: 'noneFound', countFillers: false }),
+    );
 
     expect(on.map(({ label }) => label)).toContain('Words such as “um”');
     expect(off).toEqual(on.filter(({ label }) => label !== 'Words such as “um”'));
@@ -176,13 +180,38 @@ describe('the first concrete point', () => {
     });
   });
 
-  it('has no time when nothing was picked out', () => {
-    expect(factOf('First concrete point')).toEqual({
+  it.each([
+    ['noneFound', 'No concrete point was picked out in this answer, so there is no time to give.'],
+    [
+      'quoteNotHeard',
+      'The quote picked out for this line was not heard word for word in this answer, so there is no time to give.',
+    ],
+  ] as const)('has no time when it is %s', (firstPoint, sentence) => {
+    expect(factOf('First concrete point', { firstPoint })).toEqual({
       label: 'First concrete point',
-      sentence: 'No concrete point was picked out in this answer, so there is no time to give.',
+      sentence,
       from: [],
       note: null,
     });
+  });
+
+  // The one test to change with NOT_CHECKED_SENTENCE.
+  it('says so when the answer was not checked for one', () => {
+    expect(factOf('First concrete point', { firstPoint: 'notChecked' })).toEqual({
+      label: 'First concrete point',
+      sentence: 'This answer was not checked for a concrete point, so there is no time to give.',
+      from: [],
+      note: null,
+    });
+  });
+
+  it('has no line for an answer that was not checked when there is no sentence for it', () => {
+    const labels = describeDelivery({ ...PLAIN, firstPoint: 'notChecked' }, null).map(
+      ({ label }) => label,
+    );
+
+    expect(labels).toEqual(['Pace', 'Pauses', 'Words such as “um”', 'Words such as “maybe”']);
+    expect(describeDelivery(PLAIN, null)).toHaveLength(5);
   });
 
   it.each([
@@ -255,7 +284,9 @@ describe('answers and timings nobody would plan for', () => {
     ],
   ])('gives sentences for %s', (_, times, pace, pauses) => {
     const words = times.map(([start, end], index) => ({ text: `w${index}`, start, end }));
-    const facts = describeDelivery(measureDelivery({ words, specifics: null, countFillers: true }));
+    const facts = describeDelivery(
+      measureDelivery({ words, specifics: 'noneFound', countFillers: true }),
+    );
 
     expect(facts).toHaveLength(5);
     expect(facts[0]?.sentence).toBe(pace);
@@ -280,7 +311,7 @@ describe('a time shown beside a limit', () => {
       { text: 'I', start: 900, end: 1100 },
       { text: 'did.', start: 1100 + silenceMs, end: 600 + speakingMs + silenceMs },
     ];
-    return describeDelivery(measureDelivery({ words, specifics: null, countFillers: true }));
+    return describeDelivery(measureDelivery({ words, specifics: 'noneFound', countFillers: true }));
   }
 
   it.each([
@@ -346,8 +377,10 @@ describe('every sentence', () => {
       ...describeDelivery({ ...PLAIN, ...many }),
       ...describeDelivery({ ...PLAIN, wordsPerMinute: null }),
       ...describeDelivery({ ...PLAIN, wordCount: 0 }),
+      ...describeDelivery({ ...PLAIN, firstPoint: 'notChecked' }),
+      ...describeDelivery({ ...PLAIN, firstPoint: 'quoteNotHeard' }),
       ...loadAnswers().written.flatMap(({ words }) =>
-        describeDelivery(measureDelivery({ words, specifics: null, countFillers: true })),
+        describeDelivery(measureDelivery({ words, specifics: 'noneFound', countFillers: true })),
       ),
     ];
 

@@ -10,6 +10,20 @@ import { FILLERS, HEDGES } from './wordLists.ts';
 /** How many places are quoted under one fact. */
 const MOST_QUOTED = 5;
 
+/**
+ * What is said of an answer that nobody read for a concrete point. With null it has no such line at
+ * all; one test, "says so when the answer was not checked for one", changes with it.
+ */
+export const NOT_CHECKED_SENTENCE: string | null =
+  'This answer was not checked for a concrete point, so there is no time to give.';
+
+/** What is said when the answer was read for a concrete point and there is still no time. */
+const NO_TIME = {
+  noneFound: 'No concrete point was picked out in this answer, so there is no time to give.',
+  quoteNotHeard:
+    'The quote picked out for this line was not heard word for word in this answer, so there is no time to give.',
+} as const;
+
 /** One thing that was counted, in words a person can read. It never judges. */
 export interface Fact {
   readonly label: string;
@@ -147,20 +161,21 @@ function describePhrases(
 }
 
 /**
- * Says how long it took to reach something concrete.
+ * Says how long it took to reach something concrete, or why there is no time.
  *
  * @param delivery - The measures.
- * @returns The fact, with the quote it was timed to.
+ * @param notChecked - What to say of an answer that was not checked, or null to say nothing.
+ * @returns The fact, with the quote it was timed to, or no fact.
  */
-function describeFirstPoint({ firstPoint }: Delivery): Fact {
-  return {
-    label: 'First concrete point',
-    sentence: firstPoint
-      ? `The first concrete point picked out starts ${seconds(firstPoint.afterMs)} after the first word.`
-      : 'No concrete point was picked out in this answer, so there is no time to give.',
-    from: firstPoint ? [quoted(firstPoint.quote)] : [],
-    note: null,
-  };
+function describeFirstPoint({ firstPoint }: Delivery, notChecked: string | null): Fact[] {
+  const label = 'First concrete point';
+  if (typeof firstPoint === 'object') {
+    const after = seconds(firstPoint.afterMs);
+    const sentence = `The first concrete point picked out starts ${after} after the first word.`;
+    return [{ label, sentence, from: [quoted(firstPoint.quote)], note: null }];
+  }
+  const sentence = firstPoint === 'notChecked' ? notChecked : NO_TIME[firstPoint];
+  return sentence === null ? [] : [{ label, sentence, from: [], note: null }];
 }
 
 /**
@@ -168,9 +183,14 @@ function describeFirstPoint({ firstPoint }: Delivery): Fact {
  * score, no total and no comparison, and nothing is said about fillers when they were not counted.
  *
  * @param delivery - The measures.
+ * @param notChecked - What to say of an answer that was not checked for a concrete point, or null to
+ *   leave that line out.
  * @returns The facts in the order they are shown.
  */
-export function describeDelivery(delivery: Delivery): Fact[] {
+export function describeDelivery(
+  delivery: Delivery,
+  notChecked: string | null = NOT_CHECKED_SENTENCE,
+): Fact[] {
   if (delivery.wordCount === 0) {
     return [
       { label: 'Words', sentence: 'No words were heard in this answer.', from: [], note: null },
@@ -181,6 +201,6 @@ export function describeDelivery(delivery: Delivery): Fact[] {
     describePauses(delivery),
     ...(delivery.fillers ? [describePhrases('Words such as “um”', FILLERS, delivery.fillers)] : []),
     describePhrases('Words such as “maybe”', HEDGES, delivery.hedges),
-    describeFirstPoint(delivery),
+    ...describeFirstPoint(delivery, notChecked),
   ];
 }

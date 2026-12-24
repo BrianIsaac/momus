@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { loadAnswers } from '../../../harness/fixtures.ts';
-import { type Delivery, measureDelivery } from '../../../shared/delivery/measure.ts';
+import {
+  type ConcretePoint,
+  type Delivery,
+  measureDelivery,
+} from '../../../shared/delivery/measure.ts';
 import type { Word } from '../../../shared/nudge/types.ts';
 
 /** What one labelled answer gives, worked out by hand from its timings and never by the code. */
@@ -13,7 +17,7 @@ interface HandWorked {
   /** Each pause with the words on both sides, longest first. */
   readonly pauses: readonly (readonly [number, string, string])[];
   readonly hedges: readonly string[];
-  readonly firstPointMs: number | null;
+  readonly firstPointMs: number | 'noneFound';
 }
 
 const HAND_WORKED: readonly HandWorked[] = [
@@ -103,7 +107,7 @@ const HAND_WORKED: readonly HandWorked[] = [
       'to wait, and I think that being honest',
       'an office, and I think it is just',
     ],
-    firstPointMs: null,
+    firstPointMs: 'noneFound',
   },
   {
     id: '10-good-then-wanders-off',
@@ -144,10 +148,10 @@ function wordsAt(...times: readonly (readonly [number, number])[]): Word[] {
  * Measures words with the filler line on.
  *
  * @param words - What was heard.
- * @param specifics - The quote that says something concrete.
+ * @param specifics - What a reading for a concrete point gave. Most tests are about something else.
  * @returns The measures.
  */
-function measure(words: readonly Word[], specifics: string | null = null): Delivery {
+function measure(words: readonly Word[], specifics: ConcretePoint = 'notChecked'): Delivery {
   return measureDelivery({ words, specifics, countFillers: true });
 }
 
@@ -179,7 +183,7 @@ describe('the ten labelled answers', () => {
           .join(' ')
       : null;
 
-    const delivery = measure(answer.words, quote);
+    const delivery = measure(answer.words, quote === null ? 'noneFound' : { quote });
 
     expect(delivery.wordCount).toBe(expected.wordCount);
     expect(delivery.speakingMs).toBe(expected.speakingMs);
@@ -192,7 +196,9 @@ describe('the ten labelled answers', () => {
       expected.hedges.map((context) => ({ phrase: 'I think', context })),
     );
     expect(delivery.firstPoint).toEqual(
-      expected.firstPointMs === null ? null : { afterMs: expected.firstPointMs, quote },
+      expected.firstPointMs === 'noneFound'
+        ? 'noneFound'
+        : { afterMs: expected.firstPointMs, quote },
     );
   });
 });
@@ -300,7 +306,7 @@ describe('phrases', () => {
   it('looks for no fillers when they are switched off', () => {
     const delivery = measureDelivery({
       words: wordsOf('Um, you know, it was, uh, sort of late, I think.'),
-      specifics: null,
+      specifics: 'notChecked',
       countFillers: false,
     });
 
@@ -313,28 +319,49 @@ describe('the first concrete point', () => {
   const words = wordsOf('Well, I moved the launch, and I moved the launch again.');
 
   it('starts where the quote was first said, not last', () => {
-    expect(measure(words, 'i moved the launch')?.firstPoint).toEqual({
+    expect(measure(words, { quote: 'i moved the launch' }).firstPoint).toEqual({
       afterMs: 400,
       quote: 'I moved the launch,',
     });
   });
 
   it('is at once when the quote opens the answer', () => {
-    expect(measure(words, 'Well, I moved')?.firstPoint?.afterMs).toBe(0);
+    expect(measure(words, { quote: 'Well, I moved' }).firstPoint).toMatchObject({ afterMs: 0 });
+  });
+
+  it('tells an answer nobody checked from one in which none was found', () => {
+    expect(measure(words, 'notChecked').firstPoint).toBe('notChecked');
+    expect(measure(words, 'noneFound').firstPoint).toBe('noneFound');
   });
 
   it.each([
-    ['there is no quote', null],
-    ['the quote is empty', ''],
-    ['nobody said the quote', 'I closed the launch'],
-  ])('is missing when %s', (_, quote) => {
-    expect(measure(words, quote).firstPoint).toBeNull();
+    ['nobody said it', 'I closed the launch'],
+    ['its words were not said in one run', 'I moved launch'],
+    ['it holds a name that was taken out', '[name] moved the launch'],
+    ['it is empty', ''],
+    ['it holds no word', '...'],
+  ])('says that a quote was not heard when %s', (_, quote) => {
+    expect(measure(words, { quote }).firstPoint).toBe('quoteNotHeard');
+  });
+
+  it('takes nothing that leaves open whether the answer was checked', () => {
+    const rest = { words, countFillers: true };
+
+    // The type check holds the first line of each; what follows holds code that got past it.
+    // @ts-expect-error: null said both "not checked" and "none found".
+    expect(() => measureDelivery({ ...rest, specifics: null })).toThrow();
+    // @ts-expect-error: a missing value is not "none found" either.
+    expect(() => measureDelivery(rest)).toThrow();
+    // @ts-expect-error: a quote says that it is one.
+    expect(() => measureDelivery({ ...rest, specifics: 'I moved the launch' })).toThrow();
+    // @ts-expect-error: a reading without its quote is not a reading.
+    expect(() => measureDelivery({ ...rest, specifics: { quote: null } })).toThrow();
   });
 });
 
 describe('answers and timings nobody would plan for', () => {
   it('measures nothing in an empty answer', () => {
-    expect(measure([], 'a quote')).toEqual({
+    expect(measure([], 'noneFound')).toEqual({
       wordCount: 0,
       speakingMs: 0,
       wordsPerMinute: null,
@@ -342,7 +369,7 @@ describe('answers and timings nobody would plan for', () => {
       pauses: [],
       fillers: [],
       hedges: [],
-      firstPoint: null,
+      firstPoint: 'noneFound',
     });
   });
 
@@ -387,19 +414,19 @@ describe('answers and timings nobody would plan for', () => {
   });
 
   it('goes by the clock when the words are out of order', () => {
-    const delivery = measure(wordsAt([5000, 5500], [0, 500], [600, 1000]), 'w0');
+    const delivery = measure(wordsAt([5000, 5500], [0, 500], [600, 1000]), { quote: 'w0' });
 
     // In time: w1, w2, then 4000 of silence, then w0.
     expect(delivery.speakingMs).toBe(1500);
     expect(delivery.pauses).toEqual([{ ms: 4000, before: 'w2', after: 'w0' }]);
-    expect(delivery.firstPoint?.afterMs).toBe(5000);
+    expect(delivery.firstPoint).toEqual({ afterMs: 5000, quote: 'w0' });
   });
 
   it('reads a word that ends before it starts the other way round', () => {
-    const delivery = measure(wordsAt([500, 0], [3500, 3000]), 'w1');
+    const delivery = measure(wordsAt([500, 0], [3500, 3000]), { quote: 'w1' });
 
     expect(delivery.speakingMs).toBe(1000);
     expect(delivery.pauses).toEqual([{ ms: 2500, before: 'w0', after: 'w1' }]);
-    expect(delivery.firstPoint?.afterMs).toBe(3000);
+    expect(delivery.firstPoint).toEqual({ afterMs: 3000, quote: 'w1' });
   });
 });

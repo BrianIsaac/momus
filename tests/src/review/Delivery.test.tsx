@@ -33,7 +33,7 @@ function readLines(element: Element): string[] {
 describe('Delivery', () => {
   it('reads as plain facts for an answer that stalls before its result', () => {
     const words = readWords('06-stalls-before-the-result');
-    const specifics = 'it turned out four patterns covered nine records in ten';
+    const specifics = { quote: 'it turned out four patterns covered nine records in ten' };
     render(<Delivery delivery={measureDelivery({ words, specifics, countFillers: true })} />);
 
     expect(readLines(screen.getByRole('region', { name: 'Delivery' }))).toEqual([
@@ -58,7 +58,9 @@ describe('Delivery', () => {
   it('reads as plain facts for an answer that is never concrete, with the filler line off', () => {
     const words = readWords('09-vague-then-rambling');
     render(
-      <Delivery delivery={measureDelivery({ words, specifics: null, countFillers: false })} />,
+      <Delivery
+        delivery={measureDelivery({ words, specifics: 'noneFound', countFillers: false })}
+      />,
     );
 
     expect(readLines(screen.getByRole('region', { name: 'Delivery' }))).toEqual([
@@ -83,7 +85,9 @@ describe('Delivery', () => {
 
   it('says so when no words were heard', () => {
     render(
-      <Delivery delivery={measureDelivery({ words: [], specifics: null, countFillers: true })} />,
+      <Delivery
+        delivery={measureDelivery({ words: [], specifics: 'noneFound', countFillers: true })}
+      />,
     );
 
     expect(readLines(screen.getByRole('region', { name: 'Delivery' }))).toEqual([
@@ -97,7 +101,11 @@ describe('Delivery', () => {
     const words = 'um um um um um um um um'
       .split(' ')
       .map((text, index) => ({ text, start: index * 400, end: index * 400 + 300 }));
-    render(<Delivery delivery={measureDelivery({ words, specifics: null, countFillers: true })} />);
+    render(
+      <Delivery
+        delivery={measureDelivery({ words, specifics: 'noneFound', countFillers: true })}
+      />,
+    );
 
     expect(screen.getAllByText('“um um um um um um um”')).toHaveLength(2);
   });
@@ -105,7 +113,7 @@ describe('Delivery', () => {
   it('names each fact to a screen reader, and keeps two answers on a page apart', () => {
     const delivery = measureDelivery({
       words: readWords('06-stalls-before-the-result'),
-      specifics: null,
+      specifics: { quote: 'it turned out four patterns covered nine records in ten' },
       countFillers: true,
     });
     render(
