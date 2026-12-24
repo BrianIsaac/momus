@@ -27,10 +27,16 @@ interface Stretch {
   readonly unread?: boolean;
 }
 
+/** Stretches that come round again and again. */
+interface Round {
+  readonly repeat: number;
+  readonly answer: readonly Stretch[];
+}
+
 interface Fixture {
   readonly worked: string;
   readonly look: Omit<Stretch, 'ms'>;
-  readonly answer: readonly Stretch[];
+  readonly answer: readonly (Stretch | Round)[];
   readonly sentences: readonly string[];
 }
 
@@ -71,6 +77,16 @@ function count(
   return tally.finishGaze(atMs);
 }
 
+/**
+ * Writes a pattern of stretches out as often as it comes round.
+ *
+ * @param times - How often.
+ * @param pattern - The stretches.
+ */
+function repeat<Part>(times: number, pattern: readonly Part[]): Part[] {
+  return Array.from({ length: times }, () => pattern).flat();
+}
+
 describe('the number fixtures', () => {
   const names = readdirSync(FOLDER);
 
@@ -81,8 +97,11 @@ describe('the number fixtures', () => {
       throw new Error('A fixture needs a look at the camera.');
     }
 
+    const stretches = fixture.answer.flatMap((part) =>
+      'repeat' in part ? repeat(part.repeat, part.answer) : [part],
+    );
     const counted = count(
-      fixture.answer.map((stretch) => [
+      stretches.map((stretch) => [
         stretch.unread ? null : classifyGaze(direct(stretch), look),
         stretch.ms,
       ]),
@@ -101,7 +120,7 @@ describe('the number fixtures', () => {
       expect(worked).not.toBe('');
       expect(sentences).not.toEqual([]);
       expect(JSON.stringify(numbers)).toMatch(
-        /^(?:"(?:look|answer|ms|matrix|eyes|unread)"|true|[-\d.,:[\]{}])+$/,
+        /^(?:"(?:look|answer|repeat|ms|matrix|eyes|unread)"|true|[-\d.,:[\]{}])+$/,
       );
     }
   });
@@ -129,15 +148,121 @@ describe('startGazeTally', () => {
     expect(slip(400)).toMatchObject({ lookedAwayTimes: 0 });
   });
 
-  it('gives slips of two kinds in a row to what was before them', () => {
-    expect(
+  it('adds slips of two kinds in a row together, and gives them back only under 0.4 seconds', () => {
+    const slips = (away: number, absent: number) =>
       count([
         ['facing', 5000],
-        ['away', 300],
-        ['absent', 300],
+        ['away', away],
+        ['absent', absent],
         ['facing', 5000],
+      ]);
+
+    expect(slips(200, 100)).toMatchObject({ facedCameraPercent: 100, outOfPicturePercent: 0 });
+    // 10 of 10.4 seconds, and 10 of 10.6.
+    expect(slips(200, 200)).toMatchObject({ facedCameraPercent: 96, outOfPicturePercent: 2 });
+    expect(slips(300, 300)).toMatchObject({ facedCameraPercent: 94, outOfPicturePercent: 3 });
+  });
+
+  it('gives a blink to facing in the middle, at the start and at the end of an answer', () => {
+    for (const blink of ['away', 'absent'] as const) {
+      for (const ms of [100, 200, 300]) {
+        for (const [before, after] of [
+          [5000, 5000],
+          [200, 5000],
+          [5000, 0],
+        ] as const) {
+          expect(
+            count([
+              ['facing', before],
+              [blink, ms],
+              ['facing', after],
+            ]),
+          ).toEqual({ facedCameraPercent: 100, lookedAwayTimes: 0, outOfPicturePercent: 0 });
+        }
+      }
+    }
+  });
+
+  it('gives a slip back only when four times as long is spent in what was before it', () => {
+    const flicker = (facing: number, away: number) =>
+      count(
+        repeat(100, [
+          ['facing', facing],
+          ['away', away],
+        ]),
+      );
+
+    expect(flicker(400, 100)).toMatchObject({ facedCameraPercent: 100 });
+    expect(flicker(300, 100)).toMatchObject({ facedCameraPercent: 75 });
+    expect(flicker(400, 300)).toMatchObject({ facedCameraPercent: 57 });
+  });
+
+  it('does not take the end of an answer, or time unseen, for a return', () => {
+    expect(
+      count([
+        ['facing', 100],
+        ['away', 300],
       ]),
-    ).toMatchObject({ facedCameraPercent: 100, outOfPicturePercent: 0 });
+    ).toMatchObject({ facedCameraPercent: 25 });
+    // What was read before the hole holds for a second at most, and is lost when the hole is longer.
+    expect(
+      count([
+        ['facing', 300],
+        ['away', 300],
+        [null, 1000],
+        ['facing', 20_000],
+      ]),
+    ).toMatchObject({ facedCameraPercent: 99 });
+  });
+
+  it('goes on with a look away through a slip, and counts it from its first reading', () => {
+    expect(
+      count(
+        repeat(5, [
+          ['away', 2000],
+          ['facing', 100],
+        ]),
+      ),
+    ).toEqual({
+      facedCameraPercent: 0,
+      lookedAwayTimes: 1,
+      outOfPicturePercent: 0,
+    });
+    const lookFor = (away: number) =>
+      count([
+        ['facing', 5000],
+        ['absent', 300],
+        ['away', away],
+        ['facing', 5000],
+      ]);
+    expect(lookFor(3000)).toMatchObject({ lookedAwayTimes: 0 });
+    expect(lookFor(3100)).toMatchObject({ lookedAwayTimes: 1 });
+  });
+
+  it('never makes facing the camera more than a quarter longer than it was read', () => {
+    const kinds = ['facing', 'away', 'absent'] as const;
+    const lengths = [100, 200, 300, 400, 700];
+    const parts = kinds.flatMap((gaze) => lengths.map((ms) => [gaze, ms] as const));
+    const wrong: string[] = [];
+    for (const first of parts) {
+      for (const second of parts) {
+        for (const third of parts) {
+          const pattern = [first, second, third];
+          const roundMs = first[1] + second[1] + third[1];
+          const facingMs = pattern.reduce(
+            (sum, [gaze, ms]) => sum + (gaze === 'facing' ? ms : 0),
+            0,
+          );
+          const counted = count(repeat(20, pattern));
+          const read = (100 * facingMs) / roundMs;
+          if (typeof counted === 'string' || counted.facedCameraPercent > read * 1.25 + 1) {
+            wrong.push(`${pattern.join(' ')}: ${JSON.stringify(counted)}, read ${read}`);
+          }
+        }
+      }
+    }
+
+    expect(wrong).toEqual([]);
   });
 
   it('counts a look away that the answer ends in', () => {

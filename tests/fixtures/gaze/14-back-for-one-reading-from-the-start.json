@@ -1,0 +1,29 @@
+{
+  "worked": "60 s aside with one reading of facing after each 0.3 s, and nothing before; 15 of 60 is 25%",
+  "look": {
+    "matrix": [1.0, 0, -0.0, 0, 0, 1, 0, 0, 0.0, 0, 1.0, 0, 0, -1.8, -39, 1],
+    "eyes": [0.3, 0.3, 0.05, 0.05, 0.05, 0.05, 0.03, 0.03]
+  },
+  "answer": [
+    {
+      "repeat": 150,
+      "answer": [
+        {
+          "ms": 300,
+          "matrix": [0.5, 0, -0.866, 0, 0, 1, 0, 0, 0.866, 0, 0.5, 0, 0, -1.8, -39, 1],
+          "eyes": [0.3, 0.3, 0.05, 0.05, 0.05, 0.05, 0.03, 0.03]
+        },
+        {
+          "ms": 100,
+          "matrix": [1.0, 0, -0.0, 0, 0, 1, 0, 0, 0.0, 0, 1.0, 0, 0, -1.8, -39, 1],
+          "eyes": [0.3, 0.3, 0.05, 0.05, 0.05, 0.05, 0.03, 0.03]
+        }
+      ]
+    }
+  ],
+  "sentences": [
+    "Faced the camera for 25% of this answer",
+    "Looked away for more than three seconds, 0 times",
+    "Out of the picture for 0% of this answer"
+  ]
+}
