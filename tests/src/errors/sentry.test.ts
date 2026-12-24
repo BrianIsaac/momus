@@ -10,7 +10,7 @@ import {
   startSession,
 } from '@sentry/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { startReporting } from '../../../src/errors/sentry';
+import { reportFailure, startReporting } from '../../../src/errors/sentry';
 import { agreeTo, withdrawConsent } from '../../../src/session/consent';
 
 const DSN = 'https://abc123@o1.ingest.example.com/42';
@@ -225,5 +225,35 @@ describe('startReporting', () => {
       dataCollection: { userInfo: false },
     });
     expect(getClient()?.getOptions()).not.toHaveProperty('tracesSampleRate');
+  });
+});
+
+describe('reportFailure', () => {
+  it('sends a code with our own sentence for it', async () => {
+    startReporting({ VITE_SENTRY_DSN: DSN });
+
+    reportFailure('transcription_lost');
+    await settle();
+
+    expect(readSent()).toHaveLength(1);
+    expect(JSON.parse(readSent()[0]?.split('\n')[2] ?? '')).toMatchObject({
+      tags: { code: 'transcription_lost' },
+      exception: {
+        values: [{ type: 'Error', value: 'The connection to the transcriber failed for good.' }],
+      },
+    });
+  });
+
+  it('sends nothing when no address is set, or before the person has agreed', async () => {
+    startReporting({});
+    reportFailure('transcription_lost');
+    await settle();
+
+    withdrawConsent();
+    startReporting({ VITE_SENTRY_DSN: DSN });
+    reportFailure('transcription_lost');
+    await settle();
+
+    expect(send).not.toHaveBeenCalled();
   });
 });

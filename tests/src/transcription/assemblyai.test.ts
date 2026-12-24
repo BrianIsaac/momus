@@ -598,6 +598,18 @@ describe('the report of a connection that fails for good', () => {
     expect(await readReports()).toEqual([]);
   });
 
+  it('leaves for one answer, and not again for the next that fails in the same way', async () => {
+    for (const _ of [1, 2]) {
+      FakeSocket.forget();
+      stream = new AnswerStream({ requestToken, onChange: (state) => states.push(state) });
+      await dropOnce();
+      socket(1).accept();
+      socket(1).drop();
+    }
+
+    expect(await readReports()).toHaveLength(1);
+  });
+
   it('does not leave without a yes to the microphone', async () => {
     await dropOnce();
     socket(1).accept();

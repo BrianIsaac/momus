@@ -1,6 +1,7 @@
 import { ConvexError } from 'convex/values';
 import type { Word } from '../../shared/nudge/types';
 import { TRANSCRIPTION } from '../../shared/policy/contentPolicy';
+import { reportFailure } from '../errors/sentry';
 import { readConsent } from '../session/consent';
 import type { SoundFrame } from './pcmWorklet';
 import { readMessage, type Turn, TurnLog } from './turns';
@@ -303,7 +304,12 @@ export class AnswerStream {
       if (!this.#ready && !this.#hasUnheardSpeech()) {
         this.#closeWith(why);
       } else {
-        this.#wait(ENDING_MS, () => this.#concludeUnsure());
+        this.#wait(ENDING_MS, () => {
+          if (!this.#ready && this.#connections === MOST_CONNECTIONS) {
+            reportFailure('transcription_lost');
+          }
+          this.#concludeUnsure();
+        });
         this.#ready?.finish();
         this.#move('ending');
       }
@@ -334,7 +340,9 @@ export class AnswerStream {
   /** Asks for a token and opens a socket with it. */
   async #open(): Promise<void> {
     const place = this.#connections++;
-    const patience = this.#wait(TOKEN_MS, () => this.#closeWith(NOT_MADE));
+    // The backend reports a token it could not get. Here it counts once a connection has dropped.
+    const giveUp = (why: string): void => (place > 0 ? this.#closeLost(why) : this.#closeWith(why));
+    const patience = this.#wait(TOKEN_MS, () => giveUp(NOT_MADE));
     let token = '';
     let refusal = NOT_MADE;
     try {
@@ -346,8 +354,12 @@ export class AnswerStream {
       return;
     }
     this.#stopWaiting(patience);
-    if (token === '' || !readConsent().microphone) {
-      this.#closeWith(token === '' ? refusal : NO_YES);
+    if (token === '') {
+      giveUp(refusal);
+      return;
+    }
+    if (!readConsent().microphone) {
+      this.#closeWith(NO_YES);
       return;
     }
     let startsAt = 0;
@@ -361,7 +373,7 @@ export class AnswerStream {
       });
       this.#connection = connection;
     } catch {
-      this.#closeWith(NOT_MADE);
+      this.#closeLost(NOT_MADE);
     }
   }
 
@@ -456,12 +468,12 @@ export class AnswerStream {
     } else if (ending === 'expired' || (this.#phase === 'ending' && wasReady)) {
       this.#concludeUnsure();
     } else if (ending === 'refused') {
-      this.#closeWith(NOT_TAKEN);
+      this.#closeLost(NOT_TAKEN);
     } else if (this.#connections < MOST_CONNECTIONS) {
       this.#move(this.#phase === 'ending' ? 'ending' : 'reconnecting');
       void this.#open();
     } else {
-      this.#closeWith(LOST);
+      this.#closeLost(LOST);
     }
   }
 
@@ -482,6 +494,16 @@ export class AnswerStream {
   #closeWith(why: string | null): void {
     const rest = this.#log.words.length > 0 ? TYPE_THE_REST : TYPE_IT_ALL;
     this.#conclude(why === null ? null : `${why} ${rest}`);
+  }
+
+  /**
+   * Ends the answer because there is no connection and there will be none, and has that reported.
+   *
+   * @param why - Why it ends, in a sentence.
+   */
+  #closeLost(why: string): void {
+    reportFailure('transcription_lost');
+    this.#closeWith(why);
   }
 
   /**

@@ -5,6 +5,7 @@ export const PAGE_FAILURES = {
   screen_lost: 'A screen of the page could not be drawn.',
   page_error: 'Something in the page failed.',
   page_promise: 'Something the page was waiting for failed.',
+  transcription_lost: 'The connection to the transcriber failed for good.',
 } as const;
 
 /** What can go wrong in a call to a provider, and the sentence that is reported for it. */

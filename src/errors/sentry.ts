@@ -1,10 +1,12 @@
 import {
+  captureException,
   dedupeIntegration,
   type ErrorEvent,
   globalHandlersIntegration,
   init,
   makeFetchTransport,
 } from '@sentry/react';
+import { PAGE_FAILURES, type PageCode } from '../../shared/errors/codes';
 import { type PageBuild, reportPage, rewrapPage } from '../../shared/errors/scrub';
 import { readConsent } from '../session/consent';
 
@@ -49,6 +51,16 @@ export function startReporting(env: ReportingEnv): void {
     beforeSend: (event) => reportPage(event, readBuild()) as unknown as ErrorEvent,
     transport: (options) => guardDoor(options, readBuild),
   });
+}
+
+/**
+ * Reports a failure that the page has caught and dealt with. It takes a code alone, so nothing a
+ * person said can come with it. It does nothing where `startReporting` has started nothing.
+ *
+ * @param code - What went wrong, from the list.
+ */
+export function reportFailure(code: PageCode): void {
+  captureException(new Error(PAGE_FAILURES[code]), { tags: { code } });
 }
 
 /**
