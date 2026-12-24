@@ -4,6 +4,7 @@ import { internal } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { heldCall, paidCall } from '../../../convex/lib/paidCall';
 import schema from '../../../convex/schema';
+import { removeHolds } from '../../../convex/spend';
 import type { Price, Service } from '../../../shared/spend/prices';
 import { modules } from '../modules';
 
@@ -278,6 +279,32 @@ describe('heldCall', () => {
     await expect(ask()).rejects.toThrow('This interview has ended or its two hours are up.');
 
     expect(call).not.toHaveBeenCalled();
+  });
+
+  it('counts what a call cost when the interview was ended while it was under way', async () => {
+    const { backend, answer } = await openBackend();
+    const judge = { service: 'hedra_judge', answer } as const;
+    await backend.mutation(internal.spend.reserve, {
+      ...judge,
+      worst: { outputToken: 100 },
+      calls: 15,
+    });
+
+    await backend.action((ctx) =>
+      heldCall(ctx, judge, async (spent) => {
+        await backend.run(async (inner) => {
+          const session = await inner.db.query('sessions').unique();
+          const { _id } = session ?? expect.fail('there is no session');
+          await removeHolds(inner, _id);
+          await inner.db.delete(_id);
+        });
+        expect(await readCommitted(backend)).toBe(100);
+        spent({ outputToken: 5000 });
+      }),
+    );
+
+    expect(await readCommitted(backend)).toBe(5000);
+    expect(await backend.run((ctx) => ctx.db.query('spendHolds').collect())).toEqual([]);
   });
 
   it('makes no call without a hold', async () => {

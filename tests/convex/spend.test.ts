@@ -705,30 +705,261 @@ describe('any sequence of holds and calls', () => {
 });
 
 describe('removeHolds', () => {
+  const LATE = Date.parse('2026-12-24T23:59:00Z');
+  const MIDNIGHT = Date.parse('2026-12-25T00:00:00Z');
+  const HOUR = 60 * 60 * 1000;
+
+  /**
+   * Removes the holds of a session.
+   *
+   * @param backend - Where they are.
+   * @param session - The session.
+   * @param isDeleted - Whether the session is deleted in the same mutation.
+   */
+  async function remove(backend: Backend, session: Id<'sessions'>, isDeleted = false) {
+    await backend.run(async (ctx) => {
+      await spend.removeHolds(ctx, session);
+      if (isDeleted) {
+        await ctx.db.delete(session);
+      }
+    });
+  }
+
+  /**
+   * Writes down what a call cost.
+   *
+   * @param backend - Where it was started.
+   * @param ticket - The call.
+   * @param outputToken - What it used, which is also its cost in millionths of a dollar.
+   */
+  async function finish(backend: Backend, ticket: spend.Ticket, outputToken: number) {
+    await backend.mutation(internal.spend.finishCall, { ...ticket, used: { outputToken } });
+  }
+
   it('gives back what was never called, keeps what was, and leaves nothing of the session', async () => {
     const backend = openBackend();
     const session = await addSession(backend);
     const answer = await holdJudge(backend, 15, 100, session);
     const known = await startJudge(backend, answer);
-    await backend.mutation(internal.spend.finishCall, { ...known, used: { outputToken: 7 } });
+    await finish(backend, known, 7);
     const underWay = await startJudge(backend, answer);
-    await backend.mutation(internal.spend.startCall, {
-      service: 'firecrawl_scrape',
-      session,
-      worst: { credit: 1 },
-    });
     const other = await holdJudge(backend, 1, 50);
 
-    await backend.run(async (ctx) => {
-      await spend.removeHolds(ctx, session);
-      await ctx.db.delete(session);
-    });
+    await remove(backend, session, true);
 
-    expect(await readCommitted(backend)).toBe(7 + 100 + 100 + 50);
-    expect(await readHolds(backend)).toMatchObject([{ answer: other }]);
-    await backend.mutation(internal.spend.finishCall, { ...underWay, used: { outputToken: 1 } });
+    expect(await readCommitted(backend)).toBe(7 + 100 + 50);
+    const [left, ...others] = await readHolds(backend);
+    expect(left).toMatchObject({ callsOpen: [underWay.call], settledMicros: 107 });
+    expect(left).not.toHaveProperty('session');
+    expect(left).not.toHaveProperty('answer');
+    expect(others).toMatchObject([{ answer: other }]);
     await expect(startJudge(backend, answer)).rejects.toThrow(USED_UP);
-    expect(await readCommitted(backend)).toBe(7 + 100 + 100 + 50);
+
+    await finish(backend, underWay, 1);
+    expect(await readCommitted(backend)).toBe(7 + 1 + 50);
+    expect(await readHolds(backend)).toMatchObject([{ answer: other }]);
+  });
+
+  it.each([
+    { what: 'the holds are', isDeleted: false },
+    { what: 'the session itself is', isDeleted: true },
+  ])(
+    'does not let the wallet pay past the cap for a dearer call that ends after $what gone',
+    async ({ isDeleted }) => {
+      const backend = openBackend();
+      const session = await addSession(backend);
+      const ticket = await startJudge(backend, await holdJudge(backend, 1, 100, session));
+      await remove(backend, session, isDeleted);
+      expect(await readCommitted(backend)).toBe(100);
+
+      await finish(backend, ticket, 5000);
+
+      expect(await readCommitted(backend)).toBe(5000);
+      expect(await readHolds(backend)).toEqual([]);
+      await expect(holdJudge(backend, 1, CENT - 4999)).rejects.toThrow(FULL);
+      await holdJudge(backend, 1, CENT - 5000);
+    },
+  );
+
+  it('does not keep the next person out for calls that were never started', async () => {
+    const backend = openBackend();
+    const session = await addSession(backend);
+    const answer = await holdJudge(backend, 10, CENT / 10, session);
+    await expect(holdJudge(backend, 1, 1)).rejects.toThrow(FULL);
+
+    await remove(backend, session);
+
+    expect(await readCommitted(backend)).toBe(0);
+    expect(await readHolds(backend)).toEqual([]);
+    await expect(startJudge(backend, answer)).rejects.toThrow(USED_UP);
+    await holdJudge(backend, 1, CENT);
+  });
+
+  it('does not lose what an interview cost once all its calls are paid', async () => {
+    const backend = openBackend();
+    const session = await addSession(backend);
+    const answer = await holdJudge(backend, 2, 100, session);
+    for (const cost of [30, 250]) {
+      await finish(backend, await startJudge(backend, answer), cost);
+    }
+
+    await remove(backend, session);
+
+    expect(await readCommitted(backend)).toBe(280);
+    expect(await readHolds(backend)).toEqual([]);
+  });
+
+  it('does not count a call twice that is settled twice, or drop the one beside it', async () => {
+    const backend = openBackend();
+    const session = await addSession(backend);
+    const answer = await holdJudge(backend, 5, 100, session);
+    const first = await startJudge(backend, answer);
+    const second = await startJudge(backend, answer);
+    await remove(backend, session);
+
+    await finish(backend, first, 5000);
+    await finish(backend, first, 5000);
+    expect(await readCommitted(backend)).toBe(5100);
+
+    await finish(backend, second, 300);
+    await finish(backend, second, 300);
+    expect(await readCommitted(backend)).toBe(5300);
+    expect(await readHolds(backend)).toEqual([]);
+  });
+
+  it('does not give room back twice when it is asked for twice', async () => {
+    const backend = openBackend();
+    const session = await addSession(backend);
+    const answer = await holdJudge(backend, 5, 100, session);
+    const ticket = await startJudge(backend, answer);
+    await holdJudge(backend, 1, 1000);
+
+    await remove(backend, session);
+    await remove(backend, session, true);
+    expect(await readCommitted(backend)).toBe(1100);
+
+    await finish(backend, ticket, 5000);
+    await remove(backend, session);
+    expect(await readCommitted(backend)).toBe(6000);
+  });
+
+  it('does not take from the new day what a call of the day before cost', async () => {
+    const backend = openBackend();
+    vi.setSystemTime(LATE);
+    const session = await addSession(backend, HOUR);
+    const answer = await holdJudge(backend, 5, 100, session);
+    const before = await startJudge(backend, answer);
+    vi.setSystemTime(MIDNIGHT);
+    const after = await startJudge(backend, answer);
+
+    await remove(backend, session, true);
+    expect(await readCommitted(backend, '2026-12-24')).toBe(100);
+    expect(await readCommitted(backend, '2026-12-25')).toBe(100);
+
+    await finish(backend, before, 5000);
+    expect(await readCommitted(backend, '2026-12-24')).toBe(5000);
+    expect(await readCommitted(backend, '2026-12-25')).toBe(100);
+    await finish(backend, after, 40);
+    expect(await readCommitted(backend, '2026-12-24')).toBe(5000);
+    expect(await readCommitted(backend, '2026-12-25')).toBe(40);
+    expect(await readHolds(backend)).toEqual([]);
+  });
+
+  it('does not forget a call that never says what it cost, or keep its row for good', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ now: NOON });
+    const backend = openBackend();
+    const session = await addSession(backend);
+    const answer = await holdJudge(backend, 5, 100, session);
+    const silent = await startJudge(backend, answer);
+    const slow = await startJudge(backend, answer);
+    await remove(backend, session, true);
+
+    vi.advanceTimersByTime(HOUR - 1);
+    await backend.finishInProgressScheduledFunctions();
+    await finish(backend, slow, 5000);
+    expect(await readCommitted(backend)).toBe(5100);
+    expect(await readHolds(backend)).toMatchObject([{ callsOpen: [silent.call] }]);
+
+    vi.advanceTimersByTime(1);
+    await backend.finishInProgressScheduledFunctions();
+    expect(await readCommitted(backend)).toBe(5100);
+    expect(await readHolds(backend)).toEqual([]);
+  });
+
+  it('never lets a day end below what its calls cost, in any order', async () => {
+    const backend = openBackend();
+    // A small generator with a fixed seed, so that a failure can be seen again.
+    let seed = 20261226;
+    const pick = (below: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % below;
+    };
+    vi.stubEnv('DAILY_SPEND_CAP_CENTS', '5');
+    vi.setSystemTime(Date.parse('2026-12-24T20:00:00Z'));
+    const held: { answer: Id<'answers'>; session: Id<'sessions'>; worst: number }[] = [];
+    const calls: { ticket: spend.Ticket; day: string; cost: number; isOver: boolean }[] = [];
+    const removed = new Set<Id<'sessions'>>();
+    let endedLate = 0;
+
+    /** Adds up for itself what the calls of a day cost, as far as that is known. */
+    const costOfDay = (day: string) =>
+      calls.filter((call) => call.day === day).reduce((sum, { cost }) => sum + cost, 0);
+    const readDays = () => backend.run((ctx) => ctx.db.query('spendDays').collect());
+
+    for (let step = 0; step < 900; step += 1) {
+      const hold = held[held.length - 1 - pick(Math.min(Math.max(held.length, 1), 5))];
+      const action = pick(12);
+      if (action < 2 || !hold) {
+        const session = await addSession(backend, 2 * HOUR);
+        const worst = 1 + pick(300);
+        await holdJudge(backend, 1 + pick(6), worst, session).then(
+          (answer) => held.push({ answer, session, worst }),
+          () => {},
+        );
+      } else if (action < 6) {
+        const day = spend.dayOf(Date.now());
+        await startJudge(backend, hold.answer).then(
+          (ticket) => calls.push({ ticket, day, cost: hold.worst, isOver: false }),
+          () => {},
+        );
+      } else if (action < 9) {
+        const call = calls[calls.length - 1 - pick(Math.min(Math.max(calls.length, 1), 12))];
+        if (call && !call.isOver) {
+          call.isOver = true;
+          // One in three costs more than it was held for.
+          call.cost = pick(call.cost * (pick(3) === 0 ? 4 : 1) + 1);
+          const row = await backend.run((ctx) => ctx.db.get(call.ticket.hold));
+          endedLate += row?.session ? 0 : 1;
+          await finish(backend, call.ticket, call.cost);
+        }
+      } else if (action < 11) {
+        removed.add(hold.session);
+        await remove(backend, hold.session);
+      } else {
+        vi.setSystemTime(Date.now() + pick(HOUR));
+      }
+      for (const { day, committedMicros } of await readDays()) {
+        expect(committedMicros).toBeGreaterThanOrEqual(costOfDay(day));
+      }
+    }
+    for (const { session } of held) {
+      await remove(backend, session, true);
+    }
+
+    const days = await readDays();
+    for (const { day, committedMicros } of days) {
+      expect(committedMicros).toBe(costOfDay(day));
+    }
+    for (const call of calls.filter(({ isOver }) => !isOver)) {
+      await finish(backend, call.ticket, 0);
+    }
+    expect(await readHolds(backend)).toEqual([]);
+
+    // That it went everywhere it should have.
+    expect(days.length).toBeGreaterThan(1);
+    expect(endedLate).toBeGreaterThan(20);
+    expect(removed.size).toBeGreaterThan(20);
   });
 });
 
