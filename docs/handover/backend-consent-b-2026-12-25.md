@@ -26,7 +26,7 @@ rules leave as it is, or a single mark. So words that the page has redacted are 
 were found one a round, from the last to the first. Now the whole chain is found in one.
 
 **No kind of text moved.** The new rules were compared with the old ones left to run until nothing changed. They gave the same words for
-71,000 random joins of names, numbers, addresses and marks, some with an own name, and for 35,000 made-up chains of names, of which
+some 60,000 random joins of names, numbers, addresses and marks, some with an own name, and for 35,000 made-up chains of names, of which
 1,700 needed more than ten of the old rounds. Every case that `tests/shared/redact/redact.test.ts` had passes unchanged. Every example in
 the two lists of `join-3-5b-2026-12-25.md`, 82 of what redaction does not catch and 26 of what it takes by mistake, comes out as it did on
 `main`, and where the list says what is left, as the list says.
@@ -63,8 +63,8 @@ For about 10,000 characters, on a laptop, the middle of three runs. "Before" is 
 | "Mark and", over and over, then 40 handles run together | 2,024 ms, not settled | 80 ms, given up |
 | Single digits, over and over, then "com." 120 times | 614 ms, not settled | 701 ms, given up |
 
-The last is the slowest that was found. It was looked for by hand and over some 7,000 repeated patterns for the time of one round, not
-exhaustively.
+The last is the slowest that was found. It was looked for by hand and over some 7,000 repeated patterns for the time of one round of the
+rules as they were, not exhaustively.
 
 ## Each new rule taken out alone
 
