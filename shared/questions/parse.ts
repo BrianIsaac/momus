@@ -12,8 +12,36 @@ const COPIED_WORDS = 6;
 /** How an interviewer starts when they ask without a question mark. */
 const OPENING =
   /(?:^|[.!:,] )(?:tell me|describe|walk me|talk me|take me|give me|explain|share|think of|imagine|suppose)\b/i;
-/** The mark at the start of an item of a list, or of a heading. */
-const BULLET = /^\s*(?:[-*+#\u2022\u00b7\u2013\u2014]+|\d{1,2}[.)])\s+/;
+/**
+ * The mark at the start of an item of a list, or of a heading. A symbol needs no space after it, nor
+ * does a dash or a number before a letter. A sign that is not known here is shown with the item, and
+ * still parts it from the line above.
+ */
+const MARK = new RegExp(
+  `^\\s*(?:${[
+    '[-*+#\\u2013\\u2014]+(?=\\s|$)',
+    '[-\\u2013\\u2014](?=\\p{L})',
+    '(?:[\\p{So}\\p{Co}\\u00b7\\u00bb\\u203a\\u2022\\u2023\\u2043\\u2192\\u21d2\\u2219\\u22c5\\u25b7\\u2460-\\u249b\\u2776-\\u2793]\\ufe0f?)+',
+    '\\(?(?:\\d{1,2}|[a-z]|[ivx]{1,4})[.)](?=\\s|$)',
+    '\\d{1,2}[.)](?=\\p{L})',
+    'o(?=\\s)',
+  ].join('|')})\\s*`,
+  'u',
+);
+/** Where a line ends, in text from any program. */
+const LINE_END = /\r\n?|[\n\v\f\u0085\u2028\u2029]/;
+/** How the rest of a wrapped sentence starts: with a small letter, in a bracket or in quotes at most. */
+const GOES_ON = /^\s*[("'\u201c\u2018]?\p{Ll}/u;
+/** The end of a sentence, and any end after which nothing is wrapped. */
+const SENTENCE_END = /[.!?\u2026]["'\u201d\u2019)]*\s*$/;
+const STOP = /[.!?\u2026:;]["'\u201d\u2019)]*\s*$/;
+/**
+ * How long a wrapped line is at least, as a share of the longest line of the post. Letters differ in
+ * width and names have been taken out, so wrapped lines are not all of one length.
+ */
+const FULL_LINE = 0.75;
+/** No line shorter than this is wrapped, in characters. Items of a list often are shorter. */
+const SHORTEST_WRAPPED = 30;
 
 /** One question of an interview, as it is kept. */
 export interface NewQuestion {
@@ -35,7 +63,7 @@ export class UnreadableReply extends Error {
 /** The text of a post, cut into words. */
 interface Post {
   readonly words: readonly Word[];
-  /** For each word, the line it stands in, and the paragraph or item of a list. */
+  /** For each word, the line it stands in, and the run of wrapped lines that line belongs to. */
   readonly places: readonly { readonly line: number; readonly block: number }[];
 }
 
@@ -128,8 +156,9 @@ function isQuestion(text: string): boolean {
 }
 
 /**
- * Finds the words of the post that a question quotes. They stand in one paragraph or one item of a
- * list, so that two lines cannot be joined into something the post does not say.
+ * Finds the words of the post that a question quotes. They stand in one line, or in lines that
+ * `numberBlocks` takes for one wrapped sentence or more. A name or a number that was split over two
+ * lines was not seen when the post was redacted, so a quote that puts one together is refused.
  *
  * @param post - The post.
  * @param quote - What the model says it copied. Case, punctuation and spacing may differ.
@@ -147,7 +176,12 @@ function findLine({ words, places }: Post, quote: string): string | null {
     places[span.toWord + 1]?.line !== places[span.toWord]?.line;
   const isLong = found.length >= FEWEST_WORDS || isWholeLine;
   const line = found.join(' ').replace(/[,;:]+$/, '');
-  return isLong && found.length <= MAX_QUOTE_WORDS && !line.includes(LEFT_OUT) ? line : null;
+  return isLong &&
+    found.length <= MAX_QUOTE_WORDS &&
+    !line.includes(LEFT_OUT) &&
+    redact(line) === line
+    ? line
+    : null;
 }
 
 /**
@@ -173,19 +207,49 @@ function isCopied(text: string, instructions: readonly Word[]): boolean {
  * @param text - The post.
  */
 function readPost(text: string): Post {
+  const lines = text.split(LINE_END);
+  const blocks = numberBlocks(lines);
   const words: Word[] = [];
   const places: { line: number; block: number }[] = [];
-  let block = 0;
-  for (const [line, written] of text.split('\n').entries()) {
-    if (written.trim() === '' || BULLET.test(written)) {
-      block += 1;
-    }
-    for (const word of toWords(written.replace(BULLET, ''))) {
+  for (const [line, written] of lines.entries()) {
+    for (const word of toWords(written.replace(MARK, ''))) {
       words.push(word);
-      places.push({ line, block });
+      places.push({ line, block: blocks[line] ?? line });
     }
   }
   return { words, places };
+}
+
+/**
+ * Finds the lines that are one wrapped text. Every other line stands alone, because a list can lose
+ * its marks on copying and then looks like any other lines.
+ *
+ * Lines are taken for wrapped when all of this holds: the first has a mark or does not start with a
+ * small letter; each of the others starts with a small letter and has no mark; each but the last is
+ * nearly as long as the longest line of the post, is not short, and does not end a sentence or in a
+ * colon; and the last ends a sentence.
+ *
+ * @param lines - The lines of the post.
+ * @returns For each line, the number of the first line of its run.
+ */
+function numberBlocks(lines: readonly string[]): number[] {
+  const longest = lines.reduce((most, line) => Math.max(most, line.trim().length), 0);
+  const goesOn = (line: string): boolean => GOES_ON.test(line) && !MARK.test(line);
+  const shortest = Math.max(longest * FULL_LINE, SHORTEST_WRAPPED);
+  const isWrapped = (line: string): boolean => line.trim().length >= shortest && !STOP.test(line);
+  const blocks = lines.map((_, index) => index);
+  let start = 0;
+  for (const [index, line] of lines.entries()) {
+    const next = lines[index + 1];
+    if (next !== undefined && isWrapped(line) && goesOn(next)) {
+      continue;
+    }
+    if (SENTENCE_END.test(line) && !goesOn(lines[start] ?? '')) {
+      blocks.fill(start, start, index + 1);
+    }
+    start = index + 1;
+  }
+  return blocks;
 }
 
 /**
