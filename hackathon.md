@@ -39,13 +39,6 @@ A backend address the page cannot use no longer leaves it blank. The page now sa
 what is wrong with the address and which setting holds it (`src/config.ts`,
 `src/renderApp.tsx`).
 
-### 2026-12-24 - 5eadd43
-Made the build plan more exact; no code changed. A pass of the nudge engine is now
-to fail when more than one call or nudge is lost, because a coach that never speaks
-shows no false nudge and no late one, and would otherwise pass. The plan also sets a
-rule for the camera part, which is not built yet: a file that touches the camera does
-not send anything (`docs/plans/build-2026-12-24.md`).
-
 ### 2026-12-24 - 9a89f26
 The nudge engine exists. From the words heard, the sound and the time, it decides when
 to ask a judge what has been said so far, and whether to show one of four fixed
