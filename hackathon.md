@@ -12,8 +12,8 @@
 - **Convex features:** schema, tables, indexes, queries, mutations, actions, realtime queries
 - **Auth:** none
 - **AI models:** none
-- **Started:** 2026-12-24T02:12:31+08:00
-- **Last updated:** 2026-12-24T22:47:20+08:00
+- **Started:** 2026-12-23T18:12:31Z
+- **Last updated:** 2026-12-24T14:47:20Z
 
 ## Partner evidence
 
@@ -22,9 +22,9 @@
 
 ## Log
 
-Dates and times are Singapore time (UTC+8).
+Dates and times are UTC.
 
-### 2026-12-24 - fa94f65
+### 2026-12-23 - fa94f65
 Started momus as a new app. The page says what the product is and whether its
 backend can be reached, or which setting is missing (`src/App.tsx`,
 `src/renderApp.tsx`). The backend has a sessions table and a health query, both
@@ -34,7 +34,7 @@ where each part is said and which pauses should earn a nudge, ready to test the
 live coaching before it is built
 (`tests/fixtures/nudges/`). Convex features: schema, index, query, realtime query.
 
-### 2026-12-24 - b3e01a7
+### 2026-12-23 - b3e01a7
 A backend address the page cannot use no longer leaves it blank. The page now says
 what is wrong with the address and which setting holds it (`src/config.ts`,
 `src/renderApp.tsx`).
