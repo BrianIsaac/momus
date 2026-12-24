@@ -58,6 +58,9 @@ async function open(): Promise<void> {
   socket().accept();
 }
 
+/** The words of a turn, each with its start and end. */
+type Words = readonly [string, number, number][];
+
 /**
  * Makes a `Turn` message.
  *
@@ -65,7 +68,7 @@ async function open(): Promise<void> {
  * @param words - Its words, each with its start and end.
  * @param isOver - Whether the turn is over.
  */
-function turn(order: number, words: readonly [string, number, number][], isOver = false) {
+function turn(order: number, words: Words, isOver = false) {
   return {
     type: 'Turn',
     turn_order: order,
@@ -658,6 +661,47 @@ describe('the timing', () => {
     expect(stream.readTiming().unheardMs).toBe(1050);
   });
 
+  it.each([
+    [200, 250],
+    [250, 0],
+  ])('after speech and %i ms of quiet, a click makes it %i ms', async (quiet, unheardMs) => {
+    await open();
+    await hear(1000);
+    socket().tell(turn(0, [['Hello.', 0, 1000]], true));
+    await hear(quiet, 0);
+    await hear(50);
+
+    expect(stream.readTiming().unheardMs).toBe(unheardMs);
+  });
+
+  it('takes clicks that follow speech closely, one after the other, for more of it', async () => {
+    await open();
+    await hear(300);
+    expect(stream.readTiming().unheardMs).toBe(300);
+    for (let click = 0; click < 20; click++) {
+      await hear(200, 0);
+      await hear(50);
+    }
+
+    expect(stream.readTiming().unheardMs).toBe(5300);
+  });
+
+  it('takes five short sounds in a silence for speech when they follow each other closely', async () => {
+    await open();
+    await hear(1000);
+    socket().tell(turn(0, [['Hello.', 0, 1000]], true));
+    await hear(13_450, 0);
+    for (let tap = 0; tap < 4; tap++) {
+      await hear(200, 0);
+      await hear(50);
+    }
+    expect(stream.readTiming().unheardMs).toBe(0);
+    await hear(200, 0);
+    await hear(50);
+
+    expect(stream.readTiming().unheardMs).toBe(14_700);
+  });
+
   it('tells the delay of a word that is shorter than the end of a known one may move', async () => {
     await open();
     await hear(1000);
@@ -745,6 +789,64 @@ describe('the timing', () => {
     socket().tell(turn(0, [['91234.', 0, 2400]], true));
 
     expect(stream.readTiming().delayMs).toBe(3100);
+  });
+
+  it.each<[string, Words, Words[], number, number]>([
+    [
+      'the last word is dropped and written again',
+      [
+        ['it', 550, 700],
+        ['then', 750, 1000],
+      ],
+      [
+        [['it', 550, 700]],
+        [
+          ['it', 550, 700],
+          ['then.', 750, 1000],
+        ],
+      ],
+      100,
+      2600,
+    ],
+    ['a short last word is moved by 40 ms', [['I', 700, 760]], [[['I.', 740, 800]]], 340, 2800],
+    [
+      'the turn comes without words, and then with its word again',
+      [['Yes', 600, 1000]],
+      [[], [['Yes.', 600, 1000]]],
+      100,
+      2600,
+    ],
+    [
+      'the end of the last word goes back by 300 ms, and forward again',
+      [['then', 600, 1000]],
+      [[['then', 600, 700]], [['then.', 600, 1000]]],
+      100,
+      2600,
+    ],
+  ])('reads a delay that is too long when %s', async (_, first, later, before, after) => {
+    await open();
+    await hear(1100);
+    socket().tell(turn(0, first));
+    expect(stream.readTiming().delayMs).toBe(before);
+    await hear(2500, 0);
+    for (const words of later) {
+      expect(stream.readTiming().delayMs).toBe(before);
+      socket().tell(turn(0, words));
+    }
+
+    expect(stream.readTiming().delayMs).toBe(after);
+  });
+
+  it('keeps the delay when the last word is swapped for one that ends 150 ms further on', async () => {
+    await open();
+    await hear(1100);
+    socket().tell(turn(0, [['the', 700, 1000]]));
+    expect(stream.readTiming().delayMs).toBe(100);
+    await hear(2500, 0);
+    socket().tell(turn(0, [['then', 700, 1150]], true));
+
+    expect(textOf()).toBe('then');
+    expect(stream.readTiming().delayMs).toBe(100);
   });
 
   it('goes on between two sounds, and never back', async () => {
