@@ -36,7 +36,8 @@ const FEWEST_SPEECH_SOUNDS = 5;
 const REFUSED = 1008;
 const EXPIRED = 3008;
 
-const KEPT = 'Your words so far are kept, and you can type the rest.';
+const TYPE_THE_REST = 'Your words so far are kept, and you can type the rest.';
+const TYPE_IT_ALL = 'You can type your answer.';
 const LOST = 'momus lost the connection to the transcriber.';
 const NOT_TAKEN = 'The transcriber refused the connection.';
 const NOT_MADE = 'momus could not connect to the transcriber.';
@@ -255,7 +256,7 @@ export class AnswerStream {
       return;
     }
     if (!readConsent().microphone) {
-      this.#conclude(`${NO_YES} ${KEPT}`);
+      this.#closeWith(NO_YES);
       return;
     }
     const from = this.#heardMs;
@@ -273,14 +274,14 @@ export class AnswerStream {
    * Ends the answer: asks for the last words, waits for them, but not for long, and closes the socket.
    * Asking twice does nothing more.
    *
-   * @param problem - Why it ends, when that is not what the person asked for.
+   * @param why - Why it ends, in a sentence, when that is not what the person asked for.
    * @returns A promise that is settled when the answer is over.
    */
-  finish(problem: string | null = null): Promise<void> {
+  finish(why: string | null = null): Promise<void> {
     if (this.#phase !== 'ending' && this.#phase !== 'over') {
-      this.#reason = problem;
+      this.#reason = why;
       if (!this.#ready && !this.#hasUnheardSpeech()) {
-        this.#conclude(problem);
+        this.#closeWith(why);
       } else {
         this.#wait(ENDING_MS, () => this.#concludeUnsure());
         this.#ready?.finish();
@@ -293,10 +294,10 @@ export class AnswerStream {
   /**
    * Ends the answer at once, for a page that is being left. Words still on their way are lost.
    *
-   * @param problem - What to say to the person, if they come back to it.
+   * @param why - Why it ends, in a sentence for a person who can still read it.
    */
-  abandon(problem: string | null = null): void {
-    this.#conclude(problem);
+  abandon(why: string | null = null): void {
+    this.#closeWith(why);
   }
 
   /** Reads how the voice and the words stand to each other now. */
@@ -313,7 +314,7 @@ export class AnswerStream {
   /** Asks for a token and opens a socket with it. */
   async #open(): Promise<void> {
     const place = this.#connections++;
-    const patience = this.#wait(TOKEN_MS, () => this.#conclude(`${NOT_MADE} ${KEPT}`));
+    const patience = this.#wait(TOKEN_MS, () => this.#closeWith(NOT_MADE));
     let token = '';
     let refusal = NOT_MADE;
     try {
@@ -326,7 +327,7 @@ export class AnswerStream {
     }
     this.#stopWaiting(patience);
     if (token === '' || !readConsent().microphone) {
-      this.#conclude(`${token === '' ? refusal : NO_YES} ${KEPT}`);
+      this.#closeWith(token === '' ? refusal : NO_YES);
       return;
     }
     let startsAt = 0;
@@ -340,7 +341,7 @@ export class AnswerStream {
       });
       this.#connection = connection;
     } catch {
-      this.#conclude(`${NOT_MADE} ${KEPT}`);
+      this.#closeWith(NOT_MADE);
     }
   }
 
@@ -402,22 +403,36 @@ export class AnswerStream {
     this.#ready = null;
     this.#connection = null;
     if (ending === 'ended') {
-      this.#conclude(this.#reason);
+      this.#closeWith(this.#reason);
     } else if (ending === 'expired' || (this.#phase === 'ending' && wasReady)) {
       this.#concludeUnsure();
     } else if (ending === 'refused') {
-      this.#conclude(`${NOT_TAKEN} ${KEPT}`);
+      this.#closeWith(NOT_TAKEN);
     } else if (this.#connections < MOST_CONNECTIONS) {
       this.#move(this.#phase === 'ending' ? 'ending' : 'reconnecting');
       void this.#open();
     } else {
-      this.#conclude(`${LOST} ${KEPT}`);
+      this.#closeWith(LOST);
     }
   }
 
   /** Ends the answer when nobody has said that every word has come. */
   #concludeUnsure(): void {
-    this.#conclude(this.#reason ?? (this.#hasUnheardSpeech() ? MISSING : null));
+    if (this.#reason === null && this.#hasUnheardSpeech()) {
+      this.#conclude(MISSING);
+    } else {
+      this.#closeWith(this.#reason);
+    }
+  }
+
+  /**
+   * Ends the answer, and tells the person what they can do about the reason, if there is one.
+   *
+   * @param why - Why it ends, in a sentence, or null when all went well.
+   */
+  #closeWith(why: string | null): void {
+    const rest = this.#log.words.length > 0 ? TYPE_THE_REST : TYPE_IT_ALL;
+    this.#conclude(why === null ? null : `${why} ${rest}`);
   }
 
   /**

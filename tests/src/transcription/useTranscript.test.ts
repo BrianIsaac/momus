@@ -149,7 +149,7 @@ describe('the microphone', () => {
     expect(page.now()).toMatchObject({
       phase: 'over',
       problem:
-        'momus could not open the microphone. Allow it in your browser, or type your answer.',
+        'momus could not open the microphone. Allow it in your browser and start again. You can type your answer.',
     });
   });
 
@@ -223,7 +223,7 @@ describe('a page that is left', () => {
     expect(FakeSocket.made[0]?.said).toEqual(['Terminate', 'close']);
     expect(track.stop).toHaveBeenCalled();
     expect(page.now().problem).toBe(
-      'momus stopped listening when you left the page. Your words so far are kept, and you can type the rest.',
+      'momus stopped listening when you left the page. You can type your answer.',
     );
   });
 

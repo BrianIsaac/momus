@@ -385,8 +385,7 @@ describe('a connection that drops', () => {
 
     expect(latest()).toMatchObject({
       phase: 'over',
-      problem:
-        'The transcriber refused the connection. Your words so far are kept, and you can type the rest.',
+      problem: 'The transcriber refused the connection. You can type your answer.',
     });
     expect(FakeSocket.made).toHaveLength(1);
     expect(FakeSocket.open).toEqual([]);
@@ -484,8 +483,7 @@ describe('without a token', () => {
 
     expect(latest()).toMatchObject({
       phase: 'over',
-      problem:
-        'momus has reached what it may spend today. Your words so far are kept, and you can type the rest.',
+      problem: 'momus has reached what it may spend today. You can type your answer.',
     });
     expect(requestToken).toHaveBeenCalledTimes(1);
     expect(FakeSocket.made).toEqual([]);
@@ -501,8 +499,7 @@ describe('without a token', () => {
 
     expect(latest()).toMatchObject({
       phase: 'over',
-      problem:
-        'momus could not connect to the transcriber. Your words so far are kept, and you can type the rest.',
+      problem: 'momus could not connect to the transcriber. You can type your answer.',
     });
   });
 });

@@ -7,11 +7,9 @@ import { type Microphone, openMicrophone } from './microphone';
 import { joinTexts } from './turns';
 
 const NO_MICROPHONE =
-  'momus could not open the microphone. Allow it in your browser, or type your answer.';
-const MICROPHONE_LOST =
-  'The microphone stopped. Your words so far are kept, and you can type the rest.';
-const PAGE_LEFT =
-  'momus stopped listening when you left the page. Your words so far are kept, and you can type the rest.';
+  'momus could not open the microphone. Allow it in your browser and start again.';
+const MICROPHONE_LOST = 'The microphone stopped.';
+const PAGE_LEFT = 'momus stopped listening when you left the page.';
 
 const NO_TIMING: Timing = { now: 0, level: 0, lastVoiceAt: null, delayMs: null, unheardMs: 0 };
 
