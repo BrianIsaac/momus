@@ -108,6 +108,14 @@ describe('loadFaceReader', () => {
     expect(landmarker.close).toHaveBeenCalledOnce();
   });
 
+  it('leaves the code of the engine out until it is asked for', () => {
+    for (const file of readdirSync('src/camera')) {
+      expect(readFileSync(`src/camera/${file}`, 'utf8')).not.toMatch(
+        /^import (?!type )[^;]*'@mediapipe/m,
+      );
+    }
+  });
+
   it('names no host in any file of the camera', () => {
     const files = readdirSync('src/camera');
     expect(files).toContain('faceLandmarker.ts');

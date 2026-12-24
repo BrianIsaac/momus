@@ -275,8 +275,9 @@ describe("the camera's light goes off", () => {
     const { use, onCounted } = await startWithLook();
     use({ answering: 1 });
     await pass(1000);
+    const [first] = streams;
     use({ answering: 2 });
-    expect(countLit()).toBe(0);
+    expect(first?.getTracks()[0]?.readyState).toBe('ended');
     await pass(1000);
 
     expect(onCounted.mock.calls.map(([question]) => question)).toEqual([1]);
