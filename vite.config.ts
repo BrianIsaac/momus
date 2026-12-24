@@ -1,7 +1,9 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import react from '@vitejs/plugin-react';
+import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { contentPolicy } from './shared/policy/contentPolicy.ts';
 
 /**
  * Lists the pages to build. Only `pnpm bench` builds the bench pages, so they are never published.
@@ -23,9 +25,39 @@ export function listPages(mode: string, root: string): string[] {
   return [app, ...benchPages];
 }
 
+/**
+ * Writes the content security policy into every page that is built, ahead of all it loads.
+ *
+ * The development server goes without: it puts a script of its own inside the page.
+ */
+export function writePolicy(): Plugin {
+  let policy = '';
+  return {
+    name: 'momus:content-policy',
+    apply: 'build',
+    configResolved({ env }) {
+      policy = contentPolicy({ convexUrl: env.VITE_CONVEX_URL, sentryDsn: env.VITE_SENTRY_DSN });
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler: () => [
+        {
+          tag: 'meta',
+          attrs: { 'http-equiv': 'Content-Security-Policy', content: policy },
+          injectTo: 'head-prepend',
+        },
+      ],
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
-  plugins: [react()],
-  build: { rolldownOptions: { input: listPages(mode, import.meta.dirname) } },
+  plugins: [react(), writePolicy()],
+  build: {
+    rolldownOptions: { input: listPages(mode, import.meta.dirname) },
+    // A small file written into the page as a `data:` address would be stopped by the policy.
+    assetsInlineLimit: 0,
+  },
   test: {
     projects: [
       {

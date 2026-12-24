@@ -736,6 +736,30 @@ describe('removeHolds', () => {
     await backend.mutation(internal.spend.finishCall, { ...ticket, used: { outputToken } });
   }
 
+  /**
+   * Starts a call that is for a session as a whole. Its worst case is 100 millionths of a dollar.
+   *
+   * @param backend - Where to start it.
+   * @param service - The service.
+   * @param session - The session.
+   */
+  async function startForSession(
+    backend: Backend,
+    service: 'hedra_questions' | 'hedra_speech' | 'firecrawl_scrape',
+    session: Id<'sessions'>,
+  ) {
+    const orders = {
+      hedra_questions: { model: 'made-up-model', worst: { outputToken: 100 } },
+      hedra_speech: { worst: { character: 100 } },
+      firecrawl_scrape: { worst: { credit: 1 } },
+    };
+    return await backend.mutation(internal.spend.startCall, {
+      service,
+      session,
+      ...orders[service],
+    });
+  }
+
   it('gives back what was never called, keeps what was, and leaves nothing of the session', async () => {
     const backend = openBackend();
     const session = await addSession(backend);
@@ -743,20 +767,34 @@ describe('removeHolds', () => {
     const known = await startJudge(backend, answer);
     await finish(backend, known, 7);
     const underWay = await startJudge(backend, answer);
+    // The three services that are for a session as a whole, so that their holds name no answer.
+    const written = await startForSession(backend, 'hedra_questions', session);
+    await finish(backend, written, 9);
+    const spoken = await startForSession(backend, 'hedra_speech', session);
+    const link = await startForSession(backend, 'firecrawl_scrape', session);
     const other = await holdJudge(backend, 1, 50);
 
     await remove(backend, session, true);
 
-    expect(await readCommitted(backend)).toBe(7 + 100 + 50);
-    const [left, ...others] = await readHolds(backend);
-    expect(left).toMatchObject({ callsOpen: [underWay.call], settledMicros: 107 });
-    expect(left).not.toHaveProperty('session');
-    expect(left).not.toHaveProperty('answer');
-    expect(others).toMatchObject([{ answer: other }]);
+    expect(await readCommitted(backend)).toBe(7 + 100 + 9 + 100 + 100 + 50);
+    const holds = await readHolds(backend);
+    expect(holds.map(({ service, settledMicros }) => [service, settledMicros])).toEqual([
+      ['hedra_judge', 107],
+      ['hedra_speech', 100],
+      ['firecrawl_scrape', 100],
+      ['hedra_judge', undefined],
+    ]);
+    for (const left of holds.slice(0, 3)) {
+      expect(left).not.toHaveProperty('session');
+      expect(left).not.toHaveProperty('answer');
+    }
+    expect(holds[3]).toMatchObject({ answer: other });
     await expect(startJudge(backend, answer)).rejects.toThrow(USED_UP);
 
     await finish(backend, underWay, 1);
-    expect(await readCommitted(backend)).toBe(7 + 1 + 50);
+    await backend.mutation(internal.spend.finishCall, { ...spoken, used: { character: 300 } });
+    await backend.mutation(internal.spend.finishCall, { ...link, used: { credit: 1 } });
+    expect(await readCommitted(backend)).toBe(7 + 1 + 9 + 300 + 100 + 50);
     expect(await readHolds(backend)).toMatchObject([{ answer: other }]);
   });
 
