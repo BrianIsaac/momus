@@ -3,7 +3,7 @@ import type { FunctionReference } from 'convex/server';
 import { convexTest, type TestConvex } from 'convex-test';
 import { type ReactElement, useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api } from '../../../convex/_generated/api';
+import { api, internal } from '../../../convex/_generated/api';
 import schema from '../../../convex/schema';
 import type { Price, Service } from '../../../shared/spend/prices';
 import { readOwnName, Setup } from '../../../src/screens/Setup';
@@ -208,6 +208,57 @@ describe('Setup', () => {
           : 'momus could not write the questions, and this interview has no try left. ' +
               'Press Start again. What you filled in stays in this tab.',
       );
+    },
+  );
+
+  it.each([
+    [
+      'report to our manager\nKwabena and own the data pipelines',
+      'report to our manager Kwabena and own the data pipelines',
+      'report to our manager [name] and own the data pipelines',
+    ],
+    ['ring us on 9123\n4567', 'ring us on 9123 4567', 'ring us on [contact]'],
+  ])(
+    'shows what is stored, and no quote that redaction changes: "%s"',
+    async (lines, quote, kept) => {
+      const readStored = async () =>
+        (await backend().run((ctx) => ctx.db.query('questions').collect())).map(
+          ({ text, because }) => `${text}From the post: ${because}`,
+        );
+      const readShown = async () =>
+        (await screen.findAllByRole('listitem')).map((item) => item.textContent);
+      const good = 'You will plan the shifts of two warehouses every week.';
+      const questions = [quote, good].map((because, index) => ({
+        text: `How would you do part ${index + 1} of that?`,
+        asks: [],
+        because,
+      }));
+      send.mockImplementation(async () => new Response(hedraBody(JSON.stringify({ questions }))));
+      await open();
+      fill('Text of the job post', `${good}\n${lines}\n${FIXTURE.post}`);
+      await submit();
+
+      // The question goes with a quote that puts a name or a number together again.
+      expect(await readShown()).toEqual([`How would you do part 2 of that?From the post: ${good}`]);
+      expect(await readShown()).toEqual(await readStored());
+      cleanup();
+
+      // Whatever comes to the write, the screen shows it as it was stored.
+      fake.backend = convexTest(schema, modules);
+      await open();
+      await act(async () => {
+        const session = await backend().run(
+          async (ctx) => (await ctx.db.query('sessions').first())?._id,
+        );
+        await backend().mutation(internal.questions.write, {
+          session: session ?? expect.fail('there is no session'),
+          questions: questions.slice(0, 1),
+        });
+        await Promise.all([...fake.followers].map((ask) => ask()));
+      });
+
+      expect(await readShown()).toEqual([`How would you do part 1 of that?From the post: ${kept}`]);
+      expect(await readShown()).toEqual(await readStored());
     },
   );
 
