@@ -194,8 +194,8 @@ export async function main(surroundings: Surroundings): Promise<0 | 1> {
 
 /**
  * Tells whether Node was started with this file, rather than importing it. `import.meta.main` is not
- * asked: some releases that `package.json` allows lack it, and there the command would do nothing
- * and exit 0.
+ * asked: Node itself does not hold a release to the range in `package.json`, and on one without
+ * `import.meta.main` the command would do nothing and exit 0, which reads as a pass.
  *
  * @param script - The path Node was started with, if any.
  * @returns True when it leads to this file, through links too.

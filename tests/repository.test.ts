@@ -33,6 +33,40 @@ function isIgnored(path: string): boolean {
   }
 }
 
+/**
+ * Reads a Node release or the lowest release of a range.
+ *
+ * @param text - Three numbers with dots between them, such as `22.18.0`.
+ * @returns The three numbers.
+ */
+function parseRelease(text: string): [number, number, number] {
+  const numbers = /^(\d+)\.(\d+)\.(\d+)$/.exec(text);
+  if (!numbers) {
+    throw new Error(`"${text}" is not a release this test can read.`);
+  }
+  return [Number(numbers[1]), Number(numbers[2]), Number(numbers[3])];
+}
+
+/**
+ * Tells whether a range admits a Node release. It reads `^` and `>=`, joined by `||`, and throws at
+ * anything else, so that a range it cannot judge never passes.
+ *
+ * @param range - What `engines.node` says.
+ * @param release - The release, such as `22.18.0`.
+ * @returns True when the release is in the range.
+ */
+function admits(range: string, release: string): boolean {
+  const [major, minor, patch] = parseRelease(release);
+  return range.split(' || ').some((part) => {
+    const sign = part.startsWith('^') ? '^' : '>=';
+    const [lowMajor, lowMinor, lowPatch] = parseRelease(part.replace(sign, ''));
+    if (major !== lowMajor) {
+      return sign === '>=' && major > lowMajor;
+    }
+    return minor === lowMinor ? patch >= lowPatch : minor > lowMinor;
+  });
+}
+
 describe('the rules of the repository', () => {
   it('gives every source file a test at the mirrored path', () => {
     const files = new Set(listFiles());
@@ -62,4 +96,33 @@ describe('the rules of the repository', () => {
     expect(settings.length).toBeGreaterThan(0);
     expect(settings.filter((line) => !/^[A-Z][A-Z0-9_]*=$/.test(line))).toEqual([]);
   });
+});
+
+describe('the Node releases that package.json allows', () => {
+  const range: string = JSON.parse(readFileSync('package.json', 'utf8')).engines.node;
+
+  it.each([
+    ['22.17.1', 'does not run TypeScript without a flag'],
+    ['22.18.0', 'is refused by jsdom at the install'],
+    ['22.19.0', 'is refused by jsdom at the install'],
+    ['22.22.1', 'is refused by jsdom at the install'],
+    ['23.0.0', 'does not run TypeScript without a flag'],
+    ['23.5.0', 'does not run TypeScript without a flag'],
+    ['23.6.0', 'is refused by jsdom and vitest at the install'],
+    ['23.11.1', 'is refused by jsdom and vitest at the install'],
+    ['24.0.0', 'is refused by jsdom at the install'],
+    ['24.14.1', 'is refused by jsdom at the install'],
+    ['25.0.0', 'is refused by jsdom and vitest at the install'],
+    ['25.9.0', 'is refused by jsdom and vitest at the install'],
+    ['27.0.0', 'is not released'],
+  ])('leave out %s, which %s', (release) => {
+    expect(admits(range, release)).toBe(false);
+  });
+
+  it.each(['22.22.2', '22.24.0', '24.15.0', '24.24.0', '26.0.0', '26.15.1'])(
+    'include %s',
+    (release) => {
+      expect(admits(range, release)).toBe(true);
+    },
+  );
 });
