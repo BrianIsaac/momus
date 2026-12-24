@@ -462,6 +462,27 @@ describe('silence when unsure', () => {
     expect(engine.counts).toMatchObject({ timeout: 1, late: 0 });
   });
 
+  it.each([
+    { after: 2_999, timeout: 0 },
+    { after: 3_000, timeout: 1 },
+  ])('counts $timeout timeouts for a reply after $after ms, whoever looks first', (expected) => {
+    const { after, timeout } = expected;
+    const askedAt = 45_600;
+    const replied = new NudgeEngine({ question: 'What happened?', asks: ALL_PARTS });
+    const looked = new NudgeEngine({ question: 'What happened?', asks: ALL_PARTS });
+    for (const engine of [replied, looked]) {
+      engine.hear(words);
+      engine.tick(askedAt);
+    }
+    looked.tick(askedAt + after);
+    for (const engine of [replied, looked]) {
+      engine.reply(1, { said: NOTHING_SAID }, askedAt + after);
+    }
+
+    expect(replied.counts.timeout).toBe(timeout);
+    expect(looked.counts.timeout).toBe(timeout);
+  });
+
   it('drops a nudge when the clock itself was stopped past two seconds', () => {
     const engine = new NudgeEngine({ question: 'What happened?', asks: ALL_PARTS });
     engine.hear(words);

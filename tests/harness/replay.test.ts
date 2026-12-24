@@ -172,6 +172,13 @@ describe('what is lost', () => {
     expect(result.reasons).toEqual(['No reply in time.']);
   });
 
+  it('keeps the reason of a reply that came just as the time was up', async () => {
+    const result = await play(stalled, 3_000);
+
+    expect(result.counts).toMatchObject({ calls: 1, timeout: 1, late: 0 });
+    expect(result.reasons).toEqual(['No reply in time.']);
+  });
+
   it('goes on after a call that was given up, and takes the next reply', async () => {
     const answer = answerOf([...BEFORE, ...speak(STALL_FROM + 3_500, 10)], STALL_FROM + 12_000);
     const result = await play(answer, (call) => (call === 1 ? 60_000 : 100));

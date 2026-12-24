@@ -11,6 +11,8 @@ const SMALLEST_GROUP = Math.min(...GROUP_SIZES);
 const LARGEST_GROUP = Math.max(...GROUP_SIZES);
 /** How often the engine is told the time. */
 const STEP_MS = 10;
+/** What a call comes to when its time is up. */
+const TIMED_OUT = { failure: 'timeout', reason: 'No reply in time.' } as const;
 
 /** What came of playing one answer to the engine. */
 export interface Replay {
@@ -97,7 +99,8 @@ async function timeCall(
   const askedAt = now();
   try {
     const outcome = await askJudge(judge, input, controller.signal);
-    return { outcome, took: now() - askedAt };
+    const took = now() - askedAt;
+    return { outcome: took >= RULES.giveUpMs ? TIMED_OUT : outcome, took };
   } finally {
     clearTimeout(timer);
   }
@@ -157,7 +160,7 @@ export async function replay(
       if (event.type === 'nudge') {
         nudges.push(event.nudge);
       } else if (event.type === 'giveUp') {
-        reasons.push('No reply in time.');
+        reasons.push(TIMED_OUT.reason);
         reply = null;
       } else {
         const { outcome, took } = await timeCall(judge, event.input, now);

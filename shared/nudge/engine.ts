@@ -178,7 +178,7 @@ export class NudgeEngine {
       return;
     }
     this.#open = null;
-    if (now - open.askedAt > RULES.giveUpMs) {
+    if (now - open.askedAt >= RULES.giveUpMs) {
       this.#counts.timeout++;
     } else if ('failure' in outcome) {
       this.#counts[outcome.failure]++;
