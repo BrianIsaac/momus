@@ -238,9 +238,9 @@ describe('hedraText', () => {
   it('takes no text that has not been redacted', () => {
     expectTypeOf<TextRequest['given'][number]>().toEqualTypeOf<RedactedText>();
     const answer = 'an answer' as Id<'answers'>;
-    // @ts-expect-error A plain string has not been redacted.
     const request: TextRequest = {
       ...requestFor({ service: 'hedra_judge', answer }),
+      // @ts-expect-error A plain string has not been redacted.
       given: ['x'],
     };
     expect(request.given).toEqual(['x']);
