@@ -70,6 +70,11 @@ const CAUGHT: readonly (readonly [given: string, left: string])[] = [
   ['My colleague Ana de las Casas left.', 'My colleague [name] left.'],
   ['My manager Ravi s/o Kumar said no.', 'My manager [name] said no.'],
   ['My manager Priya d/o Raman said no.', 'My manager [name] said no.'],
+  ['My manager Ravi S/O Kumar said no.', 'My manager [name] said no.'],
+  ['My name is Priya D/O Raman.', 'My name is [name].'],
+  ['I am Ravi S/O Kumar Pillai.', 'I am [name].'],
+  ['My manager Ravi S/o Kumar said no.', 'My manager [name] said no.'],
+  ['Then Priya D/o Raman left.', 'Then [name] left.'],
   ['My name is Fatima al-Sayed.', 'My name is [name].'],
   ['Mr al-Sayed and mr al-sayed met.', 'Mr [name] and mr [name] met.'],
   ['Mdm Tan signed.', 'Mdm [name] signed.'],
@@ -111,6 +116,10 @@ const CAUGHT: readonly (readonly [given: string, left: string])[] = [
   ],
   ['Call me on nine one two three \u2013 four five six seven.', 'Call me on [contact].'],
   ['My number is 8123 double four five six.', 'My number is [contact].'],
+  ['My number is 8123, four five \u2013 6 seven.', 'My number is [contact].'],
+  ['My number is 8123, uh, four five six seven.', 'My number is [contact].'],
+  ['Call me on nine one two three\u2026 four five six seven.', 'Call me on [contact].'],
+  ['Call me on nine one two and three four five six.', 'Call me on [contact].'],
   // Numbers that words mark as a way to reach somebody.
   ['You can get me on 91234567.', 'You can get me on [contact].'],
   ['Contact me: 4155550132', 'Contact me: [contact]'],
@@ -222,6 +231,16 @@ const UNTOUCHED: readonly string[] = [
   'Our best number was ninety, ninety-one, ninety-two, ninety-three.',
   'My number is 100 000 one day and less the next.',
   'I counted one, two, three and four, five, six, seven.',
+  // A figure, and counting that has nothing to do with it.
+  'Our number was 4000. One, two, three months later it was double.',
+  'Call me on 4417. One, two, three things matter.',
+  'Our contact number was 1200 then one two three weeks later none.',
+  'Our number was one two three. 4000 came later.',
+  'Our number was 4000... one, two, three months later it was double.',
+  'Our number was 4000\u2026 one, two, three months later it was double.',
+  'Our number was 4000; one, two, three months later it was double.',
+  'Our number was 1200 and one two three weeks later none.',
+  'Our number was 4000. 2, one, two, three.',
   // Software, files and firms that are named like a web address.
   'We used java.io and System.IO, then Spring.io.',
   'It is set in config.dev, and it ran on fly.io.',
@@ -320,6 +339,8 @@ const MISSED: readonly string[] = [
   'Ring 91234567x.',
   'My number is ninety-one twenty-three forty-five sixty-seven.',
   'It is nine one two three... four five six seven.',
+  'My number is 9123. Four five six seven.',
+  'My number is 9123 then four five six seven.',
   // What else shows who somebody is.
   'I was born on 14 March 1995.',
 ];
@@ -346,6 +367,11 @@ const TAKEN_BY_MISTAKE: readonly (readonly [given: string, left: string])[] = [
   ['I lived in Leon for a year.', 'I lived in [name] for a year.'],
   ['We made 4155550132 last year.', 'We made [contact] last year.'],
   ['One two three four five six seven, go.', '[contact], go.'],
+  ['Call me on extension four four one seven. One two three.', 'Call me on extension [contact].'],
+  [
+    'Our number was 4000, one, two, three months later it was double.',
+    'Our number was [contact] months later it was double.',
+  ],
 ];
 
 /** Every sentence above, as it is given. */
