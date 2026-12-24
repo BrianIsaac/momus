@@ -136,8 +136,8 @@ describe('startReporting', () => {
     captureFeedback({ message: WORDS, name: 'Bronagh', email: 'bronagh@example.com' });
     captureException(new Error(WORDS), {
       attachments: [{ filename: 'Bronagh.txt', data: WORDS }],
-      extra: { answer: WORDS },
     });
+    captureException(new Error(`${WORDS} too`), { extra: { answer: WORDS } });
     // Sentry's code passes over `beforeSend` for an error it marks as its own.
     captureException(new Error(`${WORDS} again`), { data: { __sentry__: true } });
     startSession();
@@ -146,7 +146,7 @@ describe('startReporting', () => {
 
     expect(readSent().filter((sent) => PRIVATE.test(sent))).toEqual([]);
     expect(readSent().filter((sent) => sent.split('\n')[1] !== '{"type":"event"}')).toEqual([]);
-    expect(readSent()).toHaveLength(3);
+    expect(readSent()).toHaveLength(4);
   });
 
   it('has written an error again before the last door, and not only at it', async () => {
