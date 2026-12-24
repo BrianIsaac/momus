@@ -72,6 +72,17 @@ export const feedback = v.object({
   ),
 });
 
+/** The services of `shared/spend/prices.ts`, each named by its provider and the job it does. */
+export const service = v.union(
+  v.literal('hedra_questions'),
+  v.literal('hedra_judge'),
+  v.literal('hedra_feedback'),
+  v.literal('hedra_speech'),
+  v.literal('assemblyai_transcription'),
+  v.literal('firecrawl_scrape'),
+  v.literal('nothing'),
+);
+
 /**
  * The tables momus keeps in Convex.
  *
@@ -125,11 +136,24 @@ export default defineSchema({
     recentStarts: v.array(v.number()),
   }).index('by_day', ['day']),
 
+  /** Room kept in a day's cap for one or more calls of one kind. `convex/spend.ts` alone writes it. */
   spendHolds: defineTable({
+    /** The day whose cap it counts against, even when it is settled on a later one. */
     day: v.string(),
-    service: v.string(),
+    service,
+    /** How many calls it covers. */
     calls: v.number(),
+    /** How many of them have been started. */
+    callsMade: v.number(),
+    /** The started calls whose cost is not known yet, each by its place among the calls made. */
+    callsOpen: v.array(v.number()),
+    /** The worst case of one call. */
+    callMicros: v.number(),
+    /** The worst case of all of them, which is what was held. */
     heldMicros: v.number(),
+    /** What the calls with a known cost came to. */
+    knownMicros: v.number(),
+    /** What the hold came to, once no more calls can be started on it. */
     settledMicros: v.optional(v.number()),
     session: v.optional(v.id('sessions')),
     answer: v.optional(v.id('answers')),

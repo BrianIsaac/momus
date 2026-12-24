@@ -41,8 +41,6 @@ const KINDS = {
   givenWords: 'string',
   /** Words the app puts on the screen or says aloud. */
   appWords: 'string',
-  /** The name of an outside service and of the job it does. */
-  service: 'string',
   /** A yes or no about the session, not about the person. */
   switch: 'boolean',
   /** One of a few words the schema names. Such a field is listed with those words. */
@@ -112,9 +110,21 @@ const FIELDS: Record<string, Record<string, Fact>> = {
   },
   spendHolds: {
     day: 'day',
-    service: 'service',
+    service: [
+      'hedra_questions',
+      'hedra_judge',
+      'hedra_feedback',
+      'hedra_speech',
+      'assemblyai_transcription',
+      'firecrawl_scrape',
+      'nothing',
+    ],
     calls: 'count',
+    callsMade: 'count',
+    callsOpen: 'place',
+    callMicros: 'money',
     heldMicros: 'money',
+    knownMicros: 'money',
     settledMicros: 'money',
     session: 'id',
     answer: 'id',
@@ -405,7 +415,16 @@ describe('the spending tables', () => {
       });
       const day = '2026-12-24';
       await ctx.db.insert('spendDays', { day, committedMicros: 30, recentStarts: [] });
-      const hold = { day, service: 'text', calls: 1, heldMicros: 10 };
+      const hold = {
+        day,
+        service: 'hedra_judge',
+        calls: 1,
+        callsMade: 0,
+        callsOpen: [],
+        callMicros: 10,
+        heldMicros: 10,
+        knownMicros: 0,
+      } as const;
       await ctx.db.insert('spendHolds', hold);
       await ctx.db.insert('spendHolds', { ...hold, session });
       await ctx.db.insert('spendHolds', { ...hold, session, answer, settledMicros: 5 });
@@ -416,11 +435,11 @@ describe('the spending tables', () => {
           .unique(),
         ofSession: await ctx.db
           .query('spendHolds')
-          .withIndex('by_session', (q) => q.eq('session', session).eq('service', 'text'))
+          .withIndex('by_session', (q) => q.eq('session', session).eq('service', 'hedra_judge'))
           .collect(),
         ofAnswer: await ctx.db
           .query('spendHolds')
-          .withIndex('by_answer', (q) => q.eq('answer', answer).eq('service', 'text'))
+          .withIndex('by_answer', (q) => q.eq('answer', answer).eq('service', 'hedra_judge'))
           .collect(),
       };
     });
