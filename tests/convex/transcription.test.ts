@@ -174,6 +174,105 @@ describe('without a token', () => {
   });
 });
 
+describe('a failure to get a token', () => {
+  /** What unit 6 plants. None of it may be found in a report. */
+  const WORDS = 'Bronagh Example of 14 Acacia Avenue cut the bill';
+  const PRIVATE = /Bronagh|Acacia|bill|made-up/;
+
+  beforeEach(() => {
+    vi.stubEnv('SENTRY_DSN', 'https://abc123@o1.ingest.example.com/42');
+  });
+
+  /**
+   * Asks for a token while AssemblyAI does one thing, and Sentry takes what it is sent.
+   *
+   * @param provider - What AssemblyAI does.
+   * @returns What failed, the reports, and what the day had counted when each of them left.
+   */
+  async function askWith(provider: (init?: RequestInit) => Promise<Response>) {
+    const { backend, secret } = await openAnswer();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const reports: string[] = [];
+    const counted: number[] = [];
+    send.mockImplementation(async (url, init) => {
+      if (String(url).startsWith(TRANSCRIPTION.token)) {
+        return await provider(init);
+      }
+      reports.push(String(init?.body));
+      counted.push(await readCommitted(backend));
+      return new Response('{}');
+    });
+    const failure = await backend.action(api.transcription.token, { secret }).catch(String);
+    return { failure, reports, counted };
+  }
+
+  it.each<[string, string, string | undefined, () => Promise<Response>]>([
+    [
+      'a refusal',
+      'call_refused',
+      '401',
+      async () => new Response(`${WORDS} ${KEY}`, { status: 401 }),
+    ],
+    [
+      'an unreachable host',
+      'call_unreachable',
+      undefined,
+      async () => Promise.reject(new TypeError(WORDS)),
+    ],
+    [
+      'a reply that breaks off',
+      'call_unreachable',
+      undefined,
+      async () =>
+        new Response(new ReadableStream({ start: (stream) => stream.error(new TypeError(WORDS)) })),
+    ],
+    [
+      'a reply that is not JSON',
+      'call_unreadable',
+      undefined,
+      async () => new Response(`<html>${WORDS}`),
+    ],
+    [
+      'a reply with no token',
+      'call_unreadable',
+      undefined,
+      async () => Response.json({ detail: WORDS }),
+    ],
+    [
+      'an empty token',
+      'call_unreadable',
+      undefined,
+      async () => Response.json({ token: '', detail: WORDS }),
+    ],
+  ])('%s is reported once as %s, after it is settled at nothing', async (_, code, status, does) => {
+    const { failure, reports, counted } = await askWith(does);
+
+    expect(failure).toContain('AssemblyAI');
+    expect(failure).not.toMatch(PRIVATE);
+    expect(reports).toHaveLength(1);
+    const report = JSON.parse(reports[0]?.split('\n')[2] ?? '');
+    expect(report.tags).toEqual({ code, ...(status && { status }) });
+    expect(report.transaction).toBe('assemblyai_transcription');
+    expect(reports[0]).not.toMatch(PRIVATE);
+    expect(counted).toEqual([0]);
+  });
+
+  it('a provider that does not reply is reported once as call_timed_out', async () => {
+    const { reports, counted } = await askWith(
+      (init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new Error(WORDS)));
+          void vi.advanceTimersByTimeAsync(10_000);
+        }),
+    );
+
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toContain('"tags":{"code":"call_timed_out"}');
+    expect(reports[0]).not.toMatch(PRIVATE);
+    expect(counted).toEqual([0]);
+  });
+});
+
 describe('no request is sent', () => {
   it('when the key is missing, and the sentence names it', async () => {
     vi.stubEnv('ASSEMBLYAI_API_KEY', ' ');

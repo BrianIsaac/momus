@@ -71,6 +71,148 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('a call to Firecrawl', () => {
+  /** What unit 6 plants. None of it may be found in a report. */
+  const WORDS = 'Bronagh Example of 14 Acacia Avenue cut the bill';
+  const PRIVATE_LINK = 'https://jobs.example.org/Bronagh?token=tok_9f31';
+  const PRIVATE = /Bronagh|Acacia|bill|jobs\.example|tok_9f31|YOUR_KEY_HERE/;
+  const reports: string[] = [];
+  /** What the day had counted when each report left. */
+  const counted: number[] = [];
+
+  /**
+   * Opens a backend in which Firecrawl does one thing, and Sentry takes what it is sent.
+   *
+   * @param firecrawl - What Firecrawl does.
+   */
+  async function openWith(firecrawl: (init?: RequestInit) => Promise<Response>) {
+    const opened = await openBackend();
+    send.mockImplementation(async (url, init) => {
+      if (String(url).startsWith('https://api.firecrawl.dev/')) {
+        return await firecrawl(init);
+      }
+      reports.push(String(init?.body));
+      counted.push(await opened.credits());
+      return new Response('{}');
+    });
+    return opened;
+  }
+
+  beforeEach(() => {
+    reports.length = 0;
+    counted.length = 0;
+    vi.stubEnv('SENTRY_DSN', 'https://abc123@o1.ingest.example.com/42');
+  });
+
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+  it.each<[string, string, string | undefined, () => Promise<Response>]>([
+    ['is refused', 'call_refused', '402', async () => json({ error: WORDS }, 402)],
+    ['is refused in words', 'call_refused', undefined, async () => reply({}, WORDS, false)],
+    [
+      'finds nobody',
+      'call_unreachable',
+      undefined,
+      async () => Promise.reject(new TypeError(`${WORDS} ${PRIVATE_LINK}`)),
+    ],
+    [
+      'breaks off',
+      'call_unreachable',
+      undefined,
+      async () =>
+        new Response(
+          new ReadableStream({ start: (stream) => stream.error(new TypeError(PRIVATE_LINK)) }),
+        ),
+    ],
+    [
+      'is answered with something else',
+      'call_unreadable',
+      undefined,
+      async () => new Response(`<html>${WORDS}</html>`),
+    ],
+    ['is answered with nothing of use', 'call_unreadable', undefined, async () => json([WORDS])],
+    [
+      'is answered without a page status',
+      'call_unreadable',
+      undefined,
+      async () => reply({ statusCode: WORDS }),
+    ],
+    [
+      'is answered without the text',
+      'call_unreadable',
+      undefined,
+      async () => reply({}, { text: WORDS }),
+    ],
+    [
+      'is answered without the address',
+      'call_unreadable',
+      undefined,
+      async () => reply({ url: undefined }, WORDS),
+    ],
+  ])('that %s is reported once as %s, at its one credit', async (_, code, status, firecrawl) => {
+    const { readPage, credits } = await openWith(firecrawl);
+
+    await expect(readPage(PRIVATE_LINK)).rejects.toMatchObject({
+      data: 'momus could not read that page. Paste the text instead.',
+    });
+
+    expect(reports).toHaveLength(1);
+    const report = JSON.parse(reports[0]?.split('\n')[2] ?? '');
+    expect(report.tags).toEqual({ code, ...(status && { status }) });
+    expect(report.transaction).toBe('firecrawl_scrape');
+    expect(reports[0]).not.toMatch(PRIVATE);
+    expect(counted).toEqual([1]);
+    expect(await credits()).toBe(1);
+  });
+
+  it('that takes too long is reported once as call_timed_out, at its one credit', async () => {
+    const { readPage, credits } = await openWith(
+      (init) =>
+        new Promise((_, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new Error(PRIVATE_LINK)));
+        }),
+    );
+    vi.useFakeTimers();
+    const reading = expect(readPage(PRIVATE_LINK)).rejects.toMatchObject({
+      data: 'momus could not read that page. Paste the text instead.',
+    });
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(25_000);
+    await reading;
+
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toContain('"tags":{"code":"call_timed_out"}');
+    expect(reports[0]).not.toMatch(PRIVATE);
+    expect(await credits()).toBe(1);
+  });
+
+  it('counts what a page cost that was dearer, also when the reply cannot be used', async () => {
+    const { readPage } = await openWith(async () =>
+      reply({ provider: { creditsCost: 5 }, url: undefined }),
+    );
+
+    await expect(readPage()).rejects.toThrow('momus could not read that page.');
+
+    expect(counted).toEqual([5]);
+  });
+
+  it.each([
+    ['is not there', () => reply({ statusCode: 404 })],
+    ['is not there and has no text', () => reply({ statusCode: 404, url: undefined }, null)],
+    ['holds next to nothing', () => reply({}, 'Sign in')],
+    ['is far too long', () => reply({}, 'word '.repeat(20_001))],
+    ['led on to a private address', () => reply({ url: 'https://10.0.0.5/' })],
+    ['is good', () => reply()],
+  ])('that worked is not reported when the page %s', async (_, make) => {
+    const { readPage } = await openWith(async () => make());
+
+    await readPage().catch(() => {});
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(reports).toEqual([]);
+  });
+});
+
 describe('readPublicLink', () => {
   it.each([
     ['https://jobs.example.com/a?b=c', 'https://jobs.example.com/a?b=c'],
