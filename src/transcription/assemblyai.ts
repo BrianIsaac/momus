@@ -74,8 +74,8 @@ export interface Timing {
    */
   readonly delayMs: number | null;
   /**
-   * How far speech has gone on past the end of the last word. Speech is five sounds as loud as a voice,
-   * 250 ms, with no more than 200 ms between two of them. A click or a short breath is none.
+   * How far speech has gone on past the end of the last word. Speech is at least five sounds of 50 ms
+   * as loud as a voice, with no more than 200 ms between two of them. A click is none.
    */
   readonly unheardMs: number;
 }
