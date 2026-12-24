@@ -77,7 +77,12 @@ export function Consent({
               want to share.
             </p>
             <p>
-              Your words are kept on momus's own server, which Convex runs, until they are deleted.
+              The name you give in set-up stays in this tab. A link to a job post goes to Firecrawl,
+              which reads the page for momus.
+            </p>
+            <p>
+              Your words may be kept on momus's own server, which Convex runs, until they are
+              deleted. The page is served by Vercel.
             </p>
           </dd>
         </div>
@@ -91,9 +96,8 @@ export function Consent({
           <dt>Afterwards</dt>
           <dd>
             <p>
-              Everything momus keeps about your interview is deleted two hours after you start, or
-              up to about 15 minutes later. momus cannot delete what AssemblyAI and Hedra have
-              received.
+              Your words are deleted from momus's server no later than about two and a quarter hours
+              after you start. momus cannot delete what AssemblyAI and Hedra have received.
             </p>
             <p>momus gives no score and does not judge how you feel.</p>
           </dd>
