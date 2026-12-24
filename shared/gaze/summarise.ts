@@ -26,9 +26,15 @@ export interface GazeTally {
 /** Only a look away longer than this is counted. The sentence names the same three seconds. */
 const LOOKED_AWAY_MS = 3000;
 /*
- * The rule of settling: readings that differ from the settled state count as that state only while
- * they come to less than 0.4 seconds in all and at least four times as long is spent in it, and
- * otherwise every reading counts as what it said.
+ * The rule of settling: readings that differ from the settled state are held in doubt from the first
+ * of them. They are all given to the state once those in doubt that differ come to less than 0.4
+ * seconds and at least four times as long as they took has been spent in the state since the first of
+ * them; where the readings end, or stop for more than a second, the time in the state before them
+ * counts too. Otherwise they count as what they said. When those that differ come to 0.4 seconds, the
+ * state is left, and the stretch then being read starts the new one.
+ *
+ * When that new state is looking away, the time read as away since the first differing reading is added
+ * to the new look's length, for the three seconds alone: it is counted as time away once.
  */
 /** Readings that differ from the settled state, of either kind, end it when they add up to this. */
 const GAZE_SETTLES_MS = 400;
@@ -47,8 +53,8 @@ export function startGazeTally(startMs: number): GazeTally {
   const counted: Record<Gaze, number> = { facing: 0, away: 0, absent: 0 };
   let awayTimes = 0;
   let last: { readonly gaze: Gaze; readonly atMs: number } | null = null;
-  /** The state that has settled, and how long it has lasted. */
-  let run: { readonly gaze: Gaze; ms: number } | null = null;
+  /** The state that has settled, how long it has lasted, and the time away read before it settled. */
+  let run: { readonly gaze: Gaze; ms: number; readonly earlierAwayMs: number } | null = null;
   /** The readings since the first that differed from the run: what they said, and the last stretch. */
   let doubt: Record<Gaze, number> = { facing: 0, away: 0, absent: 0 };
   let stretch: { readonly gaze: Gaze; ms: number } | null = null;
@@ -72,7 +78,7 @@ export function startGazeTally(startMs: number): GazeTally {
   const leaveRun = (): void => {
     if (run) {
       counted[run.gaze] += run.ms;
-      awayTimes += run.gaze === 'away' && run.ms > LOOKED_AWAY_MS ? 1 : 0;
+      awayTimes += run.gaze === 'away' && run.earlierAwayMs + run.ms > LOOKED_AWAY_MS ? 1 : 0;
     }
     counted.facing += doubt.facing;
     counted.away += doubt.away;
@@ -88,11 +94,12 @@ export function startGazeTally(startMs: number): GazeTally {
     }
     stretch ??= { gaze, ms: 0 };
     stretch.ms += ms;
-    run ??= { gaze, ms: 0 };
+    run ??= { gaze, ms: 0, earlierAwayMs: 0 };
     const { sameMs, otherMs } = weigh(run.gaze);
     if (otherMs >= GAZE_SETTLES_MS) {
+      const earlierAwayMs = gaze === 'away' ? doubt.away : 0;
       leaveRun();
-      run = stretch;
+      run = { ...stretch, earlierAwayMs };
       stretch = null;
     } else if (sameMs >= otherMs * GAZE_OUTLASTS_SLIP) {
       run.ms += sameMs + otherMs;
