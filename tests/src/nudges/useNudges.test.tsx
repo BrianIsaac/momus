@@ -1427,6 +1427,96 @@ describe('the quiet between two sounds, to the millisecond', { timeout: SWEEP_TI
     },
   );
 
+  it.each([
+    [440, 0.02, 0.004, 200],
+    [440, 0.02, 0.006, 200],
+    [440, 0.02, 0.008, 150],
+    ['a burst', 0.02, 0.006, 200],
+  ] as const)(
+    'keeps faint ones apart whose soft end is longer, so that two of 60 ms at %s Hz and %f, each with one at %f of %i ms, and 210 or 280 ms from one to the next cost no nudge at any start',
+    async (pitch, loudness, softly, lasts) => {
+      const sound = { loudness, pitch, end: { loudness: softly, lasts }, starts: 20 };
+
+      expect(listLost(await playRow(2, 60, 210, sound))).toEqual([]);
+      expect(listLost(await playRow(2, 60, 280, sound))).toEqual([]);
+    },
+  );
+
+  it.each([40, 60])(
+    'puts three faint ones of %i ms with soft ends in one row with 200 ms from one to the next, and keeps them apart with 210',
+    async (lasts) => {
+      const sound = { pitch: 440, loudness: 0.02, end: { loudness: 0.006, lasts: 40 }, starts: 20 };
+
+      expect(listShownOver(await playRow(3, lasts, 200, sound))).toEqual([]);
+      expect(listLost(await playRow(3, lasts, 210, sound))).toEqual([]);
+    },
+  );
+
+  it.each([0.002, 0.004])(
+    'keeps two faint ones with soft ends apart in white noise at %f, with 210 ms from one to the next',
+    async (level) => {
+      const room = { sounds: 'white', level, seed: 1 } as const;
+      const end = { loudness: 0.006, lasts: 40 };
+      const sound = { pitch: 440, loudness: 0.02, end, room, starts: 20 };
+
+      expect(listLost(await playRow(2, 60, 210, sound))).toEqual([]);
+    },
+  );
+
+  it('puts two of a very low tone in one row, whose dips are longer, with 200 ms of it', async () => {
+    const sound = { pitch: 50, loudness: 0.015, starts: 20 };
+
+    expect(listShownOver(await playRow(2, 60, 200, sound))).toEqual([]);
+  });
+
+  it.each([
+    [210, 6],
+    [230, 0],
+  ])(
+    'has a known limit: two faint ones of 60 ms at 150 Hz and 0.015, each with a soft end at 0.008 of 150 ms that is as loud as a voice for single milliseconds, and %i ms from one to the next cost the nudge at %i starts of 20',
+    async (quiet, lost) => {
+      const end = { loudness: 0.008, lasts: 150 };
+      const sound = { pitch: 150, loudness: 0.015, end, starts: 20 };
+
+      expect(listLost(await playRow(2, 60, quiet, sound))).toHaveLength(lost);
+    },
+  );
+
+  it.each([210, 280])(
+    'has a known limit in a hum of 60 Hz at 0.008: two faint ones of 60 ms, each with a soft end at 0.006 of 40 ms, and %i ms from one to the next cost the nudge at 20 starts of 20',
+    async (quiet) => {
+      const room = { sounds: 'a hum of 60 Hz', level: 0.008, seed: 1 } as const;
+      const end = { loudness: 0.006, lasts: 40 };
+      const sound = { pitch: 440, loudness: 0.02, end, room, starts: 20 };
+
+      expect(listLost(await playRow(2, 60, quiet, sound))).toHaveLength(20);
+    },
+  );
+
+  it('has a known limit: three faint ones of 40 ms at 150 Hz and 0.02, each with a soft end at 0.006 of 40 ms, and 200 ms from one to the next get a nudge over them at 10 starts of 20', async () => {
+    const sound = { pitch: 150, loudness: 0.02, end: { loudness: 0.006, lasts: 40 }, starts: 20 };
+
+    expect(listShownOver(await playRow(3, 40, 200, sound))).toHaveLength(10);
+  });
+
+  it.each([210, 250, 300])(
+    'counts nothing more to a faint word that dies away: a tap %i ms after it neither costs nor moves the nudge',
+    async (quiet) => {
+      const play = async (from: number, hasTap: boolean) => {
+        const word = { from, to: from + 150, loudness: 0.02 };
+        const end = { from: word.to, to: word.to + 40, loudness: 0.006 };
+        const tap = { from: word.to + quiet, to: word.to + quiet + 60, loudness: 0.02 };
+        const noises = hasTap ? [word, end, tap] : [word, end];
+        return await hearNoises(noises, { ...placeOf(from), room: SILENT_ROOM, pitch: 150 });
+      };
+      for (let from = 300; from < 310; from++) {
+        const { delayMs } = await play(from, true);
+        expect(delayMs).not.toBeNull();
+        expect(delayMs).toBe((await play(from, false)).delayMs);
+      }
+    },
+  );
+
   it('has a known limit: three faint ones of 40 ms, of which one lies half in 50 ms of the microphone and half in the next, are two clicks', async () => {
     const sound = { pitch: 150, loudness: 0.015 };
 
