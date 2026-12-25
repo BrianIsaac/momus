@@ -325,7 +325,7 @@ describe('nudges.judge', () => {
     expect(MAX_HEARD_LENGTH).toBe(6000);
     await expect(judge(fits)).resolves.toEqual(SAID);
     expect(await readFailure(judge('a'.repeat(6001)))).toMatchObject({ isFinal: true });
-    const shrinks = 'Call me on 9123 4567 today. '.repeat(240);
+    const shrinks = 'Write to priya.raman.jones@example.com. '.repeat(151);
     expect(shrinks.length).toBeGreaterThan(6000);
     expect(redact(shrinks).length).toBeLessThan(6000);
     expect(await readFailure(judge(shrinks))).toMatchObject({ isFinal: true });
