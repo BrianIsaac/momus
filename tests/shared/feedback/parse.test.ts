@@ -284,6 +284,101 @@ describe('a comment', () => {
   });
 });
 
+/** An answer with apostrophes at the end of words and at the start of one. */
+const APOSTROPHES =
+  "I fixed the users' page that week. My colleagues' tests were slow, and it didn't ship. " +
+  "They said it was great and we kept it. I told 'em. [name]'s part was small.";
+
+/**
+ * Tells whether a comment on that answer is kept.
+ *
+ * @param text - What the comment says.
+ */
+function isKept(text: string): boolean {
+  const { comments } = parseFeedback(
+    JSON.stringify({
+      comments: [{ about: 'worked', text, quote: 'and we kept it' }],
+      betterAnswer: [{ text: 'I fixed it.', source: 'answer' }],
+    }),
+    { answer: APOSTROPHES, notes: '' },
+  );
+  return comments.length === 1;
+}
+
+describe('a quotation with other marks in it', () => {
+  it.each([
+    ['a possessive', "You said 'the users' all loved it' at the end."],
+    [
+      'a possessive, in curly marks',
+      'You said \u2018the users\u2019 all loved it\u2019 at the end.',
+    ],
+    ['another possessive', "You said 'my colleagues' all loved it' at the end."],
+    ['a possessive and a clipped word', "You said 'the users' all loved 'em' there."],
+    [
+      'a possessive, a quotation and a possessive',
+      "You said 'the users' all said 'great' to colleagues' there.",
+    ],
+    ['a contraction, and goes on', "You said 'it didn't ship' all year' there."],
+    ['a contraction that was not said', "You said 'it won't ship' there."],
+    ['a quotation in the same marks', "You said 'it was 'great' all day' there."],
+    [
+      'a quotation in the same double marks',
+      'You said "I fixed "everybody loved" the users\' page" there.',
+    ],
+    [
+      'a quotation in other double marks',
+      'You said \u201cI fixed \u00abeverybody loved\u00bb the users\u2019 page\u201d there.',
+    ],
+    ['a mark of another quotation', 'You said \'we "kept\' all loved it"'],
+    ['room inside its marks', "You said ' everybody loved it ' there."],
+    ['no room before it', "You said'everybody loved it' there."],
+  ])('is read to its end when it has %s: %s', (_, text) => {
+    expect(isKept(text)).toBe(false);
+  });
+
+  it.each([
+    "You said 'the users' page' early.",
+    "You said 'I fixed the users' page that week' early.",
+    'You said \u2018I fixed the users\u2019 page that week\u2019 early.',
+    'You said "the users\' page" early.',
+    "You said 'the users' early.",
+    "You said 'it didn't ship' there.",
+    "You said 'They said it was 'great' and we kept it' there.",
+    "You said 'we kept it' and named your colleagues' part.",
+    "You said 'we kept it' early and 'I told 'em' late.",
+    "You didn't say whether it's the users' page or yours.",
+    "You named [name]'s part and 'we kept it'.",
+    "You waited 'til they said it.",
+    "You said nothin' more, and 'we kept it'.",
+    'You said "we kept it" and "it didn\'t ship" there.',
+    'You said " we kept it " there.',
+    'You said \u00ab we kept it \u00bb there.',
+    "You said'we kept it' there.",
+  ])('is kept when all of it was said: %s', (text) => {
+    expect(isKept(text)).toBe(true);
+  });
+
+  it.each([
+    [
+      'a possessive that can close it stands after it',
+      "You said 'the users' and named your colleagues' part.",
+    ],
+    ['nothing closes it', 'You said "we kept it'],
+    ['two have room inside their marks', 'You said " we kept it " and " it didn\'t ship " there.'],
+    ['an arrow is taken for a mark', 'You moved the users -> page there.'],
+  ])('is dropped, though nothing in it is invented, when %s', (_, text) => {
+    expect(isKept(text)).toBe(false);
+  });
+
+  it.each([
+    'You said \u276eeverybody loved it\u276f at the end.',
+    'You said \u3010everybody loved it\u3011 at the end.',
+    'You said **everybody loved it** at the end.',
+  ])('is not seen, which is a known limit, in the marks of: %s', (text) => {
+    expect(isKept(text)).toBe(true);
+  });
+});
+
 describe('a comment that is kept, which is a known limit', () => {
   it.each([
     ['what was said is told without quotation marks', { text: 'You said everybody loved it.' }],
