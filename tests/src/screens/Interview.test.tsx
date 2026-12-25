@@ -1489,10 +1489,13 @@ describe('a reload in the middle', () => {
     });
     await act(async () => void (await Promise.all([...fake.followers].map((ask) => ask()))));
     await pass();
+    expect(readPage()).toContain('This interview has ended or its two hours are up.');
+    expect(sessionStorage.getItem('momus.spoken')).toBe('yes');
     await press('Start again');
     await agree();
     await writeQuestions(REVIEW.asks);
     await press('Start the interview');
+    expect(sessionStorage.getItem('momus.spoken')).toBeNull();
     refuseStep('reviewing');
     await press('Stop the interview');
     await reload();
