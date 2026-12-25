@@ -1,0 +1,686 @@
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { getFunctionName } from 'convex/server';
+import { convexTest } from 'convex-test';
+import { build, type Rolldown } from 'vite';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { api } from '../../convex/_generated/api';
+import schema from '../../convex/schema';
+import { main, PATIENCE_MS } from '../../harness/deployCheck.ts';
+import { contentPolicy } from '../../shared/policy/contentPolicy.ts';
+import { modules } from '../convex/modules';
+
+/** What `vercel.json` holds, as far as these tests read it. */
+interface HostSettings {
+  readonly buildCommand: string;
+  readonly outputDirectory: string;
+  readonly framework: string;
+  readonly headers: readonly {
+    readonly source: string;
+    readonly headers: readonly { readonly key: string; readonly value: string }[];
+  }[];
+  readonly rewrites: readonly { readonly source: string; readonly destination: string }[];
+}
+
+/** One file as a stand-in server sends it. */
+interface Served {
+  readonly status?: number;
+  readonly type: string;
+  readonly body: string | Uint8Array;
+}
+
+type Answer = (request: IncomingMessage, response: ServerResponse) => void;
+
+const HOST: HostSettings = JSON.parse(readFileSync('vercel.json', 'utf8'));
+const GUIDE = readFileSync('docs/deploy.md', 'utf8');
+const SENTRY = 'https://o1.ingest.us.sentry.io';
+/** What the check may not print or send, wherever it finds it. */
+const SECRET = 'planted-secret';
+const TYPES: Readonly<Record<string, string>> = {
+  css: 'text/css; charset=utf-8',
+  html: 'text/html; charset=utf-8',
+  js: 'text/javascript; charset=utf-8',
+};
+
+const servers: Server[] = [];
+const requests: { method: string; url: string; headers: string; body: string }[] = [];
+let backend: string;
+let answerBackend: Answer;
+let ready: string;
+let built: ReadonlyMap<string, Served>;
+
+/**
+ * Starts a stand-in server on this machine and writes down all it is asked.
+ *
+ * @param answer - How it answers.
+ * @returns Its address.
+ */
+async function serve(answer: Answer): Promise<string> {
+  const server = createServer(async (request, response) => {
+    let body = '';
+    for await (const part of request) {
+      body += part;
+    }
+    const { method = '', url = '', headers } = request;
+    requests.push({ method, url, headers: JSON.stringify(headers), body });
+    answer(request, response);
+  });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+/**
+ * Builds the page of this repository.
+ *
+ * @param sentryDsn - Where it is to report failures, if anywhere.
+ * @returns Every file of the build, by its path.
+ */
+async function buildPage(sentryDsn = ''): Promise<Map<string, Served>> {
+  vi.stubEnv('VITE_CONVEX_URL', backend);
+  vi.stubEnv('VITE_SENTRY_DSN', sentryDsn);
+  const result = await build({
+    configFile: 'vite.config.ts',
+    mode: 'production',
+    logLevel: 'silent',
+    build: { write: false },
+  });
+  vi.unstubAllEnvs();
+  return new Map(
+    (result as Rolldown.RolldownOutput).output.map((file) => [
+      `/${file.fileName}`,
+      {
+        type: TYPES[file.fileName.split('.').pop() ?? ''] ?? 'application/octet-stream',
+        body: file.type === 'chunk' ? file.code : file.source,
+      },
+    ]),
+  );
+}
+
+/**
+ * Serves a page as the host would: with the headers of `vercel.json` and its one-page fallback.
+ *
+ * @param change - What is to differ from the page that was built.
+ * @returns The address of the page.
+ */
+async function servePage(
+  change: {
+    readonly files?: ReadonlyMap<string, Served>;
+    readonly html?: (html: string) => string;
+    readonly headers?: Readonly<Record<string, string | null>>;
+    readonly delayMs?: number;
+  } = {},
+): Promise<string> {
+  const { files = built, html = (text) => text, headers = {}, delayMs = 0 } = change;
+  const sent = { ...pageHeaders(), ...headers };
+  return serve(async (request, response) => {
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    const path = request.url === '/' ? '/index.html' : (request.url ?? '');
+    const isFallback = HOST.rewrites.some(({ source }) => new RegExp(`^${source}$`).test(path));
+    const file = files.get(path) ?? (isFallback ? files.get('/index.html') : undefined);
+    for (const [name, value] of Object.entries(sent)) {
+      if (value !== null) {
+        response.setHeader(name, value);
+      }
+    }
+    if (!file) {
+      response.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found');
+      return;
+    }
+    const isPage = file === files.get('/index.html');
+    response
+      .writeHead(file.status ?? 200, { 'Content-Type': file.type })
+      .end(isPage ? html(String(file.body)) : file.body);
+  });
+}
+
+/** Gives the headers that `vercel.json` sets on every address. */
+function pageHeaders(): Record<string, string> {
+  const everywhere = HOST.headers.filter(({ source }) => source === '/(.*)');
+  return Object.fromEntries(
+    everywhere.flatMap(({ headers }) => headers.map(({ key, value }) => [key, value])),
+  );
+}
+
+/**
+ * Runs the check.
+ *
+ * @param args - The arguments of the command.
+ * @param patienceMs - How long it waits before it gives up.
+ * @returns The exit code and what was printed.
+ */
+async function check(
+  args: readonly string[],
+  patienceMs = 5000,
+): Promise<{ code: 0 | 1; output: string }> {
+  const printed: string[] = [];
+  const code = await main({ args, fetch, patienceMs, print: (text) => printed.push(text) });
+  return { code, output: printed.join('\n') };
+}
+
+/**
+ * Reads a policy as a browser does.
+ *
+ * @param policy - The text of the policy.
+ * @returns What each part allows, by the name of the part.
+ */
+function readPolicy(policy: string): Map<string, string> {
+  return new Map(
+    policy.split('; ').map((part) => {
+      const [name = '', ...allowed] = part.split(' ');
+      return [name, allowed.join(' ')];
+    }),
+  );
+}
+
+beforeAll(async () => {
+  backend = await serve((request, response) => answerBackend(request, response));
+  built = await buildPage();
+  ready = JSON.stringify({
+    status: 'success',
+    value: await convexTest(schema, modules).query(api.health.check),
+    logLines: [],
+  });
+}, 60_000);
+
+beforeEach(() => {
+  requests.length = 0;
+  answerBackend = (_request, response) => {
+    response.writeHead(200, { 'Content-Type': 'application/json' }).end(ready);
+  };
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  for (const server of servers.splice(1)) {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+afterAll(() => {
+  servers[0]?.closeAllConnections();
+  servers[0]?.close();
+});
+
+describe('deployCheck', () => {
+  it('passes the page of this repository, built for the backend that answers', async () => {
+    const { code, output } = await check([await servePage(), backend]);
+
+    expect(output).toContain('PASSED');
+    expect(output).toContain('no address to report failures to');
+    expect(code).toBe(0);
+  });
+
+  it('asks the backend the question that convex/health.ts answers', async () => {
+    await check([await servePage(), backend]);
+
+    expect(requests.filter(({ method }) => method === 'POST')).toEqual([
+      expect.objectContaining({
+        url: '/api/query',
+        body: JSON.stringify({
+          path: getFunctionName(api.health.check),
+          args: {},
+          format: 'json',
+        }),
+      }),
+    ]);
+  });
+
+  it('passes a page that reports its failures to Sentry, and names where', async () => {
+    const files = await buildPage(`${SENTRY.replace('//', `//${SECRET}@`)}/42`);
+    const { code, output } = await check([await servePage({ files }), backend]);
+
+    expect(output).toContain('o1.ingest.us.sentry.io');
+    expect(output).not.toContain(SECRET);
+    expect(code).toBe(0);
+  });
+
+  it.each([404, 500, 401])('fails a page that answers with HTTP %i', async (status) => {
+    const page = await serve((_request, response) => {
+      response.writeHead(status, { 'Content-Type': 'text/html' }).end('<title>momus</title>');
+    });
+    const { code, output } = await check([page, backend]);
+
+    expect(output).toContain(`HTTP ${status}`);
+    expect(output).toContain('FAILED');
+    expect(code).toBe(1);
+  });
+
+  it('fails a page that sends a visitor elsewhere, without following or printing the way', async () => {
+    const page = await serve((_request, response) => {
+      response.writeHead(302, { Location: `https://login.example.com/in?token=${SECRET}` }).end();
+    });
+    const { code, output } = await check([page, backend]);
+
+    expect(output).toContain('login.example.com');
+    expect(output).not.toContain(SECRET);
+    expect(code).toBe(1);
+  });
+
+  it("fails another site's page", async () => {
+    const { code, output } = await check([
+      await servePage({
+        html: () => '<!doctype html><title>Some shop</title><div id="root"></div>',
+      }),
+      backend,
+    ]);
+
+    expect(output).toContain('not the page of momus');
+    expect(code).toBe(1);
+  });
+
+  it('fails something that is not a page', async () => {
+    const page = await serve((_request, response) => {
+      response.writeHead(200, { 'Content-Type': 'application/json' }).end('{"momus":true}');
+    });
+    const { code, output } = await check([page, backend]);
+
+    expect(output).toContain('not a web page');
+    expect(code).toBe(1);
+  });
+
+  it('knows the page by what index.html holds', async () => {
+    const html = readFileSync('index.html', 'utf8');
+    const { output } = await check([await servePage({ html: () => html }), backend]);
+
+    expect(output).not.toContain('not the page of momus');
+  });
+
+  it.each([
+    ['is missing', undefined],
+    ['is the page again', { type: 'text/html', body: '<title>momus</title>' }],
+    ['fails', { status: 500, type: 'text/javascript', body: '' }],
+  ])('fails a page whose code %s', async (_name, file) => {
+    const files = new Map(built);
+    const code = [...built.keys()].find((path) =>
+      String(built.get('/index.html')?.body).includes(`src="${path}"`),
+    );
+    files.delete(code ?? '');
+    if (file) {
+      files.set(code ?? '', file);
+    }
+    const result = await check([await servePage({ files }), backend]);
+
+    expect(result.output).toContain(code);
+    expect(result.code).toBe(1);
+  });
+
+  it('fails a page that loads no code', async () => {
+    const page = await servePage({ html: (html) => html.replace(/<script.*<\/script>/, '') });
+    const { code, output } = await check([page, backend]);
+
+    expect(output).toContain('loads no code');
+    expect(code).toBe(1);
+  });
+
+  it.each([
+    ['is missing', (html: string) => html.replace(/<meta http-equiv[^>]*>/, '')],
+    [
+      'is only in a comment',
+      (html: string) => html.replace(/<meta http-equiv[^>]*>/, (tag) => `<!-- ${tag} -->`),
+    ],
+    [
+      'comes after the code',
+      (html: string) => {
+        const tag = /<meta http-equiv[^>]*>/.exec(html)?.[0] ?? '';
+        return html.replace(tag, '').replace('</head>', `${tag}</head>`);
+      },
+    ],
+  ])('fails a page whose policy %s', async (_name, html) => {
+    const { code, output } = await check([await servePage({ html }), backend]);
+
+    expect(output).toContain('does not carry the policy');
+    expect(code).toBe(1);
+  });
+
+  it.each([
+    ['script-src', "script-src 'self'", "script-src 'self' 'unsafe-inline'"],
+    ['default-src', "default-src 'none'; ", ''],
+    ['connect-src', "connect-src 'self'", "connect-src 'self' https://elsewhere.example.com"],
+    ['connect-src', "connect-src 'self'", "connect-src 'self' https://sentry.io.example.com"],
+    ['connect-src', "connect-src 'self'", 'connect-src * https://o1.ingest.sentry.io'],
+    ['img-src', "img-src 'self'", 'img-src *'],
+  ])('fails a page whose policy differs in %s', async (part, from, to) => {
+    const html = (text: string) =>
+      text.replaceAll('&#39;', "'").replace(from, () => {
+        return to;
+      });
+    const { code, output } = await check([await servePage({ html }), backend]);
+
+    expect(output).toContain(part);
+    expect(output).toContain('differs');
+    expect(code).toBe(1);
+  });
+
+  it('fails a page that was built for another backend', async () => {
+    const other = await serve((_request, response) => {
+      response.writeHead(200, { 'Content-Type': 'application/json' }).end(ready);
+    });
+    const { code, output } = await check([await servePage(), other]);
+
+    expect(output).toContain('built for another backend');
+    expect(code).toBe(1);
+  });
+
+  it.each(Object.keys(pageHeaders()))('fails a host that leaves out %s', async (name) => {
+    const { code, output } = await check([await servePage({ headers: { [name]: null } }), backend]);
+
+    expect(output).toContain(name);
+    expect(code).toBe(1);
+  });
+
+  it.each([
+    ['says it is not', { status: 'success', value: { service: 'momus', ready: false } }],
+    ['is another service', { status: 'success', value: { service: 'shop', ready: true } }],
+    ['fails at the question', { status: 'error', errorMessage: SECRET }],
+    ['answers with nothing', null],
+  ])('fails a backend that %s', async (_name, reply) => {
+    answerBackend = (_request, response) => {
+      response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(reply));
+    };
+    const { code, output } = await check([await servePage(), backend]);
+
+    expect(output).toContain('not ready');
+    expect(output).not.toContain(SECRET);
+    expect(code).toBe(1);
+  });
+
+  it.each([
+    [404, 'no such thing'],
+    [200, '<title>momus</title>'],
+  ])('fails a backend that answers HTTP %i with %s', async (status, body) => {
+    answerBackend = (_request, response) => {
+      response.writeHead(status).end(body);
+    };
+    const { code, output } = await check([await servePage(), backend]);
+
+    expect(output).toContain('not ready');
+    expect(code).toBe(1);
+  });
+
+  it('passes a page and a backend that are slow and still in time', async () => {
+    const page = await servePage({ delayMs: 400 });
+    answerBackend = (_request, response) => {
+      setTimeout(() => response.writeHead(200).end(ready), 700);
+    };
+    const { code, output } = await check([page, backend]);
+
+    // The page is asked for first and its files after it, so it takes twice the delay.
+    expect(output).toMatch(/page loads, after (0\.[89]|[1-4]\.\d) s/);
+    expect(output).toMatch(/ready, after (0\.[7-9]|[1-4]\.\d) s/);
+    expect(code).toBe(0);
+  });
+
+  it.each([
+    ['says nothing', () => undefined],
+    [
+      'starts and never ends',
+      (_request: IncomingMessage, response: ServerResponse) => {
+        response.writeHead(200, { 'Content-Type': 'text/html' });
+        const timer = setInterval(() => response.write('<!-- wait -->'), 50);
+        response.on('close', () => clearInterval(timer));
+      },
+    ],
+  ] satisfies [string, Answer][])('gives up on an address that %s', async (_name, answer) => {
+    answerBackend = answer;
+    const startedAt = performance.now();
+    const { code, output } = await check([await serve(answer), backend], 400);
+
+    expect(performance.now() - startedAt).toBeLessThan(2000);
+    expect(output.match(/within 0\.4 s/g)).toHaveLength(2);
+    expect(code).toBe(1);
+  });
+
+  it('stops reading an answer that is far too long', async () => {
+    const page = await serve((_request, response) => {
+      response.writeHead(200, { 'Content-Type': 'text/html' });
+      const pour = (): void => {
+        while (!response.destroyed && response.write('x'.repeat(65_536))) {}
+      };
+      response.on('drain', pour);
+      pour();
+    });
+    const { code, output } = await check([page, backend]);
+
+    expect(output).toContain('too long');
+    expect(code).toBe(1);
+  });
+
+  it('says so when nothing is at an address', async () => {
+    const { code, output } = await check(['http://127.0.0.1:1', backend]);
+
+    expect(output).toContain('cannot be reached');
+    expect(code).toBe(1);
+  });
+
+  it.each([
+    [[]],
+    [['https://page.example.com']],
+    [['https://page.example.com', 'https://backend.example.com', 'more']],
+    [['page.example.com', 'https://backend.example.com']],
+    [['http://page.example.com', 'https://backend.example.com']],
+    [[`https://me:${SECRET}@page.example.com`, 'https://backend.example.com']],
+    [[`https://page.example.com/?bypass=${SECRET}`, 'https://backend.example.com']],
+    [['https://page.example.com', `https://backend.example.com/${SECRET}`]],
+  ])('sends nothing for the arguments %j, and does not print them', async (args) => {
+    const printed: string[] = [];
+    const send = vi.fn<typeof fetch>();
+    const code = await main({ args, fetch: send, print: (text) => printed.push(text) });
+
+    expect(send).not.toHaveBeenCalled();
+    expect(printed.join('\n')).toContain('node harness/deployCheck.ts');
+    expect(printed.join('\n')).not.toContain(SECRET);
+    expect(code).toBe(1);
+  });
+
+  it('runs as a command, and neither prints nor sends a key it could read', async () => {
+    const page = await servePage();
+    const env = { ...process.env, CONVEX_DEPLOY_KEY: SECRET, HEDRA_API_KEY: SECRET };
+    const run = (args: readonly string[]) =>
+      new Promise<{ status: number | null; output: string }>((resolve) => {
+        const child = execFile(
+          process.execPath,
+          ['harness/deployCheck.ts', ...args],
+          { env },
+          (_error, stdout, stderr) => resolve({ status: child.exitCode, output: stdout + stderr }),
+        );
+      });
+
+    const good = await run([page, backend]);
+    expect(good).toMatchObject({ status: 0, output: expect.stringContaining('PASSED') });
+    expect(await run(['http://127.0.0.1:1', backend])).toMatchObject({
+      status: 1,
+      output: expect.stringContaining('FAILED'),
+    });
+    expect(good.output).not.toContain(SECRET);
+    expect(requests.length).toBeGreaterThan(2);
+    expect(JSON.stringify(requests)).not.toContain(SECRET);
+    expect(JSON.stringify(requests)).not.toMatch(/authorization|cookie/i);
+  });
+
+  it('ends as a command although an address goes on sending', async () => {
+    const page = await serve((_request, response) => {
+      response.writeHead(500, { 'Content-Type': 'text/html' });
+      const timer = setInterval(() => response.write('<!-- wait -->'), 50);
+      response.on('close', () => clearInterval(timer));
+    });
+    const startedAt = performance.now();
+    const status = await new Promise<number | null>((resolve) => {
+      const child = execFile(process.execPath, ['harness/deployCheck.ts', page, backend], () =>
+        resolve(child.exitCode),
+      );
+    });
+
+    expect(status).toBe(1);
+    expect(performance.now() - startedAt).toBeLessThan(PATIENCE_MS / 2);
+  });
+
+  it('gives up after the time that docs/deploy.md states', () => {
+    expect(GUIDE).toContain(`gives up after ${PATIENCE_MS / 1000} seconds`);
+  });
+});
+
+describe('vercel.json', () => {
+  const first = readPolicy(
+    contentPolicy({
+      convexUrl: 'https://made-up-otter-1.convex.cloud',
+      sentryDsn: 'https://0123abc@o1.ingest.example.com/42',
+    }),
+  );
+  const second = readPolicy(contentPolicy({}));
+  const header = readPolicy(pageHeaders()['Content-Security-Policy'] ?? '');
+
+  it('says of each part what the policy in the page says, and adds who may frame it', () => {
+    const { 'frame-ancestors': frames, ...same } = Object.fromEntries(header);
+
+    expect(frames).toBe("'none'");
+    expect(first.has('frame-ancestors')).toBe(false);
+    expect(Object.keys(same)).not.toEqual([]);
+    for (const [part, allowed] of Object.entries(same)) {
+      expect(`${part} ${allowed}`).toBe(`${part} ${first.get(part)}`);
+      expect(`${part} ${allowed}`).toBe(`${part} ${second.get(part)}`);
+    }
+  });
+
+  it('leaves out only the parts that name an address of the build, and the one they fall back on', () => {
+    const missing = [...first.keys()].filter((part) => !header.has(part));
+    const perBuild = [...first.keys()].filter((part) => first.get(part) !== second.get(part));
+
+    expect(missing).toEqual(['default-src', ...perBuild]);
+    expect(perBuild).toEqual(['media-src', 'connect-src']);
+  });
+
+  it('sends its headers with every address, and forbids framing in the older way too', () => {
+    expect(HOST.headers.map(({ source }) => source)).toEqual(['/(.*)']);
+    expect(pageHeaders()).toMatchObject({
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+    });
+  });
+
+  it('leaves momus the camera and the microphone, and no frame', () => {
+    expect(pageHeaders()['Permissions-Policy']?.split(', ')).toEqual([
+      'camera=(self)',
+      'microphone=(self)',
+      'display-capture=()',
+      'geolocation=()',
+    ]);
+  });
+
+  it('builds the page with the address of the backend it deploys', () => {
+    const scripts = JSON.parse(readFileSync('package.json', 'utf8')).scripts;
+
+    expect(HOST.buildCommand).toBe(
+      "pnpm exec convex deploy --cmd 'pnpm build' --cmd-url-env-var-name VITE_CONVEX_URL",
+    );
+    expect(scripts.build).toBe('vite build');
+    expect(HOST).toMatchObject({ outputDirectory: 'dist', framework: 'vite' });
+  });
+
+  it('gives the page for an address that is no file, and nothing for a file that is missing', () => {
+    expect(HOST.rewrites).toHaveLength(1);
+    const [{ source, destination } = { source: '', destination: '' }] = HOST.rewrites;
+    const isPage = (path: string): boolean => new RegExp(`^${source}$`).test(path);
+
+    expect(destination).toBe('/index.html');
+    expect(['/', '/interview', '/a/b/'].filter((path) => !isPage(path))).toEqual([]);
+    expect(
+      ['/assets/index-old.js', '/mediapipe/gone.wasm', '/models/gone.task'].filter(isPage),
+    ).toEqual([]);
+  });
+});
+
+describe('docs/deploy.md', () => {
+  const search = [...GUIDE.matchAll(/```sh\n([\s\S]*?)```/g)]
+    .map(([, command = '']) => command)
+    .filter((command) => command.includes('test -f dist/index.html'));
+  let root: string;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'dist-'));
+    for (const path of ['.env.example', 'convex', 'harness', 'shared', 'src', 'vite.config.ts']) {
+      cpSync(path, join(root, path), { recursive: true });
+    }
+    mkdirSync(join(root, 'dist/assets'), { recursive: true });
+    writeFileSync(join(root, 'dist/index.html'), '<title>momus</title>');
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true });
+  });
+
+  /**
+   * Runs the search that the guide gives.
+   *
+   * @param code - What the built page holds.
+   * @returns The exit code and what was printed.
+   */
+  function searchFor(code: string): { status: number | null; stdout: string } {
+    writeFileSync(join(root, 'dist/assets/index.js'), code);
+    return spawnSync('sh', ['-c', search[0] ?? 'exit 99'], { cwd: root, encoding: 'utf8' });
+  }
+
+  /** Lists the names in `.env.example` that are not public. */
+  function listSecrets(): string[] {
+    return (readFileSync('.env.example', 'utf8').match(/^[A-Z][A-Z0-9_]+(?==)/gm) ?? []).filter(
+      (name) => !name.startsWith('VITE_'),
+    );
+  }
+
+  it('says where every setting of .env.example goes, once', () => {
+    const rows = [...GUIDE.matchAll(/^\| `([A-Z][A-Z0-9_]+)` \|/gm)].map(([, name]) => name);
+    const names = readFileSync('.env.example', 'utf8').match(/^[A-Z][A-Z0-9_]+(?==)/gm) ?? [];
+
+    expect(rows.filter((name) => name !== 'VITE_VERCEL_GIT_COMMIT_SHA').sort()).toEqual(
+      [...names].sort(),
+    );
+  });
+
+  it('gives one search, which passes a page that names only public settings', () => {
+    const { status, stdout } = searchFor('e.VITE_SENTRY_DSN,e.VITE_CONVEX_URL');
+
+    expect(search).toHaveLength(1);
+    expect(stdout).toContain('No secret is named');
+    expect(status).toBe(0);
+  });
+
+  it.each(listSecrets())('gives a search that finds %s', (name) => {
+    const { status, stdout } = searchFor(`e.VITE_SENTRY_DSN,{"${name}":1}`);
+
+    expect(stdout).toContain('dist/assets/index.js');
+    expect(stdout).not.toContain('No secret is named');
+    expect(status).not.toBe(0);
+  });
+
+  it('gives a search that finds a name only the code knows', () => {
+    writeFileSync(join(root, 'convex/late.ts'), 'export const key = process.env.LATE_API_KEY;');
+
+    expect(searchFor('"LATE_API_KEY"').status).not.toBe(0);
+  });
+
+  it('gives a search that fails when nothing was built', () => {
+    rmSync(join(root, 'dist'), { recursive: true });
+    mkdirSync(join(root, 'dist/assets'), { recursive: true });
+
+    expect(searchFor('').status).not.toBe(0);
+  });
+
+  it('lists every setting that the backend reads', () => {
+    const files = execFileSync('git', ['ls-files', 'convex'], { encoding: 'utf8' })
+      .split('\n')
+      .filter((path) => path.endsWith('.ts') && !path.includes('_generated'))
+      .map((path) => readFileSync(path, 'utf8'))
+      .filter((code) => code.includes('process.env'));
+    const read = files.flatMap(
+      (code) => code.match(/(?<=process\.env\.|')[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/g) ?? [],
+    );
+
+    expect(new Set(read).size).toBeGreaterThan(4);
+    expect(read.filter((name) => !listSecrets().includes(name))).toEqual([]);
+  });
+});

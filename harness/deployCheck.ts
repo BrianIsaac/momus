@@ -1,0 +1,397 @@
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { contentPolicy } from '../shared/policy/contentPolicy.ts';
+
+/** How long the whole check may take before it gives up on what has not answered. */
+export const PATIENCE_MS = 20_000;
+/** The most text it reads of one answer. The page itself is about 1,000 characters. */
+const MOST_BYTES = 1_000_000;
+
+const USAGE = `Give the address of the page and the address of the backend, and nothing else:
+  node harness/deployCheck.ts https://YOUR-PAGE https://YOUR-BACKEND
+Each is https:// and a host, with no name, path or question mark. This machine may be http://.`;
+
+/** What the check needs from outside. */
+export interface Surroundings {
+  readonly args: readonly string[];
+  readonly fetch: typeof fetch;
+  readonly print: (text: string) => void;
+  /** How long to wait in all. `PATIENCE_MS` when left out. */
+  readonly patienceMs?: number;
+}
+
+/** What one part of the check found: a sentence, and whether it is as it should be. */
+interface Finding {
+  readonly good: boolean;
+  readonly text: string;
+}
+
+/** Asks an address for something, and gives up when the time of the whole check is over. */
+type Ask = (address: string, request?: RequestInit) => Promise<Response>;
+
+/** Something is wrong with an answer. The message is a sentence for the person who runs the check. */
+class Fault extends Error {}
+
+/**
+ * Asks a page and its backend whether they are deployed, belong together and carry the policy.
+ *
+ * It reads no setting and sends no key: a page and a question that anybody may ask.
+ *
+ * @param surroundings - The two addresses, how to send and where to print.
+ * @returns The exit code: 0 when everything holds, 1 for anything else.
+ */
+export async function main(surroundings: Surroundings): Promise<0 | 1> {
+  const { args, fetch, print, patienceMs = PATIENCE_MS } = surroundings;
+  const [page, backend] = args.map(readOrigin);
+  if (args.length !== 2 || !page || !backend) {
+    print(USAGE);
+    return 1;
+  }
+  const signal = AbortSignal.timeout(patienceMs);
+  const ask: Ask = (address, request) => fetch(address, { ...request, signal, redirect: 'manual' });
+  const explain = (error: unknown): string => explainFailure(error, signal, patienceMs);
+
+  const findings = (
+    await Promise.all([checkPage(ask, page, backend, explain), checkBackend(ask, backend, explain)])
+  ).flat();
+  for (const { good, text } of findings) {
+    print(`${good ? 'ok    ' : 'WRONG '} ${text}`);
+  }
+  const passed = findings.every(({ good }) => good);
+  print(passed ? 'PASSED' : 'FAILED');
+  return passed ? 0 : 1;
+}
+
+/**
+ * Reads an address from the command line.
+ *
+ * @param text - What was given.
+ * @returns The scheme, host and port, or null when it holds anything more or would be reached
+ *   without encryption. What it holds is not repeated: it could be a password.
+ */
+function readOrigin(text: string): string | null {
+  if (!URL.canParse(text)) {
+    return null;
+  }
+  const url = new URL(text);
+  const isLocal = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+  const isSafe = url.protocol === 'https:' || (url.protocol === 'http:' && isLocal);
+  const isHost = /^[a-z0-9.-]+$/.test(url.hostname) && url.href === `${url.origin}/`;
+  return isSafe && isHost ? url.origin : null;
+}
+
+/**
+ * Checks that the page loads, was built for the backend, and is sent with its policy and headers.
+ *
+ * @param ask - How to ask.
+ * @param page - The address of the page.
+ * @param backend - The address of the backend it should have been built for.
+ * @param explain - Says in words why something failed.
+ * @returns What was found. Without a page of momus there is nothing more to look at.
+ */
+async function checkPage(
+  ask: Ask,
+  page: string,
+  backend: string,
+  explain: (error: unknown) => string,
+): Promise<Finding[]> {
+  const startedAt = performance.now();
+  let html: string;
+  let headers: Headers;
+  try {
+    const response = await ask(`${page}/`);
+    refuseUnlessOk(response);
+    if (!isType(response, 'text/html')) {
+      throw new Fault('answers with something that is not a web page');
+    }
+    html = (await readText(response)).replace(/<!--[\s\S]*?-->/g, '');
+    headers = response.headers;
+    if (!/<title>[^<]*\bmomus\b/i.test(html) || !/<div id="root">/.test(html)) {
+      throw new Fault('answers, but not the page of momus');
+    }
+  } catch (error) {
+    return [{ good: false, text: `The page ${explain(error)}.` }];
+  }
+  const loaded = await checkFiles(ask, page, html, explain);
+  return [
+    loaded ?? { good: true, text: `The page loads, after ${secondsSince(startedAt)}.` },
+    checkPolicy(html, backend),
+    ...checkHeaders(headers),
+  ];
+}
+
+/**
+ * Asks for the code and the styles that a page names.
+ *
+ * @param ask - How to ask.
+ * @param page - The address of the page.
+ * @param html - The text of the page.
+ * @param explain - Says in words why something failed.
+ * @returns What is wrong, or null when all of them are there.
+ */
+async function checkFiles(
+  ask: Ask,
+  page: string,
+  html: string,
+  explain: (error: unknown) => string,
+): Promise<Finding | null> {
+  const scripts = [...html.matchAll(/<script\b[^>]*\ssrc="([^"]+)"/g)].map(([, src = '']) => src);
+  const styles = [...html.matchAll(/<link\b[^>]*>/g)]
+    .map(([tag]) => tag)
+    .filter((tag) => tag.includes('rel="stylesheet"'))
+    .map((tag) => /\shref="([^"]+)"/.exec(tag)?.[1] ?? '');
+  if (scripts.length === 0) {
+    return { good: false, text: 'The page loads no code.' };
+  }
+  const files = [
+    ...scripts.map((path) => ({ path, type: 'text/javascript' })),
+    ...styles.map((path) => ({ path, type: 'text/css' })),
+  ];
+  const faults = await Promise.all(
+    files.map(async ({ path, type }) => {
+      if (!/^\/[\w./-]+$/.test(path) || path.startsWith('//')) {
+        return 'The page loads a file that is not its own.';
+      }
+      try {
+        const response = await ask(`${page}${path}`);
+        await response.body?.cancel();
+        refuseUnlessOk(response);
+        if (!isType(response, type)) {
+          throw new Fault(`is not sent as ${type}`);
+        }
+        return null;
+      } catch (error) {
+        return `The page needs ${path}, which ${explain(error)}.`;
+      }
+    }),
+  );
+  const found = faults.filter((fault) => fault !== null);
+  return found.length > 0 ? { good: false, text: found.join(' ') } : null;
+}
+
+/**
+ * Compares the policy that a page carries with the one `shared/policy/` builds.
+ *
+ * Which Sentry address the page was built with is not known here. So one address of Sentry's is let
+ * through, and named for the reader to compare.
+ *
+ * @param html - The text of the page, without its comments.
+ * @param backend - The address of the backend it should have been built for.
+ */
+function checkPolicy(html: string, backend: string): Finding {
+  const tag = /<meta\b[^>]*http-equiv="Content-Security-Policy"[^>]*>/i.exec(html);
+  const firstLoaded = html.search(/<(?:script|link|style|body)\b/i);
+  const served = /\scontent="([^"]*)"/.exec(tag?.[0] ?? '')?.[1]?.replaceAll('&#39;', "'");
+  if (!tag || served === undefined || (firstLoaded >= 0 && firstLoaded < tag.index)) {
+    return { good: false, text: 'The page does not carry the policy ahead of all it loads.' };
+  }
+  const parts = readParts(served);
+  const sentry = parts
+    .get('connect-src')
+    ?.split(' ')
+    .find((origin) => /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.sentry\.io$/.test(origin));
+  const policy = contentPolicy({ convexUrl: backend, sentryDsn: sentry });
+  if (served === policy) {
+    return {
+      good: true,
+      text: sentry
+        ? `The page carries the policy, and reports failures to ${new URL(sentry).host}.`
+        : 'The page carries the policy. It was built with no address to report failures to.',
+    };
+  }
+  if (!parts.get('connect-src')?.split(' ').includes(backend)) {
+    return { good: false, text: 'The page was built for another backend, or for none.' };
+  }
+  const expected = readParts(policy);
+  const names = [...expected.keys()].filter((name) => expected.get(name) !== parts.get(name));
+  return {
+    good: false,
+    text: `The policy of the page differs from shared/policy/ in ${names.join(', ') || 'its order or in a part of its own'}.`,
+  };
+}
+
+/**
+ * Splits a policy into its parts.
+ *
+ * @param policy - The text of the policy.
+ * @returns What each part allows, by its name. Of two with one name a browser reads the first.
+ */
+function readParts(policy: string): Map<string, string> {
+  const parts = new Map<string, string>();
+  for (const part of policy.split(';')) {
+    const [name = '', ...allowed] = part.trim().split(/\s+/);
+    if (!parts.has(name)) {
+      parts.set(name, allowed.join(' '));
+    }
+  }
+  return parts;
+}
+
+/**
+ * Compares the headers that came with the page with those `vercel.json` sets on every address.
+ *
+ * @param headers - The headers of the page.
+ */
+function checkHeaders(headers: Headers): Finding[] {
+  const file = fileURLToPath(new URL('../vercel.json', import.meta.url));
+  const settings: {
+    readonly headers: readonly {
+      readonly source: string;
+      readonly headers: readonly { readonly key: string; readonly value: string }[];
+    }[];
+  } = JSON.parse(readFileSync(file, 'utf8'));
+  const expected = settings.headers
+    .filter(({ source }) => source === '/(.*)')
+    .flatMap((entry) => entry.headers);
+  const wrong = expected.filter(({ key, value }) => headers.get(key) !== value);
+  return [
+    wrong.length === 0
+      ? { good: true, text: 'The host sends the headers of vercel.json.' }
+      : {
+          good: false,
+          text: `The host does not send what vercel.json says of ${wrong.map(({ key }) => key).join(', ')}.`,
+        },
+  ];
+}
+
+/**
+ * Asks the backend whether it is ready, by the question `convex/health.ts` answers.
+ *
+ * @param ask - How to ask.
+ * @param backend - The address of the backend.
+ * @param explain - Says in words why something failed.
+ */
+async function checkBackend(
+  ask: Ask,
+  backend: string,
+  explain: (error: unknown) => string,
+): Promise<Finding[]> {
+  const startedAt = performance.now();
+  try {
+    const response = await ask(`${backend}/api/query`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: 'health:check', args: {}, format: 'json' }),
+    });
+    refuseUnlessOk(response);
+    if (!isReady(await readText(response))) {
+      throw new Fault('answers, but not that momus is ready');
+    }
+    return [{ good: true, text: `The backend is ready, after ${secondsSince(startedAt)}.` }];
+  } catch (error) {
+    return [{ good: false, text: `The backend is not ready: it ${explain(error)}.` }];
+  }
+}
+
+/**
+ * Tells whether the backend said that momus is ready.
+ *
+ * @param text - What it answered.
+ */
+function isReady(text: string): boolean {
+  try {
+    const reply = JSON.parse(text);
+    return (
+      reply?.status === 'success' && reply.value?.service === 'momus' && reply.value.ready === true
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Refuses an answer that is not a plain success.
+ *
+ * @param response - The answer.
+ * @throws Fault when it is an error, or sends the visitor somewhere else.
+ */
+function refuseUnlessOk(response: Response): void {
+  const { status } = response;
+  if (status === 200) {
+    return;
+  }
+  const target = response.headers.get('Location') ?? '';
+  if (status >= 300 && status < 400 && URL.canParse(target, response.url)) {
+    throw new Fault(`sends a visitor on to ${new URL(target, response.url).host}`);
+  }
+  throw new Fault(`answers with HTTP ${status}`);
+}
+
+/**
+ * Tells whether an answer is of a kind.
+ *
+ * @param response - The answer.
+ * @param type - The kind, such as `text/html`.
+ */
+function isType(response: Response, type: string): boolean {
+  const sent = response.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase();
+  return sent === type || (type === 'text/javascript' && sent === 'application/javascript');
+}
+
+/**
+ * Reads the text of an answer.
+ *
+ * @param response - The answer.
+ * @throws Fault when it goes on for longer than anything momus sends.
+ */
+async function readText(response: Response): Promise<string> {
+  const decoder = new TextDecoder();
+  let text = '';
+  let size = 0;
+  for await (const part of response.body ?? []) {
+    size += part.byteLength;
+    if (size > MOST_BYTES) {
+      throw new Fault('sends an answer that is far too long');
+    }
+    text += decoder.decode(part, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
+/**
+ * Says in words why something failed. It never repeats what an address sent.
+ *
+ * @param error - What was thrown.
+ * @param signal - Runs out with the time of the whole check.
+ * @param patienceMs - How long that is.
+ */
+function explainFailure(error: unknown, signal: AbortSignal, patienceMs: number): string {
+  if (error instanceof Fault) {
+    return error.message;
+  }
+  if (signal.aborted) {
+    return `did not answer in full within ${patienceMs / 1000} s`;
+  }
+  const code = error instanceof Error ? (error.cause as { code?: unknown } | undefined)?.code : '';
+  return typeof code === 'string' ? `cannot be reached (${code})` : 'cannot be reached';
+}
+
+/**
+ * Says how long ago something started.
+ *
+ * @param startedAt - When, by the clock of `performance.now()`.
+ */
+function secondsSince(startedAt: number): string {
+  return `${((performance.now() - startedAt) / 1000).toFixed(1)} s`;
+}
+
+/**
+ * Tells whether Node was started with this file, rather than importing it. `harness/run.ts` says why
+ * `import.meta.main` is not asked.
+ *
+ * @param script - The path Node was started with, if any.
+ * @returns True when it leads to this file, through links too.
+ */
+function isStarted(script: string | undefined): boolean {
+  return (
+    script !== undefined &&
+    existsSync(script) &&
+    realpathSync(script) === realpathSync(fileURLToPath(import.meta.url))
+  );
+}
+
+if (isStarted(process.argv[1])) {
+  process.exitCode = await main({ args: process.argv.slice(2), fetch, print: console.log });
+  // Looking up a host cannot be called off, and would hold the command back after its answer.
+  setTimeout(() => process.exit(), 500).unref();
+}
