@@ -1204,6 +1204,9 @@ describe('a step that fails once the person can type', () => {
       );
       expect(screen.getByRole('alert').textContent).toBe('Something went wrong. Try again.');
       expect(screen.getByLabelText(/our answer$/)).toHaveProperty('value', typed);
+      expect(screen.queryByLabelText('What momus has heard')?.textContent).toBe(
+        give === loseConnection ? 'I led the move' : undefined,
+      );
       fake.instead = {};
       await press('Go on to the review');
 
@@ -1971,6 +1974,8 @@ describe('when something fails in the middle', () => {
     expect(screen.getByRole('alert').textContent).toBe('Something went wrong. Try again.');
     expect(screen.getByText('momus could not go on to the review yet.')).toBeDefined();
     expect(readPage()).not.toContain('not saved');
+    // What was heard to its end is in the tab and not on the screen.
+    expect(readPage()).not.toContain('I led it.');
     expect(await readSaved()).toBe(saved);
     fake.instead = {};
 
