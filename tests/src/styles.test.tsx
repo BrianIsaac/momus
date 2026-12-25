@@ -71,7 +71,7 @@ function drawPage(): void {
 /** Opens the sample with a click, which puts the focus on its heading. */
 function openSample(): HTMLElement {
   drawPage();
-  fireEvent.click(screen.getByRole('button', { name: 'See the sample' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Watch the sample' }));
   const heading = screen.getByRole('heading', { name: 'Sample' });
   expect(document.activeElement).toBe(heading);
   return heading;
@@ -79,7 +79,7 @@ function openSample(): HTMLElement {
 
 it('shows where the focus is, on a button and on the heading of a new screen', () => {
   drawPage();
-  const button = screen.getByRole('button', { name: 'See the sample' });
+  const button = screen.getByRole('button', { name: 'Watch the sample' });
   button.focus();
   expect(getComputedStyle(button).outlineStyle).toBe('solid');
   cleanup();

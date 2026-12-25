@@ -25,7 +25,7 @@ let root: Root | undefined;
 
 /** Asks for an interview, as a person would from the landing screen. */
 function pressStart(): void {
-  act(() => void fireEvent.click(screen.getByRole('button', { name: 'Start an interview' })));
+  act(() => void fireEvent.click(screen.getByRole('button', { name: 'Start with my job post' })));
 }
 
 beforeEach(() => {
@@ -59,7 +59,7 @@ describe('renderApp', () => {
     });
 
     expect(openedClients).toEqual([]);
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('momus');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('out loud');
     pressStart();
     expect(screen.getByText(/VITE_CONVEX_URL is not set/)).toBeDefined();
   });
@@ -72,7 +72,7 @@ describe('renderApp', () => {
     });
 
     expect(openedClients).toEqual([]);
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('momus');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('out loud');
     pressStart();
     expect(screen.getByText(/VITE_CONVEX_URL is not a full web address/)).toBeDefined();
   });

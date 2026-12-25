@@ -98,7 +98,7 @@ describe('the sample', () => {
       </StrictMode>,
     );
 
-    press('See the sample');
+    press('Watch the sample');
     const { earnedAfterWord, kind } = fixture.expected[0] ?? expect.fail('no nudge is expected');
     await pass((fixture.words[earnedAfterWord]?.end ?? Number.NaN) + 1_150);
     expect(readNudge()).toBe('');
