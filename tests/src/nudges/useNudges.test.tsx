@@ -131,9 +131,29 @@ const SHAPES = {
   ramp: (age: number, lasts: number) => Math.min(1, edgeAt(age, lasts)),
   half: (age: number, lasts: number) => (edgeAt(age, lasts) < 1 ? 1 / 2 : 1),
   third: (age: number, lasts: number) => (edgeAt(age, lasts) < 1 ? 1 / 3 : 1),
+  fifth: (age: number, lasts: number) => (edgeAt(age, lasts) < 1 ? 1 / 5 : 1),
+  // It falls to nothing after its first quarter, or rises from nothing up to its last.
+  tail: (age: number, lasts: number) => Math.min(1, (lasts - age) / lasts / 0.75),
+  swell: (age: number, lasts: number) => Math.min(1, age / lasts / 0.75),
+  // Two of the same with 20 ms of quiet between them, in the time of one.
+  twoSines: (age: number, lasts: number): number => inHalf(age, lasts, SHAPES.sine),
+  twoSmooth: (age: number, lasts: number): number => inHalf(age, lasts, SHAPES.smooth),
 };
 type Shape = keyof typeof SHAPES;
-const ALL_SHAPES = Object.keys(SHAPES) as Shape[];
+const ALL_SHAPES: readonly Shape[] = ['flat', 'sine', 'smooth', 'ramp', 'half', 'third'];
+
+/**
+ * Tells how loud a sound is that is made of two, with 20 ms of quiet between them.
+ *
+ * @param age - How long the sound has lasted by then.
+ * @param lasts - How long it lasts in all.
+ * @param shape - How the loudness of each of the two goes.
+ */
+function inHalf(age: number, lasts: number, shape: (age: number, lasts: number) => number): number {
+  const half = (lasts - 20) / 2;
+  const at = age < half ? age : age - half - 20;
+  return at < 0 ? 0 : shape(at, half);
+}
 
 /**
  * Tells how far a moment lies into a sound from its nearer end, in edges.
@@ -208,6 +228,67 @@ function levelAt(loud: readonly Noise[], from: number): number {
   return meanOf(partsAt(loud, from));
 }
 
+/**
+ * Makes the samples of 50 ms of sound, each millisecond of them as loud as it is to be.
+ *
+ * @param loud - When there is something to be heard.
+ * @param from - When the 50 ms begin.
+ */
+function samplesAt(loud: readonly Noise[], from: number): ArrayBuffer {
+  const samples = new Int16Array(SOUND_MS * 16);
+  const near = loud.filter((sound) => sound.to > from && sound.from < from + SOUND_MS);
+  for (let ms = 0; near.length > 0 && ms < SOUND_MS; ms++) {
+    samples.fill(Math.round(32_767 * loudnessAt(near, from + ms + 0.5)), ms * 16, (ms + 1) * 16);
+  }
+  return samples.buffer;
+}
+
+/** The steady noise of a room, which is heard for as long as an answer is played. */
+interface Room {
+  /** What is in it: a rumble under about 100 Hz, a hum under about 500 Hz, or every pitch alike. */
+  readonly sounds: 'below 100 Hz' | 'below 500 Hz' | 'white';
+  /** How loud it is, in the measure of `SoundFrame.level`. */
+  readonly level: number;
+  /** Rooms with different numbers sound alike and are not the same. */
+  readonly seed: number;
+}
+
+/** How much of each sample of a room goes on into the next, at 16,000 samples a second. */
+const ROOMS = { 'below 100 Hz': 0.961, 'below 500 Hz': 0.822, white: 0 };
+
+/**
+ * Makes a source of numbers from 0 to 1 that gives the same ones for the same seed.
+ *
+ * @param seed - The seed.
+ */
+function seeded(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
+  };
+}
+
+/**
+ * Makes the noise of a room: random samples, spread as a bell curve, of which the slower ones are kept.
+ *
+ * @param room - The room.
+ * @returns A function that gives the next sample.
+ */
+function enter({ sounds, level, seed }: Room): () => number {
+  const random = seeded(seed);
+  const kept = ROOMS[sounds];
+  const draw = (): number =>
+    Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+  let sample = draw();
+  return () => {
+    sample = kept * sample + Math.sqrt(1 - kept * kept) * draw();
+    return level * sample;
+  };
+}
+
 /** An answer to play, and how the transcriber hears it. */
 interface Play {
   readonly words: readonly Word[];
@@ -215,6 +296,8 @@ interface Play {
   readonly noises?: readonly Noise[];
   /** When the transcriber sends its words, and how many of them. */
   readonly deliveries?: readonly { readonly at: number; readonly count: number }[];
+  /** With a room, every sound goes through the code of the audio thread as a tone in its noise. */
+  readonly room?: Room | undefined;
 }
 
 /**
@@ -268,9 +351,14 @@ async function openPage(asks: readonly Part[] = ALL_PARTS, ownName?: string) {
      *
      * @param fineLevels - How loud each part of it is.
      * @param level - How loud all of it is.
+     * @param pcm - The sound itself, where it matters.
      */
-    async hear(fineLevels: readonly number[], level = meanOf(fineLevels)) {
-      const data = { pcm: new ArrayBuffer(1600), level, fineLevels };
+    async hear(
+      fineLevels: readonly number[],
+      level = meanOf(fineLevels),
+      pcm = new ArrayBuffer(1600),
+    ) {
+      const data = { pcm, level, fineLevels };
       await act(() => vi.advanceTimersByTimeAsync(SOUND_MS));
       await act(async () => FakeNode.made.at(-1)?.port.onmessage?.({ data }));
       page.clock += SOUND_MS;
@@ -303,11 +391,18 @@ async function openPage(asks: readonly Part[] = ALL_PARTS, ownName?: string) {
      *
      * @param play - The answer.
      */
-    async play({ words, until, noises = [], deliveries = planDeliveries(words) }: Play) {
+    async play({ words, until, noises = [], deliveries = planDeliveries(words), room }: Play) {
       const loud = [...words.map(({ start, end }) => ({ from: start, to: end })), ...noises];
       const waiting = deliveries.filter(({ at }) => at > page.clock);
+      const frames = room ? await measureIn(room, loud, page.clock, until) : [];
+      const from = page.clock;
       while (page.clock < until) {
-        await page.hear(partsAt(loud, page.clock));
+        const frame = frames[(page.clock - from) / SOUND_MS];
+        if (frame) {
+          await page.hear(frame.fineLevels ?? [], frame.level, frame.pcm);
+        } else {
+          await page.hear(partsAt(loud, page.clock), undefined, samplesAt(loud, page.clock));
+        }
         let count: number | null = null;
         while (waiting[0] && waiting[0].at <= page.clock) {
           count = waiting.shift()?.count ?? null;
@@ -432,6 +527,7 @@ const STARTS = Array.from({ length: 10 }, (_, index) => index * 5);
 
 /** What the code of the audio thread sends the page. */
 interface Frame {
+  readonly pcm: ArrayBuffer;
   readonly level: number;
   readonly fineLevels?: readonly number[];
 }
@@ -450,10 +546,17 @@ let sent: Frame[] = [];
  * @param noises - When they begin and end, how loud they are and how their loudness goes.
  * @param until - How long to listen.
  * @param pitch - How high they are.
+ * @param rate - How many samples a second the device gives.
+ * @param room - Gives the next sample of what else is heard.
  * @returns What it says of every 50 ms.
  */
-async function measure(noises: readonly Noise[], until: number, pitch = 440): Promise<Frame[]> {
-  const rate = 48_000;
+async function measure(
+  noises: readonly Noise[],
+  until: number,
+  pitch = 440,
+  rate = 48_000,
+  room = () => 0,
+): Promise<Frame[]> {
   const block = 128;
   vi.stubGlobal('sampleRate', rate);
   if (!Worklet) {
@@ -472,14 +575,36 @@ async function measure(noises: readonly Noise[], until: number, pitch = 440): Pr
   const made = new Made();
   sent = [];
   for (let first = 0; first < (until / 1_000) * rate; first += block) {
+    const endsAt = ((first + block) / rate) * 1_000;
+    const near = noises.filter(({ from, to }) => from < endsAt && to > (first / rate) * 1_000);
     const samples = Float32Array.from({ length: block }, (_, index) => {
       const at = ((first + index) / rate) * 1_000;
-      const loudness = loudnessAt(noises, at) * Math.SQRT2;
-      return loudness * Math.sin((2 * Math.PI * pitch * at) / 1_000);
+      const loudness = near.length > 0 ? loudnessAt(near, at) * Math.SQRT2 : 0;
+      return loudness * Math.sin((2 * Math.PI * pitch * at) / 1_000) + room();
     });
     made.process([[samples]]);
   }
   return sent;
+}
+
+/**
+ * Plays tones in the noise of a room to the code of the audio thread.
+ *
+ * @param room - The room.
+ * @param loud - The tones, on the clock of the answer.
+ * @param from - From when on to listen.
+ * @param until - Up to when.
+ * @returns What it says of every 50 ms.
+ */
+function measureIn(
+  room: Room,
+  loud: readonly Noise[],
+  from: number,
+  until: number,
+): Promise<Frame[]> {
+  const near = loud.filter(({ to }) => to > from).map((noise) => moveBy(noise, -from));
+  // The code looks a millisecond ahead, so the last 50 ms come once a little more has been played.
+  return measure(near, until - from + 10, 440, 16_000, enter(room));
 }
 
 describe('the made-up microphone of these tests', () => {
@@ -635,6 +760,14 @@ interface Outcome {
   readonly counts: Counts;
 }
 
+/** Where an answer ends, whom it asks and where it is given. */
+interface About {
+  readonly shift?: number;
+  readonly takesMs?: number;
+  readonly lag?: number;
+  readonly room?: Room;
+}
+
 /**
  * Plays the shortest answer and a silence with noises in it, and tells what came of it.
  *
@@ -643,10 +776,11 @@ interface Outcome {
  * @param options.takesMs - How long the judge takes.
  * @param options.lag - How long after a sound of the microphone comes the page looks at the time, which
  *   it does every 25 ms. In a browser the two do not keep step.
+ * @param options.room - The room, when it is not a silent one.
  */
 async function hearNoises(
   noises: readonly Noise[],
-  { shift = 0, takesMs = 400, lag = 0 } = {},
+  { shift = 0, takesMs = 400, lag = 0, room }: About = {},
 ): Promise<Outcome> {
   letJudge(() => NOTHING, takesMs);
   const words = BRIEF.map(({ text, start, end }) => ({
@@ -666,6 +800,7 @@ async function hearNoises(
     words,
     until: endsAt + 2_500,
     noises: noises.map((noise) => moveBy(noise, endsAt)),
+    room,
   });
   const { shown, counts } = page.account();
   page.unmount();
@@ -675,6 +810,19 @@ async function hearNoises(
     calledAt: calls.map(({ at }) => at - startedAt - endsAt),
     counts,
   };
+}
+
+/** A room in which there is nothing to be heard. Sounds in it go through the code of the audio thread. */
+const SILENT_ROOM: Room = { sounds: 'white', level: 0, seed: 0 };
+
+/**
+ * Gives one of the two ways in which an answer can lie in the 50 ms of the microphone: a last word that
+ * ends on an edge of them and a page that keeps step with them, and neither.
+ *
+ * @param count - Which one. They take turns.
+ */
+function placeOf(count: number): { readonly shift: number; readonly lag: number } {
+  return count % 2 === 0 ? { shift: 0, lag: 0 } : { shift: 20, lag: 12 };
 }
 
 /**
@@ -963,6 +1111,42 @@ describe('a short word, wherever in 50 ms of the microphone it begins', {
     },
   );
 
+  it.each(
+    (Object.keys(SHAPES) as Shape[]).flatMap((shape) =>
+      // The edges of `fifth` would lie on the level of 0.01 itself, where it is chance what is heard.
+      [shape === 'fifth' ? 0.055 : 0.05, 0.1, 0.3, 0.6].map(
+        (loudness) => [shape, loudness] as const,
+      ),
+    ),
+  )(
+    'gets none over it when it is %s and up to %f loud, if 80 ms of it are as loud as 0.01 and it was that loud before the nudge was due',
+    async (shape, loudness) => {
+      let held = 0;
+      const over: string[] = [];
+      for (const lasts of [90, 100, 110, 120, 130, 150, 200, 300]) {
+        const ages = Array.from({ length: lasts * 4 }, (_, index) => (index + 0.5) / 4);
+        const loud = ages.filter((age) => loudness * SHAPES[shape](age, lasts) >= 0.01);
+        const [first = Number.NaN] = loud;
+        for (const [index, start] of [...STARTS, ...STARTS].entries()) {
+          const from = (index < 10 ? 900 : 1_150) + start;
+          // 10 ms of it have to be over by then, or it cannot have been heard.
+          if (loud.length < 80 * 4 || from + first > 1_190) {
+            continue;
+          }
+          held++;
+          const word = { from, to: from + lasts, shape, loudness };
+          const { delayMs } = await hearNoises([word], placeOf(index));
+          if (delayMs !== null && delayMs < from + (loud.at(-1) ?? lasts) + 1_200) {
+            over.push(`${lasts} ms at ${from}: ${delayMs}`);
+          }
+        }
+      }
+
+      expect(over).toEqual([]);
+      expect(held).toBeGreaterThanOrEqual(40);
+    },
+  );
+
   it('gets no nudge over it when it is two short sounds with a gap between them', async () => {
     // As in "it" or "but": a vowel, the mouth closed for a moment, and the end of the word.
     for (const gap of [50, 60, 80, 100]) {
@@ -1097,6 +1281,180 @@ describe('short sounds that follow each other closely, wherever in 50 ms of the 
   });
 });
 
+describe('the quiet between two sounds, to the millisecond', { timeout: SWEEP_TIMEOUT_MS }, () => {
+  const rows = [
+    [2, 40],
+    [2, 60],
+    [3, 20],
+    [3, 40],
+    [3, 60],
+  ] as const;
+
+  /**
+   * Plays a row of sounds at every millisecond of ten, through the code of the audio thread.
+   *
+   * @param count - How many sounds.
+   * @param lasts - How long each lasts.
+   * @param quiet - How long it is quiet between two.
+   * @param room - The room.
+   */
+  async function playRow(count: number, lasts: number, quiet: number, room = SILENT_ROOM) {
+    const outcomes: (Outcome & { readonly place: string })[] = [];
+    for (let start = 0; start < 10; start++) {
+      const row = Array.from({ length: count }, (_, index): Noise => {
+        const from = 900 + start + index * (lasts + quiet);
+        return { from, to: from + lasts };
+      });
+      const { shift, lag } = placeOf(start);
+      const outcome = await hearNoises(row, { shift, lag, room });
+      outcomes.push({ place: `${row[0]?.from} ms after the last word`, ...outcome });
+    }
+    return outcomes;
+  }
+
+  it.each(rows.flatMap((row) => [190, 200].map((quiet) => [...row, quiet] as const)))(
+    'puts them in one row, so that %i of %i ms with %i ms of it get no nudge over them at any start',
+    async (count, lasts, quiet) => {
+      expect(listShownOver(await playRow(count, lasts, quiet))).toEqual([]);
+    },
+  );
+
+  it.each(rows.flatMap((row) => [205, 210, 215, 250].map((quiet) => [...row, quiet] as const)))(
+    'keeps them apart, so that %i of %i ms with %i ms of it cost no nudge at any start',
+    async (count, lasts, quiet) => {
+      expect(listLost(await playRow(count, lasts, quiet))).toEqual([]);
+    },
+  );
+});
+
+describe('a room with steady noise', { timeout: 4 * SWEEP_TIMEOUT_MS }, () => {
+  /**
+   * Plays a silence in a hundred rooms that sound alike.
+   *
+   * @param room - What the rooms sound like.
+   * @param takesMs - How long the judge takes.
+   * @returns How many of the silences were quiet: none of their 50 ms was as loud as 0.01 until a nudge
+   *   was due. How many of these lost the nudge or had it late, and in how many of them the call was not
+   *   made when it is in a silent room. And how many of the others lost it.
+   */
+  async function playSilences(room: Omit<Room, 'seed'>, takesMs = 400) {
+    const silent = [
+      await hearNoises([], { ...placeOf(0), takesMs }),
+      await hearNoises([], { ...placeOf(1), takesMs }),
+    ];
+    const came = { quiet: 0, lost: 0, moved: 0, lostInOthers: 0 };
+    for (let seed = 0; seed < 100; seed++) {
+      const about = placeOf(seed);
+      const { delayMs, calledAt } = await hearNoises([], {
+        ...about,
+        takesMs,
+        room: { ...room, seed },
+      });
+      const pieces = sent.slice(about.shift === 0 ? 8 : 9, 34);
+      expect(pieces.length).toBeGreaterThanOrEqual(25);
+      const alone = silent[seed % 2];
+      if (pieces.every(({ level }) => level < 0.01)) {
+        came.quiet++;
+        came.lost += delayMs === null || delayMs > (alone?.delayMs ?? 0) + SOUND_MS ? 1 : 0;
+        came.moved += calledAt.length === 1 && calledAt[0] === alone?.calledAt[0] ? 0 : 1;
+      } else {
+        came.lostInOthers += delayMs === null ? 1 : 0;
+      }
+    }
+    return came;
+  }
+
+  it.each(
+    (['below 100 Hz', 'below 500 Hz', 'white'] as const).flatMap((sounds) =>
+      [0.005, 0.0065, 0.007, 0.008, 0.0085, 0.009].map((level) => [sounds, level] as const),
+    ),
+  )(
+    'costs no nudge where its 50 ms are quiet, and puts no call off: %s at %f',
+    async (sounds, level) => {
+      expect(await playSilences({ sounds, level })).toMatchObject({ lost: 0, moved: 0 });
+    },
+  );
+
+  it.each([
+    ['below 100 Hz', 0.0065, 1_150],
+    ['below 100 Hz', 0.008, 1_150],
+    ['below 100 Hz', 0.008, 1_300],
+    ['below 500 Hz', 0.0085, 1_150],
+    ['below 500 Hz', 0.0085, 1_300],
+  ] as const)(
+    'costs none there with a slow judge either: %s at %f, and a judge that takes %i ms',
+    async (sounds, level, takesMs) => {
+      expect(await playSilences({ sounds, level }, takesMs)).toMatchObject({ lost: 0, moved: 0 });
+    },
+  );
+
+  it.each([
+    ['below 100 Hz', 0.0065],
+    ['below 100 Hz', 0.009],
+    ['below 500 Hz', 0.0085],
+    ['white', 0.009],
+  ] as const)(
+    'brings no nudge over a short word that is spoken in it: %s at %f',
+    async (sounds, level) => {
+      for (const shape of ALL_SHAPES) {
+        for (const lasts of [110, 150, 200]) {
+          const over: string[] = [];
+          for (const start of STARTS) {
+            const from = 900 + start;
+            const { delayMs } = await hearNoises([{ from, to: from + lasts, shape }], {
+              ...placeOf(start / 5),
+              room: { sounds, level, seed: from + lasts },
+            });
+            if (delayMs !== null) {
+              over.push(`${shape}, ${lasts} ms, at ${from}: ${delayMs}`);
+            }
+          }
+          expect(over).toEqual([]);
+        }
+      }
+    },
+  );
+
+  /**
+   * Plays a click in a hundred rooms that sound alike, from 450 to 1,145 ms after the last word.
+   *
+   * @param lasts - How long the click lasts.
+   * @param room - What the rooms sound like.
+   * @param takesMs - How long the judge takes.
+   * @returns How many of the nudges were lost.
+   */
+  async function countLostToClicks(lasts: number, room: Omit<Room, 'seed'>, takesMs = 400) {
+    let lost = 0;
+    for (let seed = 0; seed < 100; seed++) {
+      const from = 450 + 5 * seed + (seed % 2) * 200;
+      const { delayMs } = await hearNoises([{ from, to: from + lasts }], {
+        ...placeOf(seed),
+        takesMs,
+        room: { ...room, seed },
+      });
+      lost += delayMs === null ? 1 : 0;
+    }
+    return lost;
+  }
+
+  it.each([
+    ['white', 0.009, 20, 400],
+    ['white', 0.009, 60, 400],
+    ['white', 0.009, 60, 1_150],
+    ['below 500 Hz', 0.007, 20, 400],
+    ['below 500 Hz', 0.007, 60, 400],
+    ['below 500 Hz', 0.007, 60, 1_150],
+    ['below 500 Hz', 0.008, 20, 400],
+    ['below 100 Hz', 0.005, 20, 400],
+    ['below 100 Hz', 0.0065, 20, 400],
+  ] as const)(
+    'costs none with a click in it: %s at %f, a click of %i ms and a judge that takes %i ms',
+    async (sounds, level, lasts, takesMs) => {
+      expect(await countLostToClicks(lasts, { sounds, level }, takesMs)).toBe(0);
+    },
+  );
+});
+
 describe('the call to the judge, wherever in 50 ms of the microphone a click begins', {
   timeout: SWEEP_TIMEOUT_MS,
 }, () => {
@@ -1227,21 +1585,6 @@ describe('a random silence', { timeout: 10 * SWEEP_TIMEOUT_MS }, () => {
     readonly shift: number;
     readonly lag: number;
     readonly takesMs: number;
-  }
-
-  /**
-   * Makes a source of numbers from 0 to 1 that gives the same ones for the same seed.
-   *
-   * @param seed - The seed.
-   */
-  function seeded(seed: number): () => number {
-    let state = seed;
-    return () => {
-      state = (state + 0x6d2b79f5) | 0;
-      let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
-      mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
-      return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
-    };
   }
 
   /**
@@ -1442,8 +1785,8 @@ describe('the known limits of the silence', () => {
 
   it.each([
     [200, STARTS],
-    [205, STARTS],
-    [210, [5, 15, 25, 35, 45]],
+    [205, []],
+    [210, []],
     [215, []],
     [220, []],
   ])(

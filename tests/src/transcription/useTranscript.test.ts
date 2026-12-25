@@ -281,9 +281,11 @@ describe('when it was loud', () => {
   /**
    * Lets the microphone hear some sounds of 50 ms.
    *
-   * @param frames - The level of each, and of each 10 ms of it when that is known.
+   * @param frames - The level of each, and of each 10 ms of it and the sound itself where they matter.
    */
-  function hear(...frames: readonly { level: number; fineLevels?: readonly number[] }[]): void {
+  function hear(
+    ...frames: readonly { level: number; fineLevels?: readonly number[]; pcm?: ArrayBuffer }[]
+  ): void {
     for (const frame of frames) {
       const data = { pcm: new ArrayBuffer(1600), ...frame };
       FakeNode.made.at(-1)?.port.onmessage?.({ data });
@@ -312,6 +314,114 @@ describe('when it was loud', () => {
       loud: [{ from: 50, to: 60 }, loud[1]],
     });
     expect(page.now().readLoudness(90)).toEqual({ heardTo: 150, loud: [] });
+  });
+
+  /**
+   * Makes 50 ms of sound in which some milliseconds are loud and the others silent.
+   *
+   * @param loud - From when to when it is loud, in milliseconds.
+   */
+  function burst(...loud: readonly (readonly [number, number])[]) {
+    const samples = new Int16Array(800);
+    for (const [from, to] of loud) {
+      samples.fill(6_554, from * 16, to * 16);
+    }
+    const levelOf = (some: Int16Array) =>
+      Math.sqrt(some.reduce((sum, sample) => sum + (sample / 32_767) ** 2, 0) / some.length);
+    const fineLevels = [0, 1, 2, 3, 4].map((part) =>
+      levelOf(samples.subarray(part * 160, (part + 1) * 160)),
+    );
+    return { pcm: samples.buffer, level: levelOf(samples), fineLevels };
+  }
+
+  it('is no sound where 10 ms are loud and their 50 ms as a whole are not', async () => {
+    const page = open();
+    await page.start();
+    await page.act(() =>
+      hear(
+        { level: 0.0099, fineLevels: [0, 0.015, 0, 0.015, 0] },
+        { level: 0.0099, fineLevels: [0.015, 0, 0, 0.015, 0] },
+      ),
+    );
+
+    expect(page.now().readLoudness(0)).toEqual({ heardTo: 100, loud: [] });
+    expect(page.now().readTiming()).toMatchObject({ now: 100, lastVoiceAt: null });
+  });
+
+  it('reaches from loud 50 ms into the quiet 50 beside them, for as long as it is loud without a break', async () => {
+    const page = open();
+    await page.start();
+    await page.act(() =>
+      hear(
+        { level: 0.009, fineLevels: [0.012, 0, 0, 0.012, 0.012] },
+        { level: 0.1, fineLevels: [0.1, 0.1, 0.1, 0.1, 0.1] },
+        { level: 0.009, fineLevels: [0.012, 0.012, 0, 0.012, 0] },
+      ),
+    );
+
+    // The 50 ms that were loud ended at 100, as the timing has it.
+    const loud = [{ from: 30, to: 120, loudTo: 100 }];
+    expect(page.now().readLoudness(0)).toEqual({ heardTo: 150, loud });
+    expect(page.now().readTiming()).toMatchObject({ lastVoiceAt: 100 });
+  });
+
+  it('is not known yet of loud 10 ms at the end of quiet 50, before the next are heard', async () => {
+    for (const [next, loud] of [
+      [0.1, [{ from: 30, to: 100 }]],
+      [0, []],
+    ] as const) {
+      const page = open();
+      await page.start();
+      await page.act(() => hear({ level: 0.009, fineLevels: [0, 0, 0, 0.012, 0.012] }));
+      expect(page.now().readLoudness(0)).toEqual({ heardTo: 30, loud: [] });
+      await page.act(() => hear({ level: next, fineLevels: Array(5).fill(next) }));
+
+      expect(page.now().readLoudness(30)).toEqual({ heardTo: 100, loud });
+      await page.act(() => page.now().finish());
+      page.unmount();
+    }
+  });
+
+  it.each([
+    [[43, 50], [48, 50], 48],
+    [[37, 45], [41, 50], 46],
+    [[40, 50], [40, 50], undefined],
+  ] as const)(
+    'has the quiet before it to the millisecond, where 10 ms say something else: sounds at %j and %j',
+    async (first, second, quietBefore) => {
+      const page = open();
+      await page.start();
+      await page.act(() => hear(burst(first), burst(second)));
+
+      const { loud } = page.now().readLoudness(0);
+      expect(loud).toHaveLength(2);
+      expect(loud[1]).toEqual({ from: 90, to: 100, quietBefore });
+    },
+  );
+
+  it('has the quiet before it also where a sound begins or ends in 10 ms that are not loud', async () => {
+    const page = open();
+    await page.start();
+    const samples = new Int16Array(1_600);
+    // A soft sound from 20 to 31 ms and one from 79 ms on: 1 ms of each lies in 10 ms of its own.
+    samples.fill(900, 20 * 16, 31 * 16);
+    samples.fill(900, 79 * 16, 100 * 16);
+    await page.act(() =>
+      hear(
+        { pcm: samples.slice(0, 800).buffer, level: 0.013, fineLevels: [0, 0, 0.027, 0.009, 0] },
+        {
+          pcm: samples.slice(800).buffer,
+          level: 0.018,
+          fineLevels: [0, 0, 0.009, 0.027, 0.027],
+        },
+      ),
+    );
+
+    const loud = [
+      { from: 20, to: 30 },
+      { from: 80, to: 100, quietBefore: 48 },
+    ];
+    expect(page.now().readLoudness(0)).toEqual({ heardTo: 100, loud });
   });
 
   it('is said of all of a sound whose 10 ms are not known', async () => {
