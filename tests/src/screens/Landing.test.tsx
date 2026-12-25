@@ -195,7 +195,10 @@ describe('the landing page', () => {
 describe('what is said of invented facts', () => {
   it('says that a number, a date and a name can become a gap, and that more can be wrong', () => {
     show();
-    const heading = screen.getByRole('heading', { level: 3, name: 'Invent facts' });
+    const heading = screen.getByRole('heading', {
+      level: 3,
+      name: 'Promise that every fact is yours',
+    });
 
     expect(flatten(heading.nextElementSibling?.textContent ?? '')).toBe(
       'It leaves a gap in your better answer for a number, a date or a capitalised name that it ' +
@@ -630,11 +633,42 @@ describe('the look of the landing page', () => {
     const height = /\.landing button \{\s*min-height: ([\d.]+)rem/.exec(css)?.[1];
     const inRem = [...css.matchAll(/font-size: (?:clamp\()?([\d.]+)rem/g)].map(([, rem]) => rem);
 
+    expect(css.match(/font-size: (?!clamp\([\d.]+rem|[\d.]+(?:rem|%))[^;]+;/g)).toBeNull();
     expect(sizes).toHaveLength(3);
     expect(Math.min(...sizes)).toBeGreaterThanOrEqual(16);
     expect(Number(height) * Math.min(...sizes)).toBeGreaterThanOrEqual(44);
     expect(inRem.length).toBeGreaterThan(5);
     expect(Math.min(...inRem.map(Number))).toBeGreaterThanOrEqual(1);
+  });
+
+  it('draws the ring around the heading clear of its words, at every width', () => {
+    const headings = listRules().filter(({ rule }) =>
+      rule.selectorText.startsWith('.page.landing h1'),
+    );
+    const readRem = (value = ''): number => Number(/^(-?[\d.]+)(?:rem)?$/.exec(value)?.[1]);
+    const ring = headings.find(({ rule }) => rule.selectorText.endsWith(':focus-visible'));
+    const inwards = -readRem(ring?.rule.style.outlineOffset);
+    const below = headings.flatMap(({ rule }) => {
+      const [, value] =
+        /padding(?:-block)?: (?:\S+ var\(--gap\) )?([\d.]+rem)/.exec(rule.cssText) ?? [];
+      return value ? [readRem(value)] : [];
+    });
+
+    expect(inwards).toBeGreaterThan(0);
+    expect(below).toHaveLength(2);
+    // The ring is 3 pixels wide, which is less than 0.2rem here, and needs some room to the words.
+    expect(Math.min(...below)).toBeGreaterThanOrEqual(inwards + 0.2 + 0.4);
+  });
+
+  it('gives the card its colour with a nudge on it, and a quiet one without', () => {
+    const cards = listRules().filter(({ rule }) => rule.selectorText.endsWith('::before'));
+    const readBack = (selector: string) =>
+      cards
+        .filter(({ rule }) => rule.selectorText === selector)
+        .map(({ rule }) => rule.style.getPropertyValue('background'));
+
+    expect(readBack('.landing-replay::before')).toContain('var(--card-back)');
+    expect(readBack('.landing-replay:has(.nudge-line)::before')).toEqual(['var(--card)']);
   });
 
   it('stands still for a person who asked for less motion', () => {

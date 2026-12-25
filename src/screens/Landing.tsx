@@ -123,7 +123,7 @@ export function Landing({
             <p>It reports what can be seen or counted, such as the length of a pause.</p>
           </li>
           <li>
-            <h3>Invent facts</h3>
+            <h3>Promise that every fact is yours</h3>
             <p>
               It leaves a gap in your better answer for a number, a date or a capitalised name that
               it does not find in what you said or noted. It can miss some, and it can get other
