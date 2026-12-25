@@ -19,6 +19,10 @@ const BYTES_PER_MS = 32;
 const LOUDEST = 32_767;
 /** How long each part of a sound is whose level comes with it. */
 const PART_MS = 10;
+/** A sound whose loudest millisecond is less loud than this can dip under the level of a voice inside. */
+const FAINT_LEVEL = 5 * VOICE_LEVEL;
+/** What is less loud than this is silence. */
+const SILENT_LEVEL = 0.3 * VOICE_LEVEL;
 /** Of how many milliseconds the levels are kept. Sounds that are further apart are not one voice. */
 const KEPT_MS = 500;
 
@@ -128,33 +132,47 @@ class LoudnessLog {
     if (!last) {
       return undefined;
     }
-    const quiet = this.#findEdges(from).from - this.#findEdges(last.to - PART_MS).to;
+    const quiet = this.#findEdge(from, -1) - this.#findEdge(last.to - PART_MS, 1) - 1;
     return quiet === from - last.to ? undefined : quiet;
   }
 
   /**
-   * Finds where a sound begins and ends that is loudest in some 10 ms, from there to both sides.
+   * Finds the first or the last millisecond of a sound that is loudest in some 10 ms.
+   *
+   * A loud sound ends where it is first less loud than a voice. A faint one dips under that inside, as
+   * a low tone does twice in every wave, and may begin or end in a dip. So it is followed to where it
+   * is silent for 10 ms. In a room with noise that may not be, and then it ends as a loud one does.
    *
    * @param from - When the 10 ms begin.
-   * @returns From its first loud millisecond to its last, or the 10 ms when no such is known.
+   * @param step - Minus one for the first millisecond, one for the last.
+   * @returns The first or the last of the 10 when none of them is loud.
    */
-  #findEdges(from: number): Stretch {
+  #findEdge(from: number, step: -1 | 1): number {
     const startedAt = this.#heardTo - this.#levels.length;
-    const isLoudAt = (ms: number): boolean => (this.#levels[ms - startedAt] ?? 0) >= VOICE_LEVEL;
-    const first = from - startedAt;
-    const levels = first < 0 ? [] : this.#levels.slice(first, first + PART_MS);
-    const loudest = from + levels.indexOf(Math.max(...levels));
-    if (levels.length === 0 || !isLoudAt(loudest)) {
-      return { from, to: from + PART_MS };
+    const levelAt = (ms: number): number | undefined => this.#levels[ms - startedAt];
+    const levels = Array.from({ length: PART_MS }, (_, ms) => levelAt(from + ms) ?? 0);
+    const loudness = Math.max(...levels);
+    if (loudness < VOICE_LEVEL) {
+      return step < 0 ? from : from + PART_MS - 1;
     }
-    const edges = { from: loudest, to: loudest + 1 };
-    while (isLoudAt(edges.from - 1)) {
-      edges.from--;
+    const follow = (level: number): number => {
+      let edge = from + levels.indexOf(loudness);
+      while ((levelAt(edge + step) ?? 0) >= level) {
+        edge += step;
+      }
+      return edge;
+    };
+    if (loudness < FAINT_LEVEL) {
+      const edge = follow(SILENT_LEVEL);
+      // What is not known, because it is long over or not heard yet, is not taken for silence.
+      const isSilentBeyond = levels.every(
+        (_, ms) => (levelAt(edge + step * (ms + 1)) ?? 1) < SILENT_LEVEL,
+      );
+      if (isSilentBeyond) {
+        return edge;
+      }
     }
-    while (isLoudAt(edges.to)) {
-      edges.to++;
-    }
-    return edges;
+    return follow(VOICE_LEVEL);
   }
 }
 
