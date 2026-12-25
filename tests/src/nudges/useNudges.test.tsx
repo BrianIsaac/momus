@@ -732,6 +732,70 @@ describe('one short sound in the silence, wherever in 50 ms of the microphone it
   );
 });
 
+describe('short sounds that follow each other closely, wherever in 50 ms of the microphone they begin', () => {
+  /**
+   * Writes sounds of the same length.
+   *
+   * @param lasts - How long each lasts.
+   * @param starts - When they begin.
+   */
+  const sounds = (lasts: number, ...starts: readonly number[]): Noise[] =>
+    starts.map((from) => ({ from, to: from + lasts }));
+
+  it.each([
+    [20, 120],
+    [20, 150],
+    [20, 200],
+    [50, 150],
+    [100, 200],
+    [100, 300],
+  ])(
+    'cost no nudge when there are two of %i ms, the second %i ms after the first',
+    async (lasts, apart) => {
+      for (const from of [250, 450, 800, 1_000]) {
+        const outcomes = await sweep(sounds(lasts, from, from + apart));
+
+        expect(listLost(outcomes)).toEqual([]);
+      }
+    },
+  );
+
+  it.each([800, 1_000])(
+    'cost no nudge when there are two of 20 ms, 100 ms apart, the first %i ms after the last word',
+    async (from) => {
+      const { delayMs } = await hearNoises(sounds(20, from, from + 100));
+
+      expect(delayMs).not.toBeNull();
+    },
+  );
+
+  it.each([
+    [20, 100],
+    [20, 150],
+    [20, 200],
+    [50, 150],
+    [100, 200],
+  ])(
+    'are a voice when there are three of %i ms, each %i ms after the one before',
+    async (lasts, apart) => {
+      for (const from of [850, 1_000]) {
+        const outcomes = await sweep(sounds(lasts, from, from + apart, from + 2 * apart));
+
+        expect(listShownOver(outcomes)).toEqual([]);
+      }
+    },
+  );
+
+  it('are a voice when a longer one follows a short one, which counts from the start of the first', async () => {
+    const outcomes = await sweep([
+      { from: 1_000, to: 1_030 },
+      { from: 1_160, to: 1_400 },
+    ]);
+
+    expect(listShownOver(outcomes)).toEqual([]);
+  });
+});
+
 describe('a voice in the silence', () => {
   it.each([850, 900, 950, 1_000, 1_050, 1_100])(
     'of 150 ms, %i ms after the last word and without a word yet, is no silence',
