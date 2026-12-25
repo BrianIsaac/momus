@@ -3,13 +3,11 @@ import { ConvexError } from 'convex/values';
 import { type ReactElement, StrictMode, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api } from '../../convex/_generated/api';
-import type { LabelledAnswer } from '../../harness/fixtures';
-import { planDeliveries } from '../../harness/replay';
-import { scoreAnswer } from '../../harness/score';
 import type { QuestionStep } from '../../shared/interview/types';
+import type { Counts } from '../../shared/nudge/engine';
 import { ruleFor } from '../../shared/nudge/rules';
-import { scriptedJudge } from '../../shared/nudge/scriptedJudge';
-import jobPost from '../../tests/fixtures/jobPosts/01-data-engineer.json';
+import { type Labels, scriptedJudge } from '../../shared/nudge/scriptedJudge';
+import type { Nudge as ShownNudge, Part, Word } from '../../shared/nudge/types';
 import { type PageEnv, readConvexUrl } from '../config';
 import { useBackendJudge } from '../nudges/backendJudge';
 import { Nudge, NudgeSwitch } from '../nudges/Nudge';
@@ -19,15 +17,43 @@ import { readConsent } from '../session/consent';
 import { useTranscript } from '../transcription/useTranscript';
 import '../styles.css';
 
-/** The labelled answers, in the order of their file names. The app itself is built without them. */
-const ANSWERS = Object.entries(
-  import.meta.glob<LabelledAnswer>('../../tests/fixtures/nudges/*.json', {
-    eager: true,
-    import: 'default',
-  }),
-)
-  .sort(([one], [other]) => one.localeCompare(other))
-  .map(([, answer]) => answer);
+/** A labelled answer, as far as this page reads one. */
+interface LabelledAnswer extends Labels {
+  readonly id: string;
+  readonly question: string;
+  readonly asks: readonly Part[];
+  readonly answerEndsAt: number;
+}
+
+/** How an answer went, against what a person says it earns. */
+interface Score {
+  readonly expected: number;
+  readonly hits: readonly unknown[];
+  readonly missed: readonly unknown[];
+  readonly falseNudges: readonly unknown[];
+}
+
+/**
+ * What the page is given of the tests and the harness. Code under `src/` may import neither, so
+ * `bench/nudges.html` hands them over.
+ */
+export interface BenchTools {
+  readonly answers: readonly LabelledAnswer[];
+  readonly planDeliveries: (words: readonly Word[]) => readonly {
+    readonly at: number;
+    readonly count: number;
+  }[];
+  /** Takes back one of `answers`, which holds more than this page reads. */
+  scoreAnswer(replay: {
+    readonly answer: LabelledAnswer;
+    readonly nudges: readonly ShownNudge[];
+    readonly counts: Counts;
+    readonly callTimes: readonly number[];
+    readonly reasons: readonly string[];
+  }): Score;
+  /** A made-up job post, for the questions of answers by voice. */
+  readonly jobPost: { readonly company: string; readonly post: string; readonly notes: string };
+}
 
 /** The centrepiece, which is chosen when the page opens. */
 const FIRST_CHOICE = '06-stalls-before-the-result';
@@ -52,8 +78,9 @@ const COUNTED: readonly (readonly [keyof Account['counts'], string])[] = [
  * answer by voice comes after the consent screen.
  *
  * @param props.env - The settings the page was built with.
+ * @param props.tools - The labelled answers, and what plays and scores them.
  */
-export function NudgesBench({ env }: { env: PageEnv }): ReactElement {
+export function NudgesBench({ env, tools }: { env: PageEnv; tools: BenchTools }): ReactElement {
   const [view, setView] = useState<'labelled' | 'consent' | 'voice'>('labelled');
   const [client, setClient] = useState<ConvexReactClient | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -76,30 +103,37 @@ export function NudgesBench({ env }: { env: PageEnv }): ReactElement {
   if (view === 'voice' && client) {
     return (
       <ConvexProvider client={client}>
-        <VoiceBench onLeave={() => setView('labelled')} onNoYes={() => setView('consent')} />
+        <VoiceBench
+          jobPost={tools.jobPost}
+          onLeave={() => setView('labelled')}
+          onNoYes={() => setView('consent')}
+        />
       </ConvexProvider>
     );
   }
-  return <LabelledBench onSpeak={speak} failure={failure} />;
+  return <LabelledBench tools={tools} onSpeak={speak} failure={failure} />;
 }
 
 /**
  * Plays a labelled answer word by word through the hook of the nudges, with a judge that knows the
  * labels.
  *
+ * @param props.tools - The answers, and what plays and scores them.
  * @param props.onSpeak - Leads to answers by voice.
  * @param props.failure - Why that cannot be done.
  */
 function LabelledBench({
+  tools,
   onSpeak,
   failure,
 }: {
+  tools: BenchTools;
   onSpeak: () => void;
   failure: string | null;
 }): ReactElement {
   const [id, setId] = useState(FIRST_CHOICE);
-  const answer = ANSWERS.find((one) => one.id === id) as LabelledAnswer;
-  const { heard, play, stop } = usePlayedAnswer(answer);
+  const answer = tools.answers.find((one) => one.id === id) as LabelledAnswer;
+  const { heard, play, stop } = usePlayedAnswer(answer, tools.planDeliveries);
   const nudges = useNudges({
     heard,
     question: { text: answer.question, asks: answer.asks },
@@ -120,7 +154,7 @@ function LabelledBench({
             onChange={(event) => setId(event.target.value)}
             style={{ maxWidth: '100%', font: 'inherit' }}
           >
-            {ANSWERS.map((one) => (
+            {tools.answers.map((one) => (
               <option key={one.id} value={one.id}>
                 {one.id}
               </option>
@@ -142,7 +176,7 @@ function LabelledBench({
         </p>
       )}
       <OneAnswer question={answer.question} heard={heard} nudges={nudges} />
-      {heard.phase === 'over' && <p>{describeScore(answer, nudges.account)}</p>}
+      {heard.phase === 'over' && <p>{describeScore(tools, answer, nudges.account)}</p>}
     </main>
   );
 }
@@ -151,13 +185,16 @@ function LabelledBench({
  * Hears spoken answers to the questions of a made-up job post, all in one session, which is deleted
  * at the end.
  *
+ * @param props.jobPost - The made-up job post.
  * @param props.onLeave - Goes back to the labelled answers.
  * @param props.onNoYes - Told in place of starting a session when there is no yes to the microphone.
  */
 function VoiceBench({
+  jobPost,
   onLeave,
   onNoYes,
 }: {
+  jobPost: BenchTools['jobPost'];
   onLeave: () => void;
   onNoYes: () => void;
 }): ReactElement {
@@ -335,8 +372,12 @@ function OneAnswer({
  * ms after they were said, and the voice is heard as it is.
  *
  * @param answer - The answer.
+ * @param planDeliveries - Works out when its words arrive.
  */
-function usePlayedAnswer(answer: LabelledAnswer): {
+function usePlayedAnswer(
+  answer: LabelledAnswer,
+  planDeliveries: BenchTools['planDeliveries'],
+): {
   readonly heard: HeardAnswer;
   readonly play: () => void;
   readonly stop: () => void;
@@ -413,10 +454,15 @@ function labelJudge(answer: LabelledAnswer): AnswerJudge {
 /**
  * Says how the nudges of a labelled answer compare with what a person says it earns.
  *
+ * @param tools - What scores it.
  * @param answer - The answer.
  * @param account - What came of its nudges.
  */
-function describeScore(answer: LabelledAnswer, { shown, counts, callTimes }: Account): string {
+function describeScore(
+  tools: BenchTools,
+  answer: LabelledAnswer,
+  { shown, counts, callTimes }: Account,
+): string {
   const firstAt = answer.words[0]?.start ?? 0;
   const nudges = shown.map(({ kind, afterWord, shownAtMs }) => ({
     kind,
@@ -424,7 +470,7 @@ function describeScore(answer: LabelledAnswer, { shown, counts, callTimes }: Acc
     sentence: ruleFor(kind).sentence,
     shownAt: firstAt + shownAtMs,
   }));
-  const score = scoreAnswer({ answer, nudges, counts, callTimes, reasons: [] });
+  const score = tools.scoreAnswer({ answer, nudges, counts, callTimes, reasons: [] });
   return (
     `Expected: ${score.expected}. Shown at the right pause: ${score.hits.length}. ` +
     `Missed: ${score.missed.length}. False: ${score.falseNudges.length}.`
@@ -461,16 +507,12 @@ function explain(error: unknown): string {
  *
  * @param container - The element to draw in.
  * @param env - The settings the page was built with.
+ * @param tools - The labelled answers, and what plays and scores them.
  */
-export function drawBench(container: HTMLElement, env: PageEnv): void {
+export function drawBench(container: HTMLElement, env: PageEnv, tools: BenchTools): void {
   createRoot(container).render(
     <StrictMode>
-      <NudgesBench env={env} />
+      <NudgesBench env={env} tools={tools} />
     </StrictMode>,
   );
-}
-
-const container = document.getElementById('root');
-if (container) {
-  drawBench(container, import.meta.env);
 }

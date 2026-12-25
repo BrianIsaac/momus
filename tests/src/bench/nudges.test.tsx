@@ -1,9 +1,12 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useAction, useMutation, useQuery } from 'convex/react';
 import { getFunctionName } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { drawBench, NudgesBench } from '../../../src/bench/nudges';
+import { planDeliveries } from '../../../harness/replay';
+import { scoreAnswer } from '../../../harness/score';
+import { type BenchTools, drawBench, NudgesBench } from '../../../src/bench/nudges';
 import { withdrawConsent } from '../../../src/session/consent';
 import { FakeNode, getUserMedia, plugIn } from '../../fixtures/transcripts/fakeMicrophone';
 import { FakeSocket } from '../../fixtures/transcripts/fakeSocket';
@@ -14,6 +17,18 @@ vi.mock('convex/react', async (importOriginal) => ({
   useMutation: vi.fn(),
   useQuery: vi.fn(),
 }));
+
+const FOLDER = 'tests/fixtures/nudges';
+/** What `bench/nudges.html` hands to the page. */
+const TOOLS: BenchTools = {
+  answers: readdirSync(FOLDER)
+    .filter((name) => name.endsWith('.json'))
+    .sort()
+    .map((name) => JSON.parse(readFileSync(`${FOLDER}/${name}`, 'utf8'))),
+  planDeliveries,
+  scoreAnswer,
+  jobPost: JSON.parse(readFileSync('tests/fixtures/jobPosts/01-data-engineer.json', 'utf8')),
+};
 
 const RESULT = 'You have not said the result yet.';
 const QUESTIONS = ['How did you cut the delay?', 'Why this team?'].map((text, order) => ({
@@ -68,6 +83,15 @@ async function pass(ms: number): Promise<void> {
   }
 }
 
+/**
+ * Opens the page.
+ *
+ * @param env - The settings it was built with.
+ */
+function open(env: Parameters<typeof drawBench>[1]): void {
+  render(<NudgesBench env={env} tools={TOOLS} />);
+}
+
 /** Reads the line of the nudge. */
 function readNudge(): string | null {
   return screen.getByRole('status').textContent;
@@ -79,14 +103,14 @@ function readNudge(): string | null {
  * @param id - Its name.
  */
 async function playAnswer(id: string): Promise<void> {
-  render(<NudgesBench env={{}} />);
+  open({});
   fireEvent.change(screen.getByRole('combobox', { name: 'Answer' }), { target: { value: id } });
   await press('Play');
 }
 
 /** Goes to answers by voice, over the consent screen. */
 async function goToVoice(): Promise<void> {
-  render(<NudgesBench env={{ VITE_CONVEX_URL: 'https://example.convex.cloud' }} />);
+  open({ VITE_CONVEX_URL: 'https://example.convex.cloud' });
   await press('Answer by voice');
   fireEvent.click(screen.getByRole('checkbox', { name: 'Microphone' }));
   await press('Agree and continue');
@@ -121,8 +145,7 @@ afterEach(() => {
 
 describe('a labelled answer on the bench page', () => {
   it('06 shows its nudge between 1.2 and 1.3 seconds after the word that earns it, for six seconds', async () => {
-    const { words } = (await import('../../fixtures/nudges/06-stalls-before-the-result.json'))
-      .default;
+    const { words } = TOOLS.answers[5] ?? expect.fail('there is no sixth answer');
     const stall = words[122]?.end ?? 0;
     await playAnswer('06-stalls-before-the-result');
 
@@ -193,7 +216,7 @@ describe('a labelled answer on the bench page', () => {
 
 describe('an answer by voice on the bench page', () => {
   it('says which setting is missing without an address of the backend', async () => {
-    render(<NudgesBench env={{}} />);
+    open({});
     await press('Answer by voice');
 
     expect(screen.getByRole('alert').textContent).toContain('VITE_CONVEX_URL is not set');
@@ -201,7 +224,7 @@ describe('an answer by voice on the bench page', () => {
   });
 
   it('comes after the consent screen, and a no leads back to the labelled answers', async () => {
-    render(<NudgesBench env={{ VITE_CONVEX_URL: 'https://example.convex.cloud' }} />);
+    open({ VITE_CONVEX_URL: 'https://example.convex.cloud' });
     await press('Answer by voice');
     expect(screen.getByRole('heading', { name: 'Before you start' })).toBeDefined();
     await press('See the sample instead');
@@ -308,7 +331,7 @@ describe('an answer by voice on the bench page', () => {
 
 it('is drawn without a backend', async () => {
   const container = document.createElement('div');
-  await act(async () => drawBench(container, {}));
+  await act(async () => drawBench(container, {}, TOOLS));
 
   expect(container.querySelector('h1')?.textContent).toBe('Nudges');
   expect(container.querySelectorAll('option')).toHaveLength(10);
