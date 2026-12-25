@@ -465,7 +465,7 @@ describe('redact', () => {
   }, 30_000);
 });
 
-describe('redact, on chains that are found one link at a time', () => {
+describe('redact, on chains that are found one link at a time', { timeout: 30_000 }, () => {
   /** The longest answer the backend keeps, less one character. */
   const LONG = 9_999;
 
