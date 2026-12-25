@@ -623,6 +623,35 @@ describe('redact, on text with characters nobody sees', () => {
     },
   );
 
+  it('takes an address whole when one parts a letter in it from its accent', () => {
+    expect(redact('Mail jose\u200b\u0301@example.com now.')).toBe('Mail [contact] now.');
+    expect(redact('We ate cre\u200b\u0300me.')).toBe('We ate crè\u200bme.');
+  });
+
+  it.each([
+    [
+      'an address of several words has one in it and one right after it',
+      'It is 14 A\u200bcacia Avenue\u200bnow.',
+      'It is 14 A\u200bcacia Avenue\u200bnow.',
+    ],
+    [
+      'a number goes on in the next line',
+      'Ring +44 20 7946\n0958 now.',
+      'Ring [contact]\n0958 now.',
+    ],
+    ['a rare name has one in it', 'Then Bron\u200bagh left.', 'Then Bron\u200bagh left.'],
+  ])('leaves all or part of a detail, which is a known limit, when %s', (_, given, left) => {
+    expect(redact(given)).toBe(left);
+  });
+
+  it.each([
+    ['a word right after an address', 'Mail jo@a.com\u200band go.', 'Mail [contact] go.'],
+    ['a word right before an address', 'See\u200bwww.example.com now.', '[contact] now.'],
+    ['the start of a word', 'I told Mark\u200beting so.', 'I told [name]\u200beting so.'],
+  ])('takes %s by mistake, where only such a character parts the two', (_, given, left) => {
+    expect(redact(given)).toBe(left);
+  });
+
   it('takes a name whole that one of them breaks, where the unbroken name is found', () => {
     expect(redact('I met John S\u200bmith today.')).toBe('I met [name] today.');
     expect(redact('I met Jo\u200bhn today.')).toBe('I met [name] today.');
