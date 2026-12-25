@@ -23,8 +23,8 @@ const PART_MS = 10;
 const FAINT_LEVEL = 5 * VOICE_LEVEL;
 /** What is less loud than this is silence. */
 const SILENT_LEVEL = 0.3 * VOICE_LEVEL;
-/** How long a faint sound may be less loud than a voice before it is over: a dip of a low tone is shorter. */
-const DIP_MS = 4;
+/** How far a faint sound is followed after it was last loud, which is over a dip of a tone of 50 Hz. */
+const DIP_MS = 5;
 /** Of how many milliseconds the levels are kept. Sounds that are further apart are not one voice. */
 const KEPT_MS = 500;
 

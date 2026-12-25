@@ -503,7 +503,7 @@ describe('when it was loud', () => {
     // The first is loud up to 23 ms and dies away up to 40, and the second is there from 70 on.
     await page.act(() => hear(burst([0, 23, 900], [23, 40, 200]), burst([20, 50, 900])));
 
-    expect(page.now().readLoudness(0).loud[1]).toMatchObject({ from: 70, quietBefore: 43 });
+    expect(page.now().readLoudness(0).loud[1]).toMatchObject({ from: 70, quietBefore: 42 });
   });
 
   it('is said of all of a sound whose 10 ms are not known', async () => {
