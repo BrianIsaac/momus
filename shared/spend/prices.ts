@@ -37,15 +37,38 @@ export interface Price {
   readonly source: { readonly page: string; readonly readOn: string } | null;
 }
 
-/** The hosted text model. Not known yet: it takes a key to read, and nothing is called until then. */
-const HEDRA_TEXT: Price | null = null;
+/** Hedra's model list, read with an account's key on 25 December 2026. */
+const HEDRA_MODELS = { page: 'https://api.hedra.com/v3/models', readOn: '2026-12-25' } as const;
 
 /**
- * The interviewer's voice, for the model `elevenlabs-v3`. Not known yet, for the same reason. A call
- * is held and settled by the character, so the price needs a rate for `character` and for no other
- * unit.
+ * The hosted text model, by the token: 15 cents for a million in and 50 cents for a million out.
+ *
+ * The list has a third rate, 3 cents for a million tokens in that Hedra still had from an earlier
+ * call. Nothing here counts those apart, so they are held and settled as any other token in.
  */
-const HEDRA_SPEECH: Price | null = null;
+const HEDRA_TEXT: Price = {
+  rates: {
+    inputToken: { micros: 150_000, per: 1_000_000 },
+    outputToken: { micros: 500_000, per: 1_000_000 },
+  },
+  model: 'glm-5.3-flash',
+  source: HEDRA_MODELS,
+};
+
+/**
+ * The interviewer's voice, for the model `elevenlabs-v3`, by the character.
+ *
+ * The list gives 10 cents for 1,000 characters, and up to 25 cents more for a voice of the Voice
+ * Library that sets a rate of its own. Which voice speaks is a setting, so the price is the dearest:
+ * 35 cents.
+ *
+ * It names no model, because `convex/lib/hedraSpeech.ts` calls this one alone and orders without a
+ * name. A price that named it would refuse every voice.
+ */
+const HEDRA_SPEECH: Price = {
+  rates: { character: { micros: 350_000, per: 1000 } },
+  source: HEDRA_MODELS,
+};
 
 /**
  * Live transcription, by the hour a connection is open.
