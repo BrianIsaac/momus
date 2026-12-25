@@ -53,9 +53,15 @@ const JUDGES = new RegExp(
   'giu',
 );
 
-/** Words between quotation marks. An apostrophe inside a word opens and closes none. */
-const QUOTED =
-  /["\u201c\u201d]([^"\u201c\u201d]+)["\u201c\u201d]|(?<![\p{L}\p{N}])['\u2018](.+?)['\u2019](?![\p{L}\p{N}])/gu;
+/** Marks that open or close a quotation, in the form that `tidy` leaves them in. */
+const DOUBLE_MARKS =
+  /(?:["\u201c-\u201f\u00ab\u00bb\u2039\u203a\u300c-\u300f\u301d-\u301f\u275d\u275e\u2033\u2036`]|''|\u2018\u2018|\u2019\u2019|<<|>>)+/g;
+const SINGLE_MARKS = /[\u2018-\u201b\u275b\u275c\u2032\u2035]/g;
+/**
+ * Words between quotation marks, all of one form, or from a mark that nothing closes to the end. An
+ * apostrophe inside a word opens and closes none.
+ */
+const QUOTED = /"([^"]+)(?:"|$)|(?<![\p{L}\p{N}])'(?=\S)(.+?)(?:'(?![\p{L}\p{N}])|$)/gu;
 
 /** One comment on an answer, with the words it is about. */
 export interface Comment {
@@ -202,10 +208,20 @@ function isComment(text: string, sources: Sources, sentences: readonly Word[][])
     text.split(' ').length >= FEWEST_WORDS &&
     findJudgements(text).length === 0 &&
     isGrounded(text, sources) &&
-    Array.from(text.matchAll(QUOTED), ([, double, single]) => double ?? single ?? '').every(
-      (quoted) => sentences.some((words) => findQuote(words, quoted) !== null),
+    readQuotations(text).every((quoted) =>
+      sentences.some((words) => findQuote(words, quoted) !== null),
     )
   );
+}
+
+/**
+ * Lists what a text puts in quotation marks, whichever marks they are.
+ *
+ * @param text - The text.
+ */
+function readQuotations(text: string): string[] {
+  const plain = text.replace(DOUBLE_MARKS, '"').replace(SINGLE_MARKS, "'");
+  return Array.from(plain.matchAll(QUOTED), ([, double, single]) => double ?? single ?? '');
 }
 
 /**

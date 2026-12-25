@@ -419,7 +419,8 @@ const TOKEN = new RegExp(
   'gu',
 );
 /** What stands before the first word of a sentence, of a quotation or of an aside. */
-const OPENING = /[.!?:\u2026\n"\u201c\u2018(]|(?:^|\s)['\u2013\u2014-]\s?/;
+const OPENING =
+  /[.!?:\u2026\n"\p{Pi}\u201a\u201e\u00bb\u203a\u2033\u300c\u300e\u301d\u275b\u275d`<(]|(?:^|\s)['\u2013\u2014-]\s?/u;
 /** Nothing but room or a hyphen between two words, so that they can belong together. */
 const CLOSE = /^[\s\u2010\u2011-]*$/;
 
@@ -540,13 +541,17 @@ export function isGrounded(written: string, sources: Sources): boolean {
  * @param text - Any text.
  */
 export function tidy(text: string): string {
-  return text
-    .replace(/(\d) ?\u00bd/g, '$1.5')
-    .replace(/\u00bd/g, 'half')
-    .normalize('NFKC')
-    .replace(UNSEEN, '')
-    .replace(/[^\S\n]+/g, ' ')
-    .trim();
+  return (
+    text
+      .replace(/(\d) ?\u00bd/g, '$1.5')
+      .replace(/\u00bd/g, 'half')
+      // The next step would make it a space and an accent.
+      .replace(/\u00b4/g, "'")
+      .normalize('NFKC')
+      .replace(UNSEEN, '')
+      .replace(/[^\S\n]+/g, ' ')
+      .trim()
+  );
 }
 
 /**
