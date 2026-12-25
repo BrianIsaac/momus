@@ -138,19 +138,20 @@ async function servePage(
 }
 
 /**
- * Gives the headers that `vercel.json` sets on a path.
+ * Lists the headers that `vercel.json` sets on a path, in its order.
  *
  * @param path - The path, `/` for the page.
- * @throws Error when two rules set the same header: which one the host would send is not known.
+ * @returns The name and the value of each.
  */
-function headersOf(path: string): Record<string, string> {
-  const set = HOST.headers
+function listHeaders(path: string): [string, string][] {
+  return HOST.headers
     .filter(({ source }) => new RegExp(`^${source}$`).test(path))
-    .flatMap(({ headers }) => headers);
-  if (new Set(set.map(({ key }) => key)).size !== set.length) {
-    throw new Error(`Two rules of vercel.json set the same header on ${path}.`);
-  }
-  return Object.fromEntries(set.map(({ key, value }) => [key, value]));
+    .flatMap(({ headers }) => headers.map(({ key, value }): [string, string] => [key, value]));
+}
+
+/** Gives the headers of a path by their names. */
+function headersOf(path: string): Record<string, string> {
+  return Object.fromEntries(listHeaders(path));
 }
 
 /**
@@ -591,6 +592,9 @@ describe('vercel.json', () => {
 
   it('sends its headers with every address, and forbids framing in the older way too', () => {
     for (const path of ['/', '/index.html', '/interview', '/a/b/', '/icon.svg', ...built.keys()]) {
+      // Which of two values the host would send is not known, so no header may be set twice.
+      expect(new Set(listHeaders(path).map(([key]) => key)).size, path).toBe(4);
+      expect(listHeaders(path), path).toHaveLength(4);
       expect(headersOf(path), path).toMatchObject({
         'Content-Security-Policy': expect.stringMatching(/frame-ancestors 'none'$/),
         'X-Content-Type-Options': 'nosniff',
