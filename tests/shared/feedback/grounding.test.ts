@@ -557,6 +557,7 @@ describe('an amount of money', () => {
     ['It cost £1.5 million.', 'It cost 1.5 million rand.'],
     ['It cost £1.5 million.', 'It cost 1.5 million Swiss francs.'],
     ['It cost £1.5 million.', 'It cost 1.5 million ₽.'],
+    ['It cost £1.5 million.', 'It cost 1.5 million kr.'],
     ['It cost £1.5 million.', 'It cost JPY 1.5 million.'],
     ['It cost £1.5 million.', 'It cost Rs. 1.5 million.'],
     ['It cost £1.5 million.', 'It cost RM1.5 million.'],
@@ -570,6 +571,8 @@ describe('an amount of money', () => {
     ['It cost 40,000 yuan.', 'It cost 40,000 yen.'],
     ['It cost 40,000 dirhams.', 'It cost 40,000 riyals.'],
     ['It cost 1.5 million.', 'It cost ¥1.5 million.'],
+    ['It cost £2000.', 'It cost ¥2000.'],
+    ['It cost £2000 in 2000.', 'It cost ¥2000.'],
   ])('changes no currency: after "%s" there is a gap in "%s"', (said, told) => {
     expect(tell(said, told)).toBe('It cost [how much?].');
   });
@@ -582,7 +585,7 @@ describe('an amount of money', () => {
     ['It cost Rs. 40,000.', 'It cost ₹40,000.'],
     ['It cost Rs40,000.', 'It cost Rs 40,000.'],
     ['It cost ₩40,000.', 'It cost 40,000 won.'],
-    ['It cost 40,000 francs.', 'It cost CHF 40,000.'],
+    ['It cost 40,000 Swiss francs.', 'It cost CHF 40,000.'],
     ['It cost S$40,000.', 'It cost 40,000 Singapore dollars.'],
     ['It cost S$40,000.', 'It cost SGD 40,000.'],
     ['It cost S$40,000.', 'It cost $40,000.'],
@@ -590,12 +593,13 @@ describe('an amount of money', () => {
     ['It cost RM40,000.', 'It cost 40,000 ringgit.'],
     ['It cost £40,000.', 'It cost 40,000 pounds sterling.'],
     ['It cost ¥5 to ¥7.', 'It cost 5 to 7 yen.'],
+    ['It cost 5 cents.', 'It cost 5¢.'],
   ])('keeps its currency in another form: "%s" as "%s"', (said, told) => {
     expect(tell(said, told)).toBe(told);
   });
 
   it.each([
-    ['It saved £40,000.', 'It saved millions of yen.', 'It saved [how many?] [which currency?].'],
+    ['It saved £40,000.', 'It saved millions of yen.', 'It saved [how many?].'],
     ['It saved £40,000.', 'I was paid in dollars.', 'I was paid in [which currency?].'],
     ['It saved £40,000.', 'It cost £40,000 yen.', 'It cost £40,000 [which currency?].'],
     ['It saved £40,000.', 'I kept the pounds.', 'I kept the pounds.'],

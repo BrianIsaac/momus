@@ -39,6 +39,7 @@ const GAPS = {
   date: '[when?]',
   name: '[who or what?]',
   owner: '[whose?]',
+  currency: '[which currency?]',
 } as const;
 
 /** The longest question in a gap, in characters. */
@@ -116,9 +117,6 @@ const TIMES = listed({
 /** Units of an amount. */
 const AMOUNTS = listed({
   percent: 'percent percentage pct pc',
-  '£': 'pound pounds gbp quid',
-  $: 'dollar dollars usd bucks',
-  '€': 'euro euros eur',
   p: 'pence penny',
   cent: 'cents cent',
   times: 'times time fold x',
@@ -129,6 +127,89 @@ const AMOUNTS = listed({
   km: 'km kilometre kilometres',
   mile: 'mile miles',
   kg: 'kg kilo kilos',
+});
+/**
+ * Currencies, by their names and codes. One of a country has the country before it, as `readMoney`
+ * puts it. Codes that are more often something else are left out, such as "PHP" and "CAD".
+ */
+const CURRENCIES = listed({
+  '£': 'pound pounds gbp quid sterling',
+  $: 'dollar dollars bucks',
+  'american $': 'usd',
+  'singaporean $': 'sgd',
+  'australian $': 'aud',
+  'zealand $': 'nzd',
+  'kong $': 'hkd',
+  'taiwanese $': 'twd ntd',
+  '€': 'euro euros eur',
+  yen: 'yen jpy',
+  yuan: 'yuan renminbi rmb cny',
+  '₹': 'rupee rupees rs',
+  'indian ₹': 'inr',
+  '₩': 'won krw',
+  '฿': 'baht thb',
+  '₱': 'peso pesos',
+  'mexican ₱': 'mxn',
+  '₽': 'rouble roubles ruble rubles',
+  '₺': 'lira liras lire',
+  '₪': 'shekel shekels ils nis',
+  '₫': 'dong vnd',
+  '₦': 'naira ngn',
+  '₵': 'cedi cedis ghs',
+  '₴': 'hryvnia hryvnias uah',
+  '₿': 'bitcoin bitcoins btc',
+  '৳': 'taka bdt',
+  franc: 'franc francs',
+  'swiss franc': 'chf',
+  kr: 'kr',
+  krona: 'krona kronor',
+  'swedish krona': 'sek',
+  krone: 'krone kroner',
+  'norwegian krone': 'nok',
+  'danish krone': 'dkk',
+  koruna: 'koruna korunas czk',
+  zloty: 'zloty zlotys zł pln',
+  forint: 'forint forints huf',
+  leu: 'leu lei',
+  ringgit: 'ringgit ringgits rm myr',
+  rupiah: 'rupiah rupiahs rp idr',
+  rand: 'rand rands zar',
+  shilling: 'shilling shillings',
+  'kenyan shilling': 'kes',
+  dirham: 'dirham dirhams',
+  'emirati dirham': 'aed',
+  riyal: 'riyal riyals rial rials',
+  'saudi riyal': 'sar',
+  'qatari riyal': 'qar',
+  dinar: 'dinar dinars',
+  real: 'reais brl',
+});
+/** Codes of currencies, which are read before an amount as well, and against it, as in "RM40". */
+const CODES = words(`
+  gbp usd sgd aud nzd hkd twd ntd eur jpy rmb cny rs inr krw thb mxn ils nis vnd ngn ghs uah btc bdt
+  chf sek nok dkk czk pln huf rm myr rp idr zar kes aed sar qar brl
+`);
+/** Names of currencies that are also words. They need an amount beside them. */
+const DOUBTFUL_CURRENCIES = words('won sterling real');
+/** What tells the dollars, pounds or francs of one country from those of another. */
+const COUNTRIES = listed({
+  american: 'us usa',
+  singaporean: 's sg singapore',
+  australian: 'a au',
+  canadian: 'c ca',
+  zealand: 'nz',
+  kong: 'hk',
+  taiwanese: 'nt taiwan',
+  ...Object.fromEntries(
+    (
+      'jamaican egyptian lebanese syrian sudanese swiss swedish norwegian danish icelandic czech ' +
+      'indian pakistani nepalese nepali lankan mauritian mexican philippine filipino argentine ' +
+      'argentinian chilean colombian uruguayan turkish kenyan ugandan tanzanian emirati moroccan ' +
+      'saudi qatari omani iranian kuwaiti jordanian bahraini iraqi serbian tunisian algerian'
+    )
+      .split(' ')
+      .map((name) => [name, name]),
+  ),
 });
 /** What is counted and does not end in "s", and the halves of a day. */
 const COUNTED = listed({
@@ -141,7 +222,6 @@ const COUNTED = listed({
   pm: 'pm',
 });
 const KNOWN_UNITS = new Map([...TIMES, ...AMOUNTS, ...COUNTED]);
-const SIGNS: Readonly<Record<string, string>> = { '%': 'percent', '£': '£', $: '$', '€': '€' };
 
 /** Words that end the search for what a number counts. */
 const STOPS = words(`
@@ -297,9 +377,18 @@ type Fact = {
     }
   | { readonly kind: 'place'; readonly value: number }
   | { readonly kind: 'share'; readonly share: string }
+  /** A currency that is named apart from an amount, by all it can be. */
+  | { readonly kind: 'currency'; readonly units: readonly string[] }
   /** One date. In figures its day and month can be read both ways round. */
   | { readonly kind: 'date'; readonly readings: readonly When[] }
 );
+
+/** The currency of an amount, and where the amount starts and ends with it. */
+interface Money {
+  readonly units: readonly string[];
+  readonly start: number;
+  readonly end: number;
+}
 
 /** A number as it is written, before it is known what it counts. */
 interface Phrase {
@@ -310,6 +399,8 @@ interface Phrase {
   readonly to: number;
   /** A unit written against it, as in "40ms". */
   readonly unit: string | null;
+  /** The sign or the code of a currency beside it. */
+  readonly money: Money | null;
   /** Whether it can be the year of a date by how it is written. */
   readonly isYear: boolean;
   readonly isSure: boolean;
@@ -320,6 +411,7 @@ const TOKEN = new RegExp(
     '(?<bracket>\\[[^\\[\\]]*\\])',
     '(?<date>\\d{4}-\\d{1,2}-\\d{1,2}(?!\\d)|\\d{1,2}(?<mark>[./-])\\d{1,2}\\k<mark>(?:\\d{4}|\\d{2})(?!\\d)|\\d{1,2}/(?:19|20)\\d{2}(?!\\d))',
     '(?<clock>\\d{1,2}:\\d{2}(?!\\d)|\\d{1,2}\\.\\d{2}(?= ?[ap]m\\b))',
+    `(?<![\\p{L}\\p{N}])(?:Rs|${[...CODES].join('|').toUpperCase()})(?=\\d)`,
     '(?<figure>\\d+(?:,\\d{3})*(?:\\.\\d+)?(?:st|nd|rd|th|k|K|m|M|mn|b|B|bn|x|X|s|ms|h|hrs?|mins?|secs?|am|pm|[kKmMgGtT][bB]|km|kg)?(?![\\p{L}\\p{N}]))',
     '[\\p{L}\\p{N}][\\p{L}\\p{N}-]+(?:\\.\\p{L}[\\p{L}\\p{N}-]+)+(?:/[^\\s\\[\\]]*[\\p{L}\\p{N}])?',
     "[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}]*(?:['\u2019.&@_][\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}]*)*[+#]*",
@@ -573,7 +665,7 @@ function tokenise(text: string): Token[] {
  * @param tokens - Its tokens.
  */
 function readFacts(text: string, tokens: readonly Token[]): Fact[] {
-  const phrases = readPhrases(tokens);
+  const phrases = readPhrases(text, tokens);
   const used = new Set<number>();
   const dates = readDates(tokens, phrases, used);
   const others = phrases
@@ -601,20 +693,101 @@ function readFacts(text: string, tokens: readonly Token[]): Fact[] {
       },
     ];
   });
-  return [...dates, ...others, ...shares];
+  return [...dates, ...others, ...shares, ...readCurrencies(text, tokens, others)];
+}
+
+/**
+ * Finds the currencies that a text names apart from an amount, as in "millions of yen".
+ *
+ * @param text - The text.
+ * @param tokens - Its tokens.
+ * @param amounts - Its numbers. A sign that belongs to one is passed over.
+ */
+function readCurrencies(text: string, tokens: readonly Token[], amounts: readonly Fact[]): Fact[] {
+  const named = tokens.flatMap(({ low, start, end }) => {
+    const unit = CURRENCIES.get(low);
+    const isPlain = unit !== undefined && !CODES.has(low) && !DOUBTFUL_CURRENCIES.has(low);
+    return isPlain ? [{ units: moneyOf(unit), start, end }] : [];
+  });
+  const signs = Array.from(text.matchAll(/\p{Sc}(?!\p{L})/gu), ({ 0: sign, index }) => ({
+    units: moneyOf(sign),
+    start: index,
+    end: index + 1,
+  })).filter(({ start }) => !amounts.some((one) => one.start <= start && start < one.end));
+  return [...named, ...signs].map((money) => ({
+    kind: 'currency',
+    ...money,
+    gap: GAPS.currency,
+    isSure: true,
+  }));
+}
+
+/**
+ * Lists all that a currency can be, itself first. "¥" is yen or yuan, and "S$" is also "$".
+ *
+ * @param unit - A currency as `CURRENCIES` has it, or a sign.
+ * @param country - The country it is of, as `COUNTRIES` has it.
+ */
+function moneyOf(unit: string, country?: string): string[] {
+  if (unit === '¢') {
+    return ['cent'];
+  }
+  const [plain = unit] = unit.split(' ').slice(-1);
+  const others = plain === '¥' ? ['yen', 'yuan'] : /^yu?[ea]n$/.test(plain) ? ['¥'] : [];
+  return [country ? `${country} ${plain}` : unit, plain, ...others];
+}
+
+/**
+ * Reads the sign or the code of a currency beside a number: "£5", "US$5", "5 €", "CHF 5" and "RM5".
+ *
+ * @param text - The text.
+ * @param tokens - Its tokens.
+ * @param phrase - The number.
+ */
+function readMoney(
+  text: string,
+  tokens: readonly Token[],
+  { from, to }: Pick<Phrase, 'from' | 'to'>,
+): Money | null {
+  const start = tokens[from]?.start ?? 0;
+  const end = tokens[to - 1]?.end ?? start;
+  const lead = text.slice(Math.max(0, start - 8), start);
+  const [, letters = '', sign = '', room = ''] =
+    /(?:(?<![\p{L}\p{N}])(\p{Lu}{1,3}|\p{Lu}{2} ))?(\p{Sc})( ?)$/u.exec(lead) ?? [];
+  if (sign !== '') {
+    const country = COUNTRIES.get(letters.trim().toLowerCase());
+    const length = sign.length + room.length + (country ? letters.length : 0);
+    return { units: moneyOf(sign, country), start: start - length, end };
+  }
+  const [after = '', last = ''] = /^ ?(\p{Sc})(?!\d)/u.exec(text.slice(end)) ?? [];
+  if (after !== '') {
+    return { units: moneyOf(last), start, end: end + after.length };
+  }
+  const code = tokens[from - 1];
+  const unit = CODES.has(code?.low ?? '') ? CURRENCIES.get(code?.low ?? '') : undefined;
+  return code && unit && /^(?:\p{Lu}+|Rs)$/u.test(code.text) && isBesideCode(tokens[from])
+    ? { units: moneyOf(unit), start: code.start, end }
+    : null;
+}
+
+/** Tells whether nothing but room or a full stop stands before a token, as in "Rs. 5". */
+function isBesideCode(token: Token | undefined): boolean {
+  return /^\.? ?$/.test(token?.between ?? '');
 }
 
 /**
  * Finds the numbers of a text, in figures and in words.
  *
- * @param tokens - The tokens of the text.
+ * @param text - The text.
+ * @param tokens - Its tokens.
  */
-function readPhrases(tokens: readonly Token[]): Phrase[] {
+function readPhrases(text: string, tokens: readonly Token[]): Phrase[] {
   const phrases: Phrase[] = [];
   for (let at = 0; at < tokens.length; ) {
     const phrase = readPhrase(tokens, at);
     if (phrase) {
-      phrases.push(phrase);
+      const money = readMoney(text, tokens, phrase);
+      phrases.push({ ...phrase, money, isYear: phrase.isYear && money === null });
     }
     at = phrase?.to ?? at + 1;
   }
@@ -638,7 +811,7 @@ function readPhrase(tokens: readonly Token[], from: number): Phrase | null {
     const token = tokens[at];
     return token?.kind === 'word' && CLOSE.test(token.between) ? token.low : '';
   };
-  const phrase = { from, unit: null, isYear: false, isSure: true };
+  const phrase = { from, unit: null, money: null, isYear: false, isSure: true };
   let total = 0;
   let current: number | null = null;
   /** The last word read, which decides what may follow it. */
@@ -857,7 +1030,7 @@ function readDates(
   for (const phrase of phrases) {
     const { from, to, isYear, value } = phrase;
     const isDated =
-      readUnits(tokens, to).units.length === 0 ||
+      readUnits(tokens, phrase).units.length === 0 ||
       (tokens[from]?.kind === 'figure' && BEFORE_YEAR.has(tokens[from - 1]?.low ?? ''));
     if (isYear && !used.has(from) && isDated) {
       keep(from, to, { year: value });
@@ -945,21 +1118,21 @@ function readCount(text: string, tokens: readonly Token[], phrase: Phrase): Fact
       isSure,
     };
   }
-  const before = SIGNS[text[start - 1] ?? ''];
-  const [, room = '', sign = ''] = /^( ?)([%£$€])/.exec(text.slice(end)) ?? [];
-  if (before && before !== 'percent') {
-    return { ...countOf([before], start - 1, end, end), value, isSure: true };
+  if (phrase.money !== null) {
+    const { units, ...place } = phrase.money;
+    return { ...countOf(units, place.start, place.end, place.end), value, isSure: true };
   }
+  const [sign = ''] = /^ ?%/.exec(text.slice(end)) ?? [];
   if (sign !== '') {
-    const unitEnd = end + room.length + 1;
-    return { ...countOf([SIGNS[sign] ?? sign], start, unitEnd, unitEnd), value, isSure: true };
+    const unitEnd = end + sign.length;
+    return { ...countOf(['percent'], start, unitEnd, unitEnd), value, isSure: true };
   }
   if (phrase.unit !== null) {
     return { ...countOf([phrase.unit], start, end, end), value, isSure: true };
   }
-  const { units, first, isNext } = readUnits(tokens, to);
+  const { units, first, isNext } = readUnits(tokens, phrase);
   const [unit] = units;
-  const isKnown = unit !== undefined && (TIMES.has(unit) || AMOUNTS.has(unit) || SIGNS[unit]);
+  const isKnown = unit !== undefined && (TIMES.has(unit) || isAmount(unit));
   const unitEnd = first?.end ?? end;
   return {
     ...countOf(units, start, isNext && isKnown ? unitEnd : end, unitEnd),
@@ -983,29 +1156,52 @@ function countOf(units: readonly string[], start: number, end: number, unitEnd: 
       ? GAPS.date
       : TIMES.has(unit)
         ? GAPS.time
-        : AMOUNTS.has(unit) || SIGNS[unit]
+        : isAmount(unit)
           ? GAPS.amount
           : GAPS.count;
   return { kind: 'count', units, start, end, unitEnd, gap } as const;
+}
+
+/** Tells whether a unit is one of an amount: of money, of weight, of length and the like. */
+function isAmount(unit: string): boolean {
+  return AMOUNTS.has(unit) || CURRENCIES.has(unit.replace(/^\S+ /, '')) || /\p{Sc}/u.test(unit);
 }
 
 /**
  * Finds what the words after a number say that it counts: a unit, or a word in the plural.
  *
  * @param tokens - The tokens of the text.
- * @param to - The first token after the number.
+ * @param phrase - The number.
  * @returns All that can be it among the next three words, with the token of the first, and whether
  *   that one follows the number at once.
  */
 function readUnits(
   tokens: readonly Token[],
-  to: number,
+  { to, value }: Pick<Phrase, 'to' | 'value'>,
 ): { readonly units: string[]; readonly first?: Token; readonly isNext: boolean } {
   const units: string[] = [];
   let first: Token | undefined;
   let isNext = false;
+  const isMoney = (at: number): boolean =>
+    CURRENCIES.has(tokens[at]?.low ?? '') &&
+    CLOSE.test(tokens[at]?.between ?? '.') &&
+    // "Of the twelve, three won" is no money.
+    (tokens[at]?.low !== 'won' || value >= 100);
+  let country: string | undefined;
   for (let at = to; at < to + 3; at += 1) {
     const token = tokens[at];
+    if (token && isMoney(at)) {
+      const isIn = tokens[to]?.low === 'in';
+      const isNamed = /^(?:new|hong)$/.test(tokens[to]?.low ?? '') || country !== undefined;
+      units.push(...moneyOf(CURRENCIES.get(token.low) ?? '', country));
+      return { units, first: first ?? token, isNext: isNext || at === to || isIn || isNamed };
+    }
+    if (token?.kind === 'word' && CLOSE.test(token.between) && isMoney(at + 1)) {
+      country = COUNTRIES.get(token.low);
+      if (country !== undefined || (at === to && token.low === 'in')) {
+        continue;
+      }
+    }
     const isPerCent = token?.low === 'per' && tokens[at + 1]?.low === 'cent';
     if (
       token?.kind !== 'word' ||
@@ -1042,7 +1238,7 @@ function readUnits(
  */
 function shareUnits(text: string, facts: Fact[]): void {
   const joins =
-    /^\s*(?:[-\u2013\u2014]|to|and|or)\s*(?:(?:about|around|just|only|nearly|almost|roughly|under|over)\s*)?[£$€]?$/;
+    /^\s*(?:[-\u2013\u2014]|to|and|or)\s*(?:(?:about|around|just|only|nearly|almost|roughly|under|over)\s*)?$/;
   for (const [index, left] of facts.entries()) {
     const right = facts[index + 1];
     if (left.kind !== 'count' || right?.kind !== 'count') {
@@ -1172,6 +1368,10 @@ function holds({ facts }: Source, fact: Fact): boolean {
     }
     if (fact.kind === 'share' && said.kind === 'share') {
       return fact.share === said.share;
+    }
+    if (fact.kind === 'currency') {
+      const [unit = ''] = fact.units;
+      return (said.kind === 'currency' || said.kind === 'count') && said.units.includes(unit);
     }
     return (
       fact.kind === 'date' &&
