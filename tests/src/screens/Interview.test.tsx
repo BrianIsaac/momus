@@ -1008,6 +1008,8 @@ describe('a stop that fails on its way', () => {
       expect(screen.getByRole('alert').textContent).toBe('Something went wrong. Try again.');
       expect(readPage()).not.toContain('still here');
       expect(listButtons()).toContain(title === 'Review' ? 'Finish' : 'Start my answer');
+      // Past `asking` there is no button for the voice, and the question stands to be read.
+      expect(listButtons().includes('Stop the voice')).toBe(step === 'answering');
       fake.instead = {};
       await press(title === 'Review' ? 'Finish' : 'Stop the interview');
 
@@ -1119,20 +1121,28 @@ describe('a reload in the middle', () => {
     expect(text).toContain('Question 2');
   });
 
-  it('shows the review that was written before it, and asks for no other', async () => {
-    await startInterview();
-    await startAnswer();
-    await say(REVIEW.transcript, 20_000);
-    await finishAnswer();
-    await reload();
-    await press('Go on');
-    await agree();
+  it.each(['reviewing', 'done'])(
+    'shows the review that was written before it, and asks for no other, at "%s"',
+    async (step) => {
+      await startInterview();
+      await startAnswer();
+      await say(REVIEW.transcript, 20_000);
+      await finishAnswer();
+      if (step === 'done') {
+        refuseStep('asking');
+        await press('Next question');
+        fake.instead = {};
+      }
+      await reload();
+      await press('Go on');
+      await agree();
 
-    expect(
-      screen.getByText('You stopped before saying how it ended for the builder.'),
-    ).toBeDefined();
-    expect(send.mock.calls.filter(([, init]) => readJob(init) === 'review')).toHaveLength(1);
-  });
+      expect(
+        screen.getByText('You stopped before saying how it ended for the builder.'),
+      ).toBeDefined();
+      expect(send.mock.calls.filter(([, init]) => readJob(init) === 'review')).toHaveLength(1);
+    },
+  );
 
   it.each(['Go on to the review', 'Answer again', 'Stop the interview'])(
     'finds an answer that was saved before it, and "%s" works',

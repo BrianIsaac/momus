@@ -29,6 +29,12 @@ const SOURCES: Readonly<Record<GroundedSentence['source'], string>> = {
   gap: ' (missing, for you to add)',
 };
 const LINE = '-'.repeat(40);
+/** Only an answer read back after a reload has words and no measures. */
+const TIMINGS_LOST = 'Any timings of this answer were lost when the page was loaded again.';
+const NO_TIMINGS = 'There are no words of this answer, so there are no timings.';
+/** What `BetterAnswer.tsx` says under its sentences. Here the source stands after each of them. */
+const HOW_CHECKED =
+  'After each sentence is the source it is meant to come from. momus looked there for its numbers, dates and capitalised names. It can miss some, and it checks nothing else, so read this and change what is not true.';
 
 /**
  * Writes one answer as plain text: the question, the words, the review and what could be heard.
@@ -48,7 +54,7 @@ export function writeAnswer(answer: ReportedAnswer): string {
           'Delivery',
           describeDelivery(delivery).map(({ label, sentence }) => `${label}: ${sentence}`),
         )
-      : 'Delivery\nThe timings of this answer were lost when the page was loaded again.',
+      : `Delivery\n${transcript ? TIMINGS_LOST : NO_TIMINGS}`,
   ];
   return parts.join('\n\n');
 }
@@ -87,17 +93,20 @@ function writeComments(comments: readonly Comment[]): string {
 /**
  * Writes the better answer, each sentence with its source.
  *
- * @param sentences - The sentences. A gap without brackets is a note about the whole and has no source.
+ * @param given - The sentences. A gap without brackets is a note about the whole. It has no source, so
+ *   it stands below them.
  */
-function writeBetterAnswer(sentences: readonly GroundedSentence[]): string {
+function writeBetterAnswer(given: readonly GroundedSentence[]): string {
   const heading = 'A better answer';
+  const isNote = ({ text, source }: GroundedSentence): boolean =>
+    source === 'gap' && !text.includes('[');
+  const sentences = given.filter((sentence) => !isNote(sentence));
   if (sentences.length === 0) {
     return `${heading}\nmomus could not build one from what you said.`;
   }
-  const lines = sentences.map(({ text, source }) =>
-    source === 'gap' && !text.includes('[') ? text : `${text}${SOURCES[source]}`,
-  );
-  return `${list(heading, lines)}\nmomus can miss things that are not true, so read this and change them.`;
+  const lines = sentences.map(({ text, source }) => `${text}${SOURCES[source]}`);
+  const notes = given.filter(isNote).map(({ text }) => text);
+  return [list(heading, lines), ...notes, HOW_CHECKED].join('\n');
 }
 
 /**
