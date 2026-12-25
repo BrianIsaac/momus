@@ -1441,13 +1441,15 @@ describe('the known limits of the silence', () => {
   });
 
   it.each([
-    [40, []],
-    [45, []],
-    [50, []],
+    [200, STARTS],
+    [205, STARTS],
+    [210, [5, 15, 25, 35, 45]],
+    [215, []],
+    [220, []],
   ])(
-    'are that three sounds of 20 ms with %i ms more than 200 ms of quiet between them cost the nudge at some starts: %j',
-    async (more, lost) => {
-      const apart = 220 + more;
+    'are that three sounds of 20 ms with %i ms of quiet between them cost the nudge at some starts: %j',
+    async (quiet, lost) => {
+      const apart = 20 + quiet;
       const three = [900, 900 + apart, 900 + 2 * apart].map((from) => ({ from, to: from + 20 }));
 
       expect(await listLostStarts(three)).toEqual(lost);
@@ -1467,6 +1469,23 @@ describe('the known limits of the silence', () => {
       expect(await listLostStarts(two)).toEqual(lost);
     },
   );
+
+  it('are that a knock of 100 ms, 300 ms after the last word, costs the nudge when the judge takes 1150 ms and not when it takes 400', async () => {
+    const knock = { from: 300, to: 400 };
+
+    expect(listLost(await sweep([knock], { takesMs: 400 }))).toEqual([]);
+    expect(listShownOver(await sweep([knock], { takesMs: 1_150 }))).toEqual([]);
+  });
+
+  it('are that a sound of 40 ms, 150 ms after a voice, is a click, so the nudge comes 1.2 seconds after the voice', async () => {
+    const voice = { from: 300, to: 400 };
+
+    const alone = await hearNoises([voice]);
+    const followed = await hearNoises([voice, { from: 550, to: 590 }]);
+
+    expect(alone.delayMs).toBe(1_650);
+    expect(followed.delayMs).toBe(1_650);
+  });
 
   it('are that a word is a click when less than 80 ms of it are as loud as 0.01', async () => {
     const outcomes = await sweep([{ from: 900, to: 1_050, shape: 'third', loudness: 0.025 }]);
