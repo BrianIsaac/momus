@@ -1,5 +1,5 @@
 /* Less room at the top than on other screens, so that the nudge is in sight on a phone. */
-.sample {
+.page.sample {
   padding-top: clamp(1.5rem, 6vh, 5rem);
 }
 
@@ -8,11 +8,12 @@
   overflow-wrap: anywhere;
 }
 
-.prepared p {
+/* Only what stands right in a part: the parts of the review have rules of their own. */
+.prepared > p {
   margin: 0.25rem 0 0;
 }
 
-.prepared .prepared-label {
+.prepared > .prepared-label {
   width: fit-content;
   margin: 0 0 0.5rem;
   padding: 0 0.5rem;
@@ -22,9 +23,9 @@
   font-size: 0.875rem;
 }
 
-.prepared h2 {
+.prepared > h2 {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1.5rem;
   line-height: 1.2;
 }
 
@@ -33,12 +34,16 @@
   margin-top: 0;
 }
 
-.prepared .sample-question {
+.prepared > .sample-question {
   font-size: 1.25rem;
   text-wrap: balance;
 }
 
-.prepared .sample-aside {
+.prepared > .sample-question + p {
+  margin-top: 0.75rem;
+}
+
+.prepared > .sample-aside {
   margin-top: 0.5rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;

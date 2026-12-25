@@ -161,8 +161,8 @@ function Review({ onAgain, onLeave }: { onAgain: () => void; onLeave: () => void
     <>
       <h1 tabIndex={-1}>Sample review</h1>
       <p className="lead">
-        This is what follows an answer. Here it is about a made-up person, and it was written by
-        hand.
+        This is what follows an answer. The person is made up, the comments and the better answer
+        were written by hand, and momus counted the rest.
       </p>
       <Prepared>
         <h2>The answer</h2>
