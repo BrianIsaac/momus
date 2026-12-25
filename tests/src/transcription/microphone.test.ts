@@ -63,6 +63,16 @@ describe('the microphone', () => {
     expect(onSound.mock.calls).toEqual([[FRAME]]);
   });
 
+  it('hands on the levels of 10 ms with the sound', async () => {
+    agreeTo({ microphone: true, camera: false });
+    await openMicrophone({ onSound, onLost });
+    const frame = { ...FRAME, fineLevels: [0, 0, 0.1, 0.2, 0.1] };
+
+    FakeNode.made[0]?.port.onmessage?.({ data: frame });
+
+    expect(onSound.mock.calls).toEqual([[frame]]);
+  });
+
   it('is let go when it is stopped, and says nothing more', async () => {
     agreeTo({ microphone: true, camera: false });
     const microphone = await openMicrophone({ onSound, onLost });
