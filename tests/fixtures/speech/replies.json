@@ -1,0 +1,48 @@
+{
+  "made": "Written by hand on 25 December 2026 from the schemas SubmitResponse, StatusResponse and ResultResponse of Hedra's public reference, version 3.17.8. No call was made.",
+  "submitted": {
+    "job_id": "job_00000000-0000-4000-8000-000000000001",
+    "model": "elevenlabs-v3",
+    "status": "IN_QUEUE",
+    "status_url": "/v3/jobs/job_00000000-0000-4000-8000-000000000001/status",
+    "result_url": "/v3/jobs/job_00000000-0000-4000-8000-000000000001",
+    "estimated_completion_at": null
+  },
+  "status": {
+    "job_id": "job_00000000-0000-4000-8000-000000000001",
+    "status": "IN_PROGRESS",
+    "progress": 0,
+    "estimated_completion_at": null
+  },
+  "completed": {
+    "job_id": "job_00000000-0000-4000-8000-000000000001",
+    "model": "elevenlabs-v3",
+    "status": "COMPLETED",
+    "prompt": "What have you built?",
+    "outputs": [
+      {
+        "status": "COMPLETED",
+        "asset_id": "asset_00000000-0000-4000-8000-000000000001",
+        "voice_id": null,
+        "url": "https://files.example.com/voice.mp3?signature=made-up",
+        "content_type": "audio/mpeg",
+        "width": null,
+        "height": null,
+        "duration_ms": 2000,
+        "fps": null,
+        "error": null
+      }
+    ],
+    "metrics": { "processing_time_ms": 1800 },
+    "error": null
+  },
+  "failed": {
+    "job_id": "job_00000000-0000-4000-8000-000000000001",
+    "model": "elevenlabs-v3",
+    "status": "FAILED",
+    "prompt": "What have you built?",
+    "outputs": [],
+    "metrics": null,
+    "error": { "code": "INTERNAL", "message": "An unexpected error occurred", "retryable": false }
+  }
+}

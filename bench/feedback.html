@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <title>momus - bench: feedback</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module">
+      import { startBench } from '/src/bench/feedback.tsx';
+      import { ANSWERS, RECORDED } from '/tests/fixtures/feedback/load.ts';
+
+      startBench({ answers: ANSWERS, recordings: RECORDED });
+    </script>
+  </body>
+</html>

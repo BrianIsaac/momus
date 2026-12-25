@@ -303,7 +303,7 @@ describe('no request is sent', () => {
     const { backend, secret } = await openAnswer();
 
     await expect(backend.action(api.transcription.token, { secret })).rejects.toThrow(
-      'DAILY_SPEND_CAP_CENTS',
+      'momus cannot use its paid services, because the most it may spend in a day has not been set.',
     );
 
     expect(send).not.toHaveBeenCalled();

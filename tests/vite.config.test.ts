@@ -91,7 +91,10 @@ describe('the built page', () => {
     expect(names).toEqual([
       'bench/camera.html',
       'bench/failure.html',
+      'bench/feedback.html',
+      'bench/nudges.html',
       'bench/transcription.html',
+      'bench/voice.html',
       'index.html',
     ]);
     for (const name of names) {

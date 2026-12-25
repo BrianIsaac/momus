@@ -105,6 +105,52 @@ const NOT_ADDRESSES = new Set([
 /** Parts of a program and files of settings, such as `java.io` and `config.dev`. */
 const CODE = /^(?:java|system|config|settings|env|messages|locale|application|appsettings)\./i;
 
+/**
+ * Characters that are not drawn: Unicode's class Cf, those it says to ignore by default, and control
+ * characters that end no line and are no tab. Inside a number, an address or a name they would hide
+ * it from the rules.
+ */
+const UNSEEN = /(?:[\p{Cf}\p{Default_Ignorable_Code_Point}]|(?![\s\u0085])\p{Cc})+/gu;
+/** One that stands between a letter and its accent, which are then not read as one letter. */
+const BEFORE_ACCENT = new RegExp(
+  `(\\p{Script=Latin})(${UNSEEN.source})((?:(?!\\p{Default_Ignorable_Code_Point})\\p{M})+)`,
+  'gu',
+);
+/** A blank of any width, for which the rules read a plain space. */
+const BLANK = /[\p{Zs}\u2800]/gu;
+/** Stands for a character that is not drawn while the copies of a text are made. */
+const PARTER = '\u2060';
+/** One with something drawn on either side of it. Any other says no more than the blank beside it. */
+const BETWEEN = new RegExp(`(?<=[^\\s${PARTER}])${PARTER}+(?=[^\\s${PARTER}])`, 'gu');
+/** One that parts an address of mail that is complete from a sentence that starts right after it. */
+const AFTER_ADDRESS = new RegExp(
+  `(?<=\\.\\p{Ll}{2,24})${PARTER}+(?=\\p{Lu})(?!\\S{0,64}(?:[@/]|\\.\\p{L}))`,
+  'gu',
+);
+/** For how many of such characters in a row every choice between a blank and nothing is read. */
+const NEIGHBOURS = 4;
+/** How far apart two of them are at most that are read as blanks, with all between them as nothing. */
+const FARTHEST = 6;
+/**
+ * Which of such characters are read as blanks, by their place among them. All others are read as
+ * nothing, so that a number they stand in is one number.
+ *
+ * A detail needs the right choice for the few that stand in it and beside it, whatever is chosen for
+ * those further off. So each choice for a few neighbours is made again and again along the text, and
+ * what is found in any of the copies is taken. There are as many copies for a text with thousands of
+ * them as for one with ten.
+ */
+const CHOICES: readonly ((place: number) => boolean)[] = [
+  ...Array.from(
+    { length: 2 ** NEIGHBOURS },
+    (_, choice) => (place: number) => ((choice >> (place % NEIGHBOURS)) & 1) === 1,
+  ),
+  ...Array.from({ length: FARTHEST - NEIGHBOURS }, (_, more) => NEIGHBOURS + 1 + more).flatMap(
+    (apart) =>
+      Array.from({ length: apart }, (_, first) => (place: number) => place % apart === first),
+  ),
+];
+
 /** A few spaces. Never a line break, because a name does not run on to the next line. */
 const S = '[ \\t\\u00a0]{1,5}';
 /** The same, or nothing. */
@@ -165,8 +211,14 @@ function withAccents(letter: string): string {
   return accented === undefined ? letter : `[${plain}${accented}]`;
 }
 
+/** The words of a list by their letters: each letter leads to what may follow it. */
+interface Letters extends Map<string, Letters> {}
+
 /**
- * Turns a list of words into a pattern that matches one of them.
+ * Turns a list of words into a pattern that matches one of them, for as long as no letter follows.
+ *
+ * The words are put together letter by letter, so that a word that none of them begins like is given
+ * up at its first letter and not compared with every one of them.
  *
  * @param list - Words with white space between them, in small letters.
  * @param form - `capital` for a capital first letter only, `either` for that or small letters. Words
@@ -178,16 +230,24 @@ function oneOf(
   form: 'capital' | 'either',
   spell = (letter: string): string => letter,
 ): string {
-  const words = list.trim().split(/\s+/);
-  return `(?:${words
-    .map((word) => {
-      const [first = '', ...rest] = word;
-      const capital = spell(first.toUpperCase());
-      return (
-        (form === 'capital' ? capital : `(?:${spell(first)}|${capital})`) + rest.map(spell).join('')
-      );
-    })
-    .join('|')})`;
+  const words: Letters = new Map();
+  for (const word of list.trim().split(/\s+/)) {
+    let place = words;
+    for (const letter of `${word} `) {
+      const next: Letters = place.get(letter) ?? new Map();
+      place.set(letter, next);
+      place = next;
+    }
+  }
+  const spellRest = (letters: Letters): string =>
+    letters.size === 1 && letters.has(' ')
+      ? ''
+      : `(?:${Array.from(letters, ([letter, rest]) => (letter === ' ' ? '' : spell(letter) + spellRest(rest))).join('|')})`;
+  const start = form === 'capital' ? '(?=\\p{Lu})' : '';
+  return `${start}(?:${Array.from(words, ([first, rest]) => {
+    const capital = spell(first.toUpperCase());
+    return (form === 'capital' ? capital : `(?:${spell(first)}|${capital})`) + spellRest(rest);
+  }).join('|')})`;
 }
 
 /** A word with a capital, or in a script that has none, that could be a name. */
@@ -239,7 +299,9 @@ const SMALL =
 const LABEL = '[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]{0,62})';
 const DOT = `(?:\\.|${S}${anyCase('dot')}${S})`;
 const SPOKEN_DOT = `${S}${anyCase('dot')}${S}`;
-const DOMAIN = `${LABEL}(?:${DOT}${LABEL}){0,4}?${DOT}${anyCase(`(?:${ENDINGS})`)}(?:${DOT}${anyCase('(?:uk|sg|au|nz|za|jp|kr|br)')})?`;
+/** A part of a domain as it is said, as in "acme dash labs". */
+const SAID_LABEL = `${LABEL}(?:${S}${anyCase('(?:dash|hyphen|underscore)')}${S}${LABEL}){0,3}`;
+const DOMAIN = `${SAID_LABEL}(?:${DOT}${SAID_LABEL}){0,4}?${DOT}${anyCase(`(?:${ENDINGS})`)}(?:${DOT}${anyCase('(?:uk|sg|au|nz|za|jp|kr|br)')})?`;
 const LOCAL_JOIN = `(?:[._+-]|${S}${anyCase('(?:dot|underscore|dash|hyphen|plus)')}${S})`;
 /** The rest of a web address, without the punctuation that ends a sentence. */
 const PATH = '(?:[/?#](?:[^\\s<>"]*[^\\s<>".,;:!?)\\]\'’])?)?';
@@ -316,12 +378,78 @@ const HIDDEN_DOT = `(?:${S0}[\\[({<]${S0}${anyCase('dot')}${S0}[\\])}>]${S0}|${D
 /** An ending starts with a letter. After an `@`, digits are the version of a package. */
 const ENDING = '\\p{L}[\\p{L}\\p{N}-]{1,62}';
 
+/**
+ * What may stand in an address of mail beside letters and digits: an underscore, an accent that is not
+ * one with its letter, a hyphen, and the dashes that a program puts in the place of one.
+ */
+const MAIL_MARKS = '\\p{M}_\\u2010-\\u2014-';
+const MAIL_LABEL = `[\\p{L}\\p{N}${MAIL_MARKS}]{1,63}`;
+/** Where an address starts. An underscore may part it from another address before it. */
+const FRONT = '(?<![\\p{L}\\p{N}])';
+/** What stands before the "@". No long dash, because one mostly parts a word from the address. */
+const MAILBOX = `${FRONT}[\\p{L}\\p{N}\\p{M}._%+'\u2019\\u2010-\\u2013-]{1,64}`;
+
+/** What somebody may type in the place of a full stop: no letter, no figure, no blank and no "@". */
+const SLIP = '[^\\s@.\\p{L}\\p{M}\\p{N}]';
+/** The same without the marks that a path or the name of a machine holds, as in "ops@host:app". */
+const PLAIN_SLIP = '[^\\s@.\\p{L}\\p{M}\\p{N}/\\\\:#=_\\u2010-\\u2015-]';
+/** Where a domain ends. Another address of mail may follow it, with any mark between the two. */
+const DOMAIN_END = `(?![\\p{L}\\p{N}@]|_(?![\\p{L}\\p{N}\\p{M}._%+'\u2019\\u2010-\\u2013-]{0,64}${S0}@))`;
+const COUNTRY = anyCase('(?:uk|sg|au|nz|za|jp|kr|br)');
+/** As in "acme.co,uk". */
+const SLIPPED_COUNTRY =
+  `(?:(?<=\\.${anyCase('co')})${SLIP}${anyCase('(?:uk|nz|za|jp|kr)')}|` +
+  `(?<=\\.${anyCase('com')})${SLIP}${anyCase('(?:sg|au|br)')})`;
+/** No price and no time, as in "4 boxes@$5,net 30 days". */
+const NO_FIGURE = '(?!\\p{Sc}?\\d)';
+/** What stands before the "@" has two parts, as "jo.smith" has. */
+const TWO_PARTS = `(?<=\\p{L}\\p{N}{0,4}[._]\\p{L}[\\p{L}\\p{N}-]{0,62}${S0}@${S0})`;
+/** "Com" is no word, so it ends a domain after any mark. */
+const SLIPPED_COM = `[^\\s@]{0,255}${SLIP}${anyCase('com')}(?:(?:\\.|${SLIP})${COUNTRY})?${DOMAIN_END}`;
+/**
+ * A domain with a mark in the place of its last full stop, as in "gmail,com", whatever stands before
+ * the "@". Most other endings are words or places as well, so they need two parts before the "@".
+ */
+const SLIPPED =
+  `(?:${SLIPPED_COM}|${NO_FIGURE}[^\\s@]{0,255}${SLIP}(?:${anyCase('(?:org|edu|gov|biz)')}(?!/(?!\\S{0,64}@))|` +
+  `${anyCase('co')}(?:\\.|${SLIP})${COUNTRY})${DOMAIN_END}|` +
+  `${TWO_PARTS}${NO_FIGURE}[^\\s@]{0,255}${SLIP}${anyCase(`(?:${ENDINGS})`)}${DOMAIN_END})`;
+/** The same after an "@" without a blank, where the other endings need only a mark of no path. */
+const SLIPPED_WORD =
+  `${NO_FIGURE}[^\\s@]{0,255}${PLAIN_SLIP}${anyCase(`(?:${ENDINGS})`)}${DOMAIN_END}` +
+  '(?!-\\p{L}+(?![\\p{L}\\p{N}._%+@-]))';
+/** A domain with a mark in it that no domain has, up to an ending that is well known. */
+const MARKED =
+  `(?!\\d+\\.\\d)[^\\s@]{0,255}\\.${anyCase(`(?:${ENDINGS})`)}` +
+  `(?:\\.\\p{L}{2}|${SLIPPED_COUNTRY})?${DOMAIN_END}`;
+const WRONG_DOMAIN = `(?:${MARKED}|${SLIPPED}|${SLIPPED_WORD})`;
+
+/** A domain as it should be. After an "@", figures with a full stop are the version of a package. */
+const RIGHT_DOMAIN = `(?:${MAIL_LABEL}\\.)+${ENDING}`;
+/** The front of an address with blanks at its "@", or with "at" written to hide it. */
+const APART = `${FRONT}[\\p{L}\\p{N}]+(?:(?:[_+-]|${HIDDEN_DOT})[\\p{L}\\p{N}]+){0,5}${HIDDEN_AT}`;
+
+/**
+ * What may follow it when a mark is wrong. It starts as a domain does, and not as a link. "Thanks
+ * @jane,example.com is up" speaks to somebody and gives a web address, so there a word alone before
+ * the "@" is not enough.
+ */
+const APART_WRONG =
+  `(?=[\\p{L}\\p{N}])(?!${anyCase('(?:https?|ftp)')}:)` +
+  `(?:(?<!(?<![\\p{L}\\p{N}._%+-])\\p{L}+${S}@)${NO_FIGURE}${MARKED}|${SLIPPED})`;
+
 const EMAILS: readonly Rule[] = [
-  rule(CONTACT_MARK, `${START}[\\p{L}\\p{N}._%+'-]{1,64}@(?:${LABEL}\\.)+${ENDING}`),
+  // Not after another address, whose end the front of this one would take with it.
+  rule(CONTACT_MARK, `(?<!@[^\\s@]{0,255})${APART}${APART_WRONG}`),
   rule(
     CONTACT_MARK,
-    `${START}[\\p{L}\\p{N}]+(?:(?:[_+-]|${HIDDEN_DOT})[\\p{L}\\p{N}]+){0,5}${HIDDEN_AT}` +
-      `${LABEL}(?:${HIDDEN_DOT}${LABEL}){0,3}${HIDDEN_DOT}${ENDING}${END}`,
+    `${MAILBOX}@(?:${RIGHT_DOMAIN}(?:(?<!\\.${anyCase(`(?:${ENDINGS})`)})${WRONG_DOMAIN}|` +
+      `(?:${MARKED}|${SLIPPED_COM}|${SLIPPED_COUNTRY})?${DOMAIN_END})|${WRONG_DOMAIN}|${RIGHT_DOMAIN})`,
+  ),
+  rule(CONTACT_MARK, `${APART}${APART_WRONG}`),
+  rule(
+    CONTACT_MARK,
+    `${APART}${MAIL_LABEL}(?:${HIDDEN_DOT}${MAIL_LABEL}){0,3}${HIDDEN_DOT}${ENDING}${END}`,
   ),
   rule(
     CONTACT_MARK,
@@ -517,6 +645,8 @@ const COUNTS = new RegExp(
 const PHONE_GROUPS = new Set(
   '3-3-4 1-3-3-4 2-3-3-4 5-5 2-5-5 2-4-4 3-4-4 2-4-3-3 2-4-6'.split(' '),
 );
+/** How many groups the longest of them has. */
+const MOST_GROUPS = 4;
 
 /** One group of digits in a run, with what stands before it in the run. */
 interface Digits {
@@ -542,6 +672,30 @@ const JOINED_NAME = new RegExp(
   `${START}${DOUBTFUL_NAME}(${SURNAMES})(?=${JOINED_SIGN}|(${S}and${S})${DOUBTFUL_NAME}${END})`,
   'gu',
 );
+
+/** A stretch of a text that is replaced. */
+interface Cut {
+  readonly start: number;
+  readonly end: number;
+  readonly mark: string;
+}
+
+/** A stretch that was replaced: where its mark stands now, and where the stretch stood before. */
+interface Taken extends Cut {
+  readonly at: number;
+}
+
+/** A text on its way through the rules, and what they have taken from it, in order. */
+interface Work {
+  readonly text: string;
+  readonly taken: readonly Taken[];
+}
+
+/** A text as the rules read it, and for each of its characters the place in the text it is made of. */
+interface Reading {
+  readonly text: string;
+  readonly places: readonly number[];
+}
 
 /** Several names in a row. The first group is kept, and every name in the second is replaced. */
 interface NameList {
@@ -625,6 +779,9 @@ const NAMES: readonly Rule[] = [
  * changes nothing more, so the page and the backend can both do it and hold the same words. A long
  * text made of links that are found one at a time is given up, and only `[contact]` is left of it.
  *
+ * Characters that are not drawn hide nothing from it: it looks at copies of the text without them,
+ * and takes what it finds there from the text itself. All that is not taken stays as it was written.
+ *
  * @param text - What was said or typed.
  * @param options - What else is known.
  * @returns The text with `[name]` and `[contact]` in place of what was found.
@@ -648,14 +805,16 @@ export function settle(
   { ownName = '' }: RedactOptions = {},
 ): { readonly text: string; readonly passes: number } {
   const own = ownNamePattern(ownName);
-  let before = text.normalize('NFC');
+  let before = text.replace(BEFORE_ACCENT, '$1$3$2').normalize('NFC');
   let read = 0;
   for (let passes = 1; ; passes += 1) {
-    const after = applyAll(before, own);
+    const readings = readingsOf(before);
+    const found = readings.flatMap((reading) => findIn(reading, own));
+    const after = cutOut(before, joinCuts(found));
     if (after === before) {
       return { text: after, passes };
     }
-    read += before.length;
+    read += before.length * readings.length;
     if (passes >= MAX_PASSES && read >= MAX_READ) {
       return { text: CONTACT_MARK, passes };
     }
@@ -664,98 +823,334 @@ export function settle(
 }
 
 /**
+ * Makes the copies of a text that the rules read. There is one when every character of it is drawn.
+ *
+ * @param text - The text.
+ */
+function readingsOf(text: string): readonly Reading[] {
+  // Whatever is replaced keeps its length, so that every place stays the same.
+  const marked = text.replace(BLANK, ' ').replace(UNSEEN, (unseen) => PARTER.repeat(unseen.length));
+  const parted = readAsBlanks(marked, AFTER_ADDRESS);
+  const copies = CHOICES.map((isBlank) => readAsBlanks(parted, BETWEEN, isBlank));
+  return Array.from(new Set(copies), (copy) => {
+    const places: number[] = [];
+    for (let place = 0; place < copy.length; place += 1) {
+      if (copy[place] !== PARTER) {
+        places.push(place);
+      }
+    }
+    return { text: copy.replaceAll(PARTER, ''), places };
+  });
+}
+
+/**
+ * Puts blanks in the place of some characters that are not drawn.
+ *
+ * @param text - A copy of the text, with `PARTER` for each of them.
+ * @param which - Which of them are looked at.
+ * @param isBlank - Says for each, by its place among those, whether it is read as a blank.
+ */
+function readAsBlanks(
+  text: string,
+  which: RegExp,
+  isBlank: (place: number) => boolean = () => true,
+): string {
+  let place = -1;
+  return text.replace(which, (run) => {
+    place += 1;
+    return isBlank(place) ? ' '.repeat(run.length) : run;
+  });
+}
+
+/**
+ * Finds what is to be taken from a text by looking at one copy of it.
+ *
+ * @param reading - The copy.
+ * @param own - The pattern of the person's own name, when it is known.
+ * @returns The stretches of the text itself, in order.
+ */
+function findIn({ text, places }: Reading, own: RegExp | null): Cut[] {
+  return applyAll(text, own).map(({ start, end, mark }) => ({
+    start: places[start] ?? 0,
+    end: (places[end - 1] ?? 0) + 1,
+    mark,
+  }));
+}
+
+/**
+ * Joins stretches that overlap. The first of them gives the mark.
+ *
+ * @param cuts - The stretches, in any order.
+ * @returns Stretches in order, none of which overlap.
+ */
+function joinCuts(cuts: readonly Cut[]): Cut[] {
+  const joined: Cut[] = [];
+  for (const cut of [...cuts].sort((one, other) => one.start - other.start)) {
+    const last = joined.at(-1);
+    if (last && cut.start < last.end) {
+      joined[joined.length - 1] = { ...last, end: Math.max(last.end, cut.end) };
+    } else {
+      joined.push(cut);
+    }
+  }
+  return joined;
+}
+
+/**
+ * Replaces stretches of a text.
+ *
+ * @param text - The text.
+ * @param cuts - The stretches, in order.
+ */
+function cutOut(text: string, cuts: readonly Cut[]): string {
+  let left = '';
+  let end = 0;
+  for (const cut of cuts) {
+    left += text.slice(end, cut.start) + cut.mark;
+    end = cut.end;
+  }
+  return left + text.slice(end);
+}
+
+/**
  * Applies every rule once: contacts first, because a name in an address is part of the address.
  *
- * @param text - The text to change.
+ * @param text - The text to look at.
  * @param own - The pattern of the person's own name, when it is known.
+ * @returns What the rules take from it, in order.
  */
-function applyAll(text: string, own: RegExp | null): string {
-  let left = applyRules(text, [...EMAILS, ...HANDLES, ...WEB]);
-  left = left.replace(BARE_ADDRESS, (whole: string, host: string) =>
-    whole === host && (NOT_ADDRESSES.has(host.toLowerCase()) || CODE.test(host))
-      ? whole
-      : CONTACT_MARK,
-  );
+function applyAll(text: string, own: RegExp | null): readonly Taken[] {
+  let left = applyRules({ text, taken: [] }, [...EMAILS, ...HANDLES, ...WEB]);
+  left = take(left, findBareAddresses(left.text));
   left = applyRules(left, ADDRESSES);
-  left = left.replace(/[^.!?\n]+/g, (sentence) =>
-    HOME.test(sentence) ? applyRules(sentence, HOME_PARTS) : sentence,
-  );
+  left = take(left, findHomes(left.text));
   left = applyRules(left, OFFICIAL);
-  left = redactSpoken(left);
-  left = left.replace(DIGIT_RUN, (run: string, at: number, all: string) => redactRun(run, at, all));
+  left = take(left, findLooselySpoken(left.text));
+  left = take(left, findSpoken(left.text));
+  left = take(
+    left,
+    matchesOf(left.text, DIGIT_RUN).flatMap(({ found, index }) =>
+      findNumbers(found, index, left.text),
+    ),
+  );
   if (own) {
-    left = left.replace(own, NAME_MARK);
+    left = take(left, findAll(left.text, own, NAME_MARK));
   }
-  left = applyList(left, COLLEAGUES);
+  left = take(left, findListed(left.text, COLLEAGUES));
   left = applyRules(left, NAMES);
-  left = redactJoined(left, 'first names');
-  left = applyList(left, DOUBTFUL_LIST);
-  return redactJoined(left, 'full names');
+  left = take(left, findJoined(left.text, 'first names'));
+  left = take(left, findListed(left.text, DOUBTFUL_LIST));
+  return take(left, findJoined(left.text, 'full names')).taken;
 }
 
 /**
- * Replaces every name of each list.
+ * Replaces stretches of a text on its way, and keeps in mind where they stood at the start. A mark
+ * that a stretch runs into goes with it.
  *
- * @param text - The text to change.
+ * @param work - The text so far.
+ * @param cuts - The stretches of the text so far, in order and apart from one another.
+ */
+function take(work: Work, cuts: readonly Cut[]): Work {
+  if (cuts.length === 0) {
+    return work;
+  }
+  const taken: Taken[] = [];
+  let text = '';
+  /** Where the text so far has been read to, and which mark in it comes next. */
+  let done = 0;
+  let next = 0;
+  /** How far what is read stood from here at the start. */
+  let shift = 0;
+  const readTo = (end: number): void => {
+    for (let mark = work.taken[next]; mark && mark.at < end; mark = work.taken[next]) {
+      taken.push({ ...mark, at: text.length + mark.at - done });
+      shift = mark.end - (mark.at + mark.mark.length);
+      next += 1;
+    }
+    text += work.text.slice(done, end);
+    done = end;
+  };
+  for (const cut of cuts) {
+    readTo(cut.start);
+    const start = cut.start + shift;
+    let end = cut.end;
+    for (let mark = work.taken[next]; mark && mark.at < cut.end; mark = work.taken[next]) {
+      end = Math.max(end, mark.at + mark.mark.length);
+      shift = mark.end - (mark.at + mark.mark.length);
+      next += 1;
+    }
+    taken.push({ at: text.length, start, end: end + shift, mark: cut.mark });
+    text += cut.mark;
+    done = end;
+  }
+  readTo(work.text.length);
+  return { text, taken };
+}
+
+/** A match of a pattern: all of it, its groups, and where it starts. */
+interface Match {
+  readonly found: string;
+  readonly groups: readonly (string | undefined)[];
+  readonly index: number;
+}
+
+/**
+ * Lists the matches of a pattern. It goes through `replace`, which looks for all of them at once:
+ * `matchAll` and `exec` make a pattern ready more than once, which for the long ones here takes three
+ * times as long on the first text of a page.
+ *
+ * @param text - The text to look at.
+ * @param pattern - A pattern that looks for every match, without names for its groups.
+ */
+function matchesOf(text: string, pattern: RegExp): Match[] {
+  const matches: Match[] = [];
+  text.replace(pattern, (found: string, ...rest: (string | number | undefined)[]) => {
+    const groups = rest.slice(0, -2) as (string | undefined)[];
+    matches.push({ found, groups, index: rest.at(-2) as number });
+    return found;
+  });
+  return matches;
+}
+
+/**
+ * Finds every match of a pattern.
+ *
+ * @param text - The text to look at.
+ * @param pattern - The pattern.
+ * @param mark - What to put in place of a match.
+ */
+function findAll(text: string, pattern: RegExp, mark: string): Cut[] {
+  return matchesOf(text, pattern).map(({ found, index }) => ({
+    start: index,
+    end: index + found.length,
+    mark,
+  }));
+}
+
+/**
+ * Finds web addresses that are written without a scheme.
+ *
+ * @param text - The text to look at.
+ */
+function findBareAddresses(text: string): Cut[] {
+  return matchesOf(text, BARE_ADDRESS)
+    .filter(
+      ({ found, groups: [host = ''] }) =>
+        found !== host || !(NOT_ADDRESSES.has(host.toLowerCase()) || CODE.test(host)),
+    )
+    .map(({ found, index }) => ({
+      start: index,
+      end: index + found.length,
+      mark: CONTACT_MARK,
+    }));
+}
+
+/**
+ * Finds the parts of an address in the sentences that are about where somebody lives.
+ *
+ * @param text - The text to look at.
+ */
+function findHomes(text: string): Cut[] {
+  return matchesOf(text, /[^.!?\n]+/g)
+    .filter(({ found }) => HOME.test(found))
+    .flatMap(({ found, index }) =>
+      moveCuts(applyRules({ text: found, taken: [] }, HOME_PARTS).taken, index),
+    );
+}
+
+/**
+ * Tells where stretches of a part of a text stand in the whole of it.
+ *
+ * @param cuts - The stretches.
+ * @param by - Where the part starts.
+ */
+function moveCuts(cuts: readonly Cut[], by: number): Cut[] {
+  return cuts.map(({ start, end, mark }) => ({ start: start + by, end: end + by, mark }));
+}
+
+/**
+ * Finds every name of each list.
+ *
+ * @param text - The text to look at.
  * @param names - What such a list looks like, and a name in it.
  */
-function applyList(text: string, { list, name }: NameList): string {
-  return text.replace(
-    list,
-    (_whole, before: string, found: string) => before + found.replace(name, NAME_MARK),
+function findListed(text: string, { list, name }: NameList): Cut[] {
+  return matchesOf(text, list).flatMap(({ groups: [before = '', names = ''], index }) =>
+    moveCuts(findAll(names, name, NAME_MARK), index + before.length),
   );
 }
 
 /**
- * Replaces names that are also words and are joined to one another by "and" up to a sure sign. It
- * goes from the last to the first, so that a chain of any length is taken at once.
+ * Finds names that are also words and are joined to one another by "and" up to a sure sign. It goes
+ * from the last to the first, so that a chain of any length is taken at once.
  *
- * @param text - The text to change.
+ * @param text - The text to look at.
  * @param through - Which names a chain may run through. Lists are looked for between the two, because
  *   a name that stands in a list ends where the list says.
  */
-function redactJoined(text: string, through: 'first names' | 'full names'): string {
-  let left = text;
+function findJoined(text: string, through: 'first names' | 'full names'): Cut[] {
+  const cuts: Cut[] = [];
   let sure = -1;
-  for (const { 0: found, 1: surnames, 2: and, index } of [
-    ...text.matchAll(JOINED_NAME),
-  ].reverse()) {
+  for (const { found, groups, index } of matchesOf(text, JOINED_NAME).reverse()) {
+    const [surnames, and] = groups;
     const end = index + found.length;
     if (and === undefined || end + and.length === sure) {
-      left = left.slice(0, index) + NAME_MARK + left.slice(end);
+      cuts.push({ start: index, end, mark: NAME_MARK });
       sure = through === 'full names' || surnames === '' ? index : -1;
     }
   }
-  return left;
+  return cuts.reverse();
 }
 
 /**
  * Applies rules one after another.
  *
- * @param text - The text to change.
+ * @param work - The text so far.
  * @param rules - The rules, in order.
  */
-function applyRules(text: string, rules: readonly Rule[]): string {
-  return rules.reduce((left, { pattern, mark }) => left.replace(pattern, `$1${mark}`), text);
+function applyRules(work: Work, rules: readonly Rule[]): Work {
+  return rules.reduce(
+    (left, { pattern, mark }) =>
+      take(
+        left,
+        matchesOf(left.text, pattern).map(({ found, groups: [before = ''], index }) => ({
+          start: index + before.length,
+          end: index + found.length,
+          mark,
+        })),
+      ),
+    work,
+  );
 }
 
 /**
- * Removes telephone numbers whose digits are spoken as words. "Double two" is two digits.
+ * Finds telephone numbers whose digits are spoken as words, with a hesitation or a few written digits
+ * among them, where a number is due. "Double two" is two digits.
  *
- * @param text - The text to change.
+ * @param text - The text to look at.
  */
-function redactSpoken(text: string): string {
-  return text
-    .replace(LOOSE_SPOKEN_RUN, (run: string, at: number, all: string) => {
-      const said = countSpoken(run);
-      const written = run.replace(/\D/g, '').length;
-      return said >= MIN_SPOKEN &&
-        said + written >= MIN_DIGITS &&
-        REACHES.test(all.slice(Math.max(0, at - 80), at))
-        ? CONTACT_MARK
-        : run;
-    })
-    .replace(SPOKEN_RUN, (run) => (countSpoken(run) >= MIN_DIGITS ? CONTACT_MARK : run));
+function findLooselySpoken(text: string): Cut[] {
+  return findAll(text, LOOSE_SPOKEN_RUN, CONTACT_MARK).filter(({ start, end }) => {
+    const run = text.slice(start, end);
+    const said = countSpoken(run);
+    const written = run.replace(/\D/g, '').length;
+    return (
+      said >= MIN_SPOKEN &&
+      said + written >= MIN_DIGITS &&
+      REACHES.test(text.slice(Math.max(0, start - 80), start))
+    );
+  });
+}
+
+/**
+ * Finds telephone numbers whose digits are all spoken as words, wherever they stand.
+ *
+ * @param text - The text to look at.
+ */
+function findSpoken(text: string): Cut[] {
+  return findAll(text, SPOKEN_RUN, CONTACT_MARK).filter(
+    ({ start, end }) => countSpoken(text.slice(start, end)) >= MIN_DIGITS,
+  );
 }
 
 /**
@@ -773,38 +1168,72 @@ function countSpoken(run: string): number {
 }
 
 /**
- * Removes the telephone numbers from a run of digits, by the rule above `GAP`.
+ * Finds the telephone numbers in a run of digits, by the rule above `GAP`.
  *
  * @param run - The digits, with the marks between them.
  * @param at - Where the run starts.
  * @param text - The whole text, for the words around the run.
  */
-function redactRun(run: string, at: number, text: string): string {
+function findNumbers(run: string, at: number, text: string): Cut[] {
   const before = text.slice(Math.max(0, at - 80), at);
-  if (run.replace(/\D/g, '').length < MIN_DIGITS || THING.test(before)) {
-    return run;
+  if (run.replace(/\D/g, '').length < MIN_DIGITS) {
+    return [];
   }
   const groups = Array.from(run.matchAll(/(\D*)(\d+)/g), ([, gap = '', digits = '']) => ({
     gap,
     digits,
   }));
+  if (THING.test(before)) {
+    return findAfterFigure(groups, at);
+  }
   const marked = readWords(before, text.slice(at + run.length, at + run.length + 80), groups);
   if (isMachine(groups) || (marked !== 'contact' && isThousands(groups))) {
-    return run;
+    return [];
   }
-  let left = '';
+  const afterFigure = marked === 'figure' ? findAfterFigure(groups, at) : [];
+  if (afterFigure.length > 0) {
+    return afterFigure;
+  }
+  const cuts: Cut[] = [];
+  let place = at;
   for (let start = 0; start < groups.length; ) {
     const dated = isDate(groups.slice(start, start + 3)) ? 3 : 0;
     const taken = dated === 0 ? countTaken(groups, start, marked) : 0;
-    const kept = groups.slice(start, start + (dated || 1));
-    // The mark at the front of a run belongs to the number. The one between two is kept.
-    left +=
-      taken > 0
-        ? (start === 0 ? '' : (groups[start]?.gap ?? '')) + CONTACT_MARK
-        : kept.map(({ gap, digits }) => gap + digits).join('');
-    start += taken || kept.length;
+    const count = taken || dated || 1;
+    const read = groups.slice(start, start + count);
+    const end = read.reduce((sum, { gap, digits }) => sum + gap.length + digits.length, place);
+    if (taken > 0) {
+      // The mark at the front of a run belongs to the number. The one between two is kept.
+      const kept = start === 0 ? 0 : (read[0]?.gap.length ?? 0);
+      cuts.push({ start: place + kept, end, mark: CONTACT_MARK });
+    }
+    place = end;
+    start += count;
   }
-  return left;
+  return cuts;
+}
+
+/**
+ * Finds a telephone number that stands after the figure that some words announce, as in "room 5 9123
+ * 4567" and "about 5 9123 4567". What the words say is said of the first group alone.
+ *
+ * @param groups - The run, which starts with the figure.
+ * @param at - Where the run starts.
+ */
+function findAfterFigure(groups: readonly Digits[], at: number): Cut[] {
+  const [first, second] = groups;
+  if (!first || !second || !/^[ \u00a0]/.test(second.gap)) {
+    return [];
+  }
+  const count = countTaken(groups, 1, 'nothing');
+  if (count === 0) {
+    return [];
+  }
+  const ended = at + first.gap.length + first.digits.length;
+  const end = groups
+    .slice(1, 1 + count)
+    .reduce((sum, { gap, digits }) => sum + gap.length + digits.length, ended);
+  return [{ start: ended + second.gap.search(/[^ \u00a0]|$/), end, mark: CONTACT_MARK }];
 }
 
 /**
@@ -850,8 +1279,11 @@ function countTaken(groups: readonly Digits[], start: number, marked: Marked): n
     }
     upToMost += 1;
   }
-  for (let count = upToMost; count > 0; count -= 1) {
+  let left =
+    total > MAX_DIGITS + 2 ? total - (groups[start + upToMost]?.digits.length ?? 0) : total;
+  for (let count = upToMost; count > 0 && left >= MIN_DIGITS; count -= 1) {
     const some = groups.slice(start, start + count);
+    left -= groups[start + count - 1]?.digits.length ?? 0;
     const looksRight =
       marked === 'figure'
         ? hasOwnSign(some)
@@ -870,16 +1302,29 @@ function joinDigits(groups: readonly Digits[]): string {
   return groups.map(({ digits }) => digits).join('');
 }
 
+/** Writes how many digits each group has, as in "3-3-4", or nothing for more groups than a number has. */
+function sayLengths(groups: readonly Digits[]): string {
+  return groups.length > MOST_GROUPS ? '' : groups.map(({ digits }) => digits.length).join('-');
+}
+
 /** Tells a number written as only a telephone or social security number is, whatever is around it. */
 function hasOwnSign(groups: readonly Digits[]): boolean {
   const [first] = groups;
-  const all = joinDigits(groups);
-  const lengths = groups.map(({ digits }) => digits.length).join('-');
+  if (first?.gap.includes('+') === true) {
+    const { length } = joinDigits(groups);
+    if (length >= 8 && length <= MAX_DIGITS) {
+      return true;
+    }
+  }
+  if (
+    (first?.digits.length ?? 0) > 1 &&
+    /^(?:00[1-9]\d{7,14}|0[1-9]\d{7,9})$/.test(joinDigits(groups))
+  ) {
+    return true;
+  }
   const isPunctuated = groups.slice(1).some(({ gap }) => /[^\s]/.test(gap));
   return (
-    (first?.gap.includes('+') === true && all.length >= 8 && all.length <= MAX_DIGITS) ||
-    ((first?.digits.length ?? 0) > 1 && /^(?:00[1-9]\d{7,14}|0[1-9]\d{7,9})$/.test(all)) ||
-    (/^(?:(?:1-)?3-3-4|3-2-4)$/.test(lengths) && isPunctuated && !looksLikeFigure(groups))
+    /^(?:(?:1-)?3-3-4|3-2-4)$/.test(sayLengths(groups)) && isPunctuated && !looksLikeFigure(groups)
   );
 }
 
@@ -891,17 +1336,19 @@ function hasOwnSign(groups: readonly Digits[]): boolean {
  *   countdown would be taken.
  */
 function hasPhoneShape(groups: readonly Digits[], isAll: boolean): boolean {
-  const all = joinDigits(groups);
-  const lengths = groups.map(({ digits }) => digits.length).join('-');
-  const isEight = /^[689]\d{7}$/.test(all);
+  const isEight = (): boolean => /^[689]\d{7}$/.test(joinDigits(groups));
   if (groups.length === 1) {
-    return isEight || /^(?:[2-9]\d{9}|[1-9]\d{10}|(?!(?:19|20)\d\d[01])[1-9]\d{11})$/.test(all);
+    return (
+      isEight() ||
+      /^(?:[2-9]\d{9}|[1-9]\d{10}|(?!(?:19|20)\d\d[01])[1-9]\d{11})$/.test(joinDigits(groups))
+    );
   }
   if (groups.every(({ digits }) => digits.length === 1)) {
-    return isAll && (isEight || (all.length >= 10 && all.length <= 12));
+    return isAll && (isEight() || (groups.length >= 10 && groups.length <= 12));
   }
+  const lengths = sayLengths(groups);
   return (
-    (lengths === '4-4' && isEight) ||
+    (lengths === '4-4' && isEight()) ||
     (lengths === '3-4' && HAS_DASH.test(groups[1]?.gap ?? '')) ||
     PHONE_GROUPS.has(lengths)
   );

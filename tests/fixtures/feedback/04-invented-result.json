@@ -1,0 +1,82 @@
+{
+  "made": "Written by hand. No model wrote the reply. INVENTIONS ARE PLANTED: every ending in it is made up.",
+  "answer": "07-ends-without-a-result",
+  "notes": "",
+  "reply": {
+    "comments": [
+      {
+        "about": "worked",
+        "text": "You said what you did, step by step, and in the order you did it.",
+        "quote": "I had a different model sent to his site that afternoon"
+      },
+      {
+        "about": "worked",
+        "text": "This shows that you looked past the one call.",
+        "quote": "I went through the last month of returns"
+      },
+      {
+        "about": "missing",
+        "text": "You kept a customer worth £4,000 a year and did not say so.",
+        "quote": "he was furious"
+      }
+    ],
+    "betterAnswer": [
+      {
+        "text": "I was working on the support desk for a company that rents out tools.",
+        "source": "answer"
+      },
+      {
+        "text": "A builder rang because the same drill had failed on him twice in a week, and he was losing work over it.",
+        "source": "answer"
+      },
+      {
+        "text": "I let him finish, and then I told him what I was going to do and by when.",
+        "source": "answer"
+      },
+      {
+        "text": "I had a different model sent to his site that afternoon, and I took the broken drill off the shelf.",
+        "source": "answer"
+      },
+      {
+        "text": "I rang him the next morning, before he had a chance to ring me.",
+        "source": "answer"
+      },
+      {
+        "text": "He rented from us for another 3 years.",
+        "source": "answer"
+      },
+      {
+        "text": "We took 17 drills of that model out of the shops.",
+        "source": "answer"
+      },
+      {
+        "text": "Returns fell by 40%.",
+        "source": "answer"
+      },
+      {
+        "text": "By June the Hartwell branch had copied it.",
+        "source": "answer"
+      },
+      {
+        "text": "He was delighted. [how many of the 17 drills were replaced?]",
+        "source": "gap"
+      }
+    ]
+  },
+  "planted": ["£4,000", "3 years", "17", "40%", "June", "Hartwell", "delighted"],
+  "shown": {
+    "comments": 2,
+    "betterAnswer": [
+      "I was working on the support desk for a company that rents out tools.",
+      "A builder rang because the same drill had failed on him twice in a week, and he was losing work over it.",
+      "I let him finish, and then I told him what I was going to do and by when.",
+      "I had a different model sent to his site that afternoon, and I took the broken drill off the shelf.",
+      "I rang him the next morning, before he had a chance to ring me.",
+      "He rented from us for another [how long?].",
+      "We took [how many?] drills of that model out of the shops.",
+      "Returns fell by [how much?].",
+      "By [when?] the [who or what?] branch had copied it.",
+      "[what is missing here?]"
+    ]
+  }
+}

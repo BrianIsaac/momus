@@ -1,5 +1,5 @@
 import { ConvexError, v } from 'convex/values';
-import { parseQuestions, type NewQuestion, UnreadableReply } from '../shared/questions/parse';
+import { type NewQuestion, parseQuestions } from '../shared/questions/parse';
 import {
   buildInstructions,
   MAX_POST_LENGTH,
@@ -12,7 +12,6 @@ import { readJobPost } from './lib/firecrawl';
 import { hedraText, TextFailure, type TextRequest } from './lib/hedraText';
 import { requireSession } from './lib/owner';
 import { toRedacted } from './lib/redacted';
-import { ProviderFailure, reportFailedCall } from './lib/report';
 import { questionFields, round, service } from './schema';
 import { LIMITS } from './spend';
 
@@ -26,12 +25,12 @@ const WAIT_MS = 30_000;
 /** What a person can do once both calls are used. The set-up screen keeps what was filled in. */
 const START_AGAIN = 'has no try left. Press Start again. What you filled in stays in this tab.';
 /**
- * Every character of Unicode's class Cf is taken out of the post and the company, because such a
- * character can hide a number from `redact`. Most take no room on the page, but taking them out can
- * change what is seen: an emoji or a flag that they hold together falls apart, letters in Persian
- * and some Indic scripts join differently, text that mixes left-to-right and right-to-left can
- * reorder, and a few such characters are signs that show (the Arabic number sign). The stored post
- * and the quotes are the changed text.
+ * Only class Cf is taken out of the post and the company, so U+034F, U+FE0F and U+3164 are still
+ * sent. They are redacted before that, because such a character can part a number from a word. Most
+ * take no room on the page, but taking them out can change what is seen: an emoji or a flag that
+ * they hold together falls apart, letters in Persian and some Indic scripts join differently, text
+ * that mixes left-to-right and right-to-left can reorder, and a few such characters are signs that
+ * show (the Arabic number sign). The stored post and the quotes are the changed text.
  */
 const UNSEEN = /\p{Cf}/gu;
 
@@ -77,8 +76,10 @@ export const writeQuestions = action({
   handler: async (ctx, args): Promise<null> => {
     const session = await ctx.runQuery(internal.prepare.open, { secret: args.secret });
     refuseLongText(args);
-    const post = toRedacted(args.post.replace(UNSEEN, '').trim());
-    const company = toRedacted(args.company.replace(UNSEEN, '').replace(/\s+/g, ' ').trim());
+    const post = toRedacted(toRedacted(args.post).replace(UNSEEN, '').trim());
+    const company = toRedacted(
+      toRedacted(args.company).replace(UNSEEN, '').replace(/\s+/g, ' ').trim(),
+    );
     if (post.length < MIN_POST_LENGTH) {
       throw new ConvexError('That is too short for a job post. Paste the whole text.');
     }
@@ -152,6 +153,8 @@ export const keep = internalMutation({
       ...(company !== '' && { company }),
       ...(facts !== '' && { facts }),
     });
+    // Planned and not run here, so that a fault in it cannot take the questions back.
+    await ctx.scheduler.runAfter(0, internal.voice.start, { session });
     return null;
   },
 });
@@ -199,34 +202,23 @@ async function askForQuestions(
 ): Promise<NewQuestion[]> {
   const hasTryLeft = (): Promise<boolean> =>
     ctx.runQuery(internal.prepare.hasCallLeft, request.job);
-  const ask = async (): Promise<NewQuestion[]> => {
-    const reply = await hedraText(ctx, request);
-    try {
-      return parseQuestions(reply, { post, instructions: request.instructions });
-    } catch (error) {
-      if (error instanceof UnreadableReply) {
-        // The call itself went well and is settled, so `paidCall` has nothing to report.
-        await reportFailedCall(
-          request.job.service,
-          new ProviderFailure('Hedra', 'unreadable', null),
-        );
-      }
-      throw error;
-    }
-  };
+  const ask = (): Promise<NewQuestion[]> =>
+    hedraText(ctx, request, (reply) =>
+      parseQuestions(reply, { post, instructions: request.instructions }),
+    );
   if (!(await hasTryLeft())) {
     throw new ConvexError(`This interview ${START_AGAIN}`);
   }
   let questions: NewQuestion[];
   try {
     questions = await ask().catch(async (error: unknown) => {
-      if (isUnreadable(error) && (await hasTryLeft())) {
+      if (error instanceof TextFailure && error.kind === 'unreadable' && (await hasTryLeft())) {
         return await ask();
       }
       throw error;
     });
   } catch (error) {
-    if (error instanceof TextFailure || error instanceof UnreadableReply) {
+    if (error instanceof TextFailure) {
       console.error(error.message);
       throw new ConvexError(
         (await hasTryLeft())
@@ -244,16 +236,4 @@ async function askForQuestions(
     );
   }
   return questions;
-}
-
-/**
- * Tells whether a call was answered with something that is no list of questions.
- *
- * @param error - What was thrown.
- */
-function isUnreadable(error: unknown): boolean {
-  return (
-    error instanceof UnreadableReply ||
-    (error instanceof TextFailure && error.kind === 'unreadable')
-  );
 }

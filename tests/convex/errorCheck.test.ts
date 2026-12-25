@@ -45,7 +45,7 @@ describe('errorCheck.run', () => {
     vi.stubEnv('SENTRY_DSN', 'https://abc123@o1.ingest.example.com/42');
     vi.stubEnv('DAILY_SPEND_CAP_CENTS', '');
     await expect(backend.action(internal.errorCheck.run, {})).rejects.toThrow(
-      'DAILY_SPEND_CAP_CENTS',
+      'momus cannot use its paid services, because the most it may spend in a day has not been set.',
     );
 
     expect(send).not.toHaveBeenCalled();
