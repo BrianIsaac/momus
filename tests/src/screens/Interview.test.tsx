@@ -1182,7 +1182,7 @@ describe('a step that fails once the person can type', () => {
 
   it.each(
     ANSWERS.flatMap((answer) =>
-      FAILURES.map((failure) => [answer[0], failure[0], answer, failure]),
+      FAILURES.map((failure) => [answer[0], failure[0], answer, failure] as const),
     ),
   )(
     'is told of an answer that was %s, when what fails is %s',
