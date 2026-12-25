@@ -82,7 +82,7 @@ pnpm exec convex env list --names-only --prod
 1. [Import the repository](https://vercel.com/new) as a new project. `vercel.json` gives the build
    command, the output folder, the fallback and the headers, so change none of them in the
    dashboard.
-2. Under Environment Variables, add `CONVEX_DEPLOY_KEY` for **Production only**, and
+2. Under Environment Variables, add `CONVEX_DEPLOY_KEY` for **Production only** and as a Secret, and
    `VITE_SENTRY_DSN` for Production.
 3. On the same page, allow access to the system environment variables, so that a report names its
    release ([documentation](https://vercel.com/docs/environment-variables/system-environment-variables)).

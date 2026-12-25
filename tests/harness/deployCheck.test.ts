@@ -341,8 +341,8 @@ describe('deployCheck', () => {
   it.each([
     ['script-src', "script-src 'self'", "script-src 'self' 'unsafe-inline'"],
     ['default-src', "default-src 'none'; ", ''],
-    ['connect-src', "connect-src 'self'", "connect-src 'self' https://elsewhere.example.com"],
-    ['connect-src', "connect-src 'self'", "connect-src 'self' https://sentry.io.example.com"],
+    ['connect-src', '; form-action', ' https://elsewhere.example.com; form-action'],
+    ['connect-src', '; form-action', ' https://sentry.io.example.com; form-action'],
     ['connect-src', "connect-src 'self'", 'connect-src * https://o1.ingest.sentry.io'],
     ['img-src', "img-src 'self'", 'img-src *'],
   ])('fails a page whose policy differs in %s', async (part, from, to) => {
