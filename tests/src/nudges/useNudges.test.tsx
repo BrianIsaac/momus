@@ -289,6 +289,9 @@ function enter({ sounds, level, seed }: Room): () => number {
   };
 }
 
+/** How high the tones are that go through the code of the audio thread, or that they are bursts of noise. */
+type Pitch = number | 'a burst';
+
 /** An answer to play, and how the transcriber hears it. */
 interface Play {
   readonly words: readonly Word[];
@@ -298,6 +301,7 @@ interface Play {
   readonly deliveries?: readonly { readonly at: number; readonly count: number }[];
   /** With a room, every sound goes through the code of the audio thread as a tone in its noise. */
   readonly room?: Room | undefined;
+  readonly pitch?: Pitch | undefined;
 }
 
 /**
@@ -391,10 +395,17 @@ async function openPage(asks: readonly Part[] = ALL_PARTS, ownName?: string) {
      *
      * @param play - The answer.
      */
-    async play({ words, until, noises = [], deliveries = planDeliveries(words), room }: Play) {
+    async play({
+      words,
+      until,
+      noises = [],
+      deliveries = planDeliveries(words),
+      room,
+      pitch,
+    }: Play) {
       const loud = [...words.map(({ start, end }) => ({ from: start, to: end })), ...noises];
       const waiting = deliveries.filter(({ at }) => at > page.clock);
-      const frames = room ? await measureIn(room, loud, page.clock, until) : [];
+      const frames = room ? await measureIn(room, loud, page.clock, until, pitch) : [];
       const from = page.clock;
       while (page.clock < until) {
         const frame = frames[(page.clock - from) / SOUND_MS];
@@ -545,7 +556,7 @@ let sent: Frame[] = [];
  *
  * @param noises - When they begin and end, how loud they are and how their loudness goes.
  * @param until - How long to listen.
- * @param pitch - How high they are.
+ * @param pitch - How high they are. A burst is the noise of every pitch alike, and always the same one.
  * @param rate - How many samples a second the device gives.
  * @param room - Gives the next sample of what else is heard.
  * @returns What it says of every 50 ms.
@@ -553,7 +564,7 @@ let sent: Frame[] = [];
 async function measure(
   noises: readonly Noise[],
   until: number,
-  pitch = 440,
+  pitch: Pitch = 440,
   rate = 48_000,
   room = () => 0,
 ): Promise<Frame[]> {
@@ -573,14 +584,17 @@ async function measure(
   }
   const Made = Worklet ?? expect.fail('nothing was registered');
   const made = new Made();
+  const burst = enter({ sounds: 'white', level: 1, seed: Math.round(noises[0]?.from ?? 0) });
   sent = [];
   for (let first = 0; first < (until / 1_000) * rate; first += block) {
     const endsAt = ((first + block) / rate) * 1_000;
     const near = noises.filter(({ from, to }) => from < endsAt && to > (first / rate) * 1_000);
     const samples = Float32Array.from({ length: block }, (_, index) => {
       const at = ((first + index) / rate) * 1_000;
-      const loudness = near.length > 0 ? loudnessAt(near, at) * Math.SQRT2 : 0;
-      return loudness * Math.sin((2 * Math.PI * pitch * at) / 1_000) + room();
+      const loudness = near.length > 0 ? loudnessAt(near, at) : 0;
+      const wave =
+        pitch === 'a burst' ? burst() : Math.SQRT2 * Math.sin((2 * Math.PI * pitch * at) / 1_000);
+      return loudness * wave + room();
     });
     made.process([[samples]]);
   }
@@ -594,6 +608,7 @@ async function measure(
  * @param loud - The tones, on the clock of the answer.
  * @param from - From when on to listen.
  * @param until - Up to when.
+ * @param pitch - How high the tones are.
  * @returns What it says of every 50 ms.
  */
 function measureIn(
@@ -601,10 +616,11 @@ function measureIn(
   loud: readonly Noise[],
   from: number,
   until: number,
+  pitch: Pitch = 440,
 ): Promise<Frame[]> {
   const near = loud.filter(({ to }) => to > from).map((noise) => moveBy(noise, -from));
   // The code looks a millisecond ahead, so the last 50 ms come once a little more has been played.
-  return measure(near, until - from + 10, 440, 16_000, enter(room));
+  return measure(near, until - from + 10, pitch, 16_000, enter(room));
 }
 
 describe('the made-up microphone of these tests', () => {
@@ -766,6 +782,7 @@ interface About {
   readonly takesMs?: number;
   readonly lag?: number;
   readonly room?: Room;
+  readonly pitch?: Pitch;
 }
 
 /**
@@ -777,10 +794,11 @@ interface About {
  * @param options.lag - How long after a sound of the microphone comes the page looks at the time, which
  *   it does every 25 ms. In a browser the two do not keep step.
  * @param options.room - The room, when it is not a silent one.
+ * @param options.pitch - How high the tones in a room are.
  */
 async function hearNoises(
   noises: readonly Noise[],
-  { shift = 0, takesMs = 400, lag = 0, room }: About = {},
+  { shift = 0, takesMs = 400, lag = 0, room, pitch }: About = {},
 ): Promise<Outcome> {
   letJudge(() => NOTHING, takesMs);
   const words = BRIEF.map(({ text, start, end }) => ({
@@ -801,6 +819,7 @@ async function hearNoises(
     until: endsAt + 2_500,
     noises: noises.map((noise) => moveBy(noise, endsAt)),
     room,
+    pitch,
   });
   const { shown, counts } = page.account();
   page.unmount();
@@ -1296,17 +1315,22 @@ describe('the quiet between two sounds, to the millisecond', { timeout: SWEEP_TI
    * @param count - How many sounds.
    * @param lasts - How long each lasts.
    * @param quiet - How long it is quiet between two.
-   * @param room - The room.
+   * @param sound - How loud they are and how high, when it is not the usual.
    */
-  async function playRow(count: number, lasts: number, quiet: number, room = SILENT_ROOM) {
+  async function playRow(
+    count: number,
+    lasts: number,
+    quiet: number,
+    { loudness = LOUDNESS, pitch }: { loudness?: number; pitch?: Pitch } = {},
+  ) {
     const outcomes: (Outcome & { readonly place: string })[] = [];
     for (let start = 0; start < 10; start++) {
       const row = Array.from({ length: count }, (_, index): Noise => {
         const from = 900 + start + index * (lasts + quiet);
-        return { from, to: from + lasts };
+        return { from, to: from + lasts, loudness };
       });
-      const { shift, lag } = placeOf(start);
-      const outcome = await hearNoises(row, { shift, lag, room });
+      const about = { ...placeOf(start), room: SILENT_ROOM, ...(pitch && { pitch }) };
+      const outcome = await hearNoises(row, about);
       outcomes.push({ place: `${row[0]?.from} ms after the last word`, ...outcome });
     }
     return outcomes;
@@ -1323,6 +1347,30 @@ describe('the quiet between two sounds, to the millisecond', { timeout: SWEEP_TI
     'keeps them apart, so that %i of %i ms with %i ms of it cost no nudge at any start',
     async (count, lasts, quiet) => {
       expect(listLost(await playRow(count, lasts, quiet))).toEqual([]);
+    },
+  );
+
+  /** Sounds that are little louder than a voice has to be, so that they dip under that inside. */
+  const faint = [
+    [2, 60, 100, 0.02],
+    [2, 60, 150, 0.015],
+    [3, 40, 150, 0.015],
+    [3, 40, 200, 0.02],
+    [2, 60, 80, 0.02],
+    [2, 60, 'a burst', 0.015],
+  ] as const;
+
+  it.each(faint.flatMap((row) => [190, 195, 200].map((quiet) => [...row, quiet] as const)))(
+    'puts faint ones in one row, so that %i of %i ms at %s Hz and %f with %i ms of it get no nudge over them at any start',
+    async (count, lasts, pitch, loudness, quiet) => {
+      expect(listShownOver(await playRow(count, lasts, quiet, { pitch, loudness }))).toEqual([]);
+    },
+  );
+
+  it.each(faint.flatMap((row) => [205, 215].map((quiet) => [...row, quiet] as const)))(
+    'keeps faint ones apart, so that %i of %i ms at %s Hz and %f with %i ms of it cost no nudge at any start',
+    async (count, lasts, pitch, loudness, quiet) => {
+      expect(listLost(await playRow(count, lasts, quiet, { pitch, loudness }))).toEqual([]);
     },
   );
 });
