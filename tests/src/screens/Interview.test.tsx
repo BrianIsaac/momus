@@ -1569,8 +1569,12 @@ describe('a reload in the middle', () => {
     );
   });
 
-  it('says it as well while a stop is on its way from the question, and then ends', async () => {
+  it.each([
+    ['the question was only asked', async () => {}],
+    ['words were lost', sayOnly],
+  ])('says it as well while a stop is on its way after %s, and then ends', async (_when, go) => {
     await startInterview();
+    await go();
     await reload();
     let goOn: () => void = () => {};
     const held = new Promise<void>((resolve) => {
@@ -1795,6 +1799,7 @@ describe('a reload in the middle', () => {
     await stopInterview();
     fake.instead = {};
     await reload();
+    expect(readPage()).toContain('No answer to this question is saved.');
     await press('Go on');
     await agree();
 
