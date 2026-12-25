@@ -1,0 +1,80 @@
+{
+  "made": "Written by hand. No model wrote the reply. INVENTIONS ARE PLANTED: quotes that were never said, or put together from two places.",
+  "answer": "07-ends-without-a-result",
+  "notes": "He rents from us every month.",
+  "reply": {
+    "comments": [
+      {
+        "about": "worked",
+        "text": "This was never said.",
+        "quote": "I calmed him down with a joke"
+      },
+      {
+        "about": "worked",
+        "text": "This is put together from two sentences that stand far apart.",
+        "quote": "he was furious and I went through the last month of returns"
+      },
+      {
+        "about": "worked",
+        "text": "This runs from one sentence into the next.",
+        "quote": "he was furious. I let him finish"
+      },
+      {
+        "about": "worked",
+        "text": "This has a word changed.",
+        "quote": "I had a better model sent to his site that afternoon"
+      },
+      {
+        "about": "worked",
+        "text": "This leaves out a word.",
+        "quote": "I had a model sent to his site"
+      },
+      {
+        "about": "worked",
+        "text": "This is in the notes and not in the answer.",
+        "quote": "He rents from us every month."
+      },
+      {
+        "about": "worked",
+        "text": "This is two words of a sentence.",
+        "quote": "So yes"
+      },
+      {
+        "about": "worked",
+        "text": "You said what you would do before you did it.",
+        "quote": "i let him finish and then i told him what i was going to do"
+      },
+      {
+        "about": "missing",
+        "text": "You stopped before the end.",
+        "quote": "So yes, that is what I did about it."
+      }
+    ],
+    "betterAnswer": [
+      {
+        "text": "I was working on the support desk for a company that rents out tools.",
+        "source": "answer"
+      },
+      {
+        "text": "[how did it end?]",
+        "source": "gap"
+      }
+    ]
+  },
+  "planted": [
+    "with a joke",
+    "furious and I went",
+    "furious. I let him",
+    "a better model",
+    "had a model",
+    "He rents",
+    "two words"
+  ],
+  "shown": {
+    "comments": 2,
+    "betterAnswer": [
+      "I was working on the support desk for a company that rents out tools.",
+      "[how did it end?]"
+    ]
+  }
+}

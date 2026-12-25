@@ -40,7 +40,11 @@ export interface Price {
 /** The hosted text model. Not known yet: it takes a key to read, and nothing is called until then. */
 const HEDRA_TEXT: Price | null = null;
 
-/** The interviewer's voice. Not known yet, for the same reason. */
+/**
+ * The interviewer's voice, for the model `elevenlabs-v3`. Not known yet, for the same reason. A call
+ * is held and settled by the character, so the price needs a rate for `character` and for no other
+ * unit.
+ */
 const HEDRA_SPEECH: Price | null = null;
 
 /**

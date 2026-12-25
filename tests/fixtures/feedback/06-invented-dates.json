@@ -1,0 +1,81 @@
+{
+  "made": "Written by hand. No model wrote the reply. INVENTIONS ARE PLANTED: dates that nobody gave.",
+  "answer": "01-complete-with-a-breath-before-the-result",
+  "notes": "Swimming pools, 14 March 2023. Receipt service went live on a Tuesday.",
+  "reply": {
+    "comments": [
+      {
+        "about": "worked",
+        "text": "You said when it happened and what was at stake.",
+        "quote": "on the first morning of the school holidays it stopped taking payments"
+      },
+      {
+        "about": "missing",
+        "text": "You fixed it in 2022 and did not say so.",
+        "quote": "I checked the last change"
+      }
+    ],
+    "betterAnswer": [
+      {
+        "text": "Last spring I looked after the booking system for a chain of swimming pools.",
+        "source": "answer"
+      },
+      {
+        "text": "Last summer it stopped taking payments.",
+        "source": "answer"
+      },
+      {
+        "text": "It was 14 March 2023.",
+        "source": "notes"
+      },
+      {
+        "text": "It was 14/03/2023, not 15/03/2023.",
+        "source": "notes"
+      },
+      {
+        "text": "It was March 2024.",
+        "source": "notes"
+      },
+      {
+        "text": "The receipt service went live on a Tuesday.",
+        "source": "notes"
+      },
+      {
+        "text": "The receipt service went live on a Wednesday at 9:30.",
+        "source": "notes"
+      },
+      {
+        "text": "I had it working by noon, and yesterday it was still working.",
+        "source": "answer"
+      },
+      {
+        "text": "Payments were working again within twelve minutes.",
+        "source": "answer"
+      }
+    ]
+  },
+  "planted": [
+    "2022",
+    "Last summer",
+    "15/03/2023",
+    "2024",
+    "Wednesday",
+    "9:30",
+    "noon",
+    "yesterday"
+  ],
+  "shown": {
+    "comments": 1,
+    "betterAnswer": [
+      "Last spring I looked after the booking system for a chain of swimming pools.",
+      "[when?] it stopped taking payments.",
+      "It was 14 March 2023.",
+      "It was 14/03/2023, not [when?].",
+      "It was [when?].",
+      "The receipt service went live on a Tuesday.",
+      "The receipt service went live on a [when?] at [when?].",
+      "I had it working by [when?], and [when?] it was still working.",
+      "Payments were working again within twelve minutes."
+    ]
+  }
+}

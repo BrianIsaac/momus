@@ -8,6 +8,9 @@ import schema from '../../convex/schema';
 import { App } from '../../src/App';
 import { modules } from '../convex/modules';
 
+const LANDING =
+  'Practise the interview out loud. momus tells you what is missing while you are still talking.';
+
 /**
  * A backend in memory that runs the real functions of `convex/`, and what the page needs to follow
  * it: the list of queries to ask again after every change.
@@ -120,8 +123,8 @@ describe('App', () => {
   it('reaches all six screens and passes through every state', async () => {
     render(<App problem={null} />);
 
-    await expectScreen('momus');
-    await press('Start an interview');
+    await expectScreen(LANDING);
+    await press('Start with my job post');
     await expectScreen('Before you start');
     await agree();
     await writeQuestions();
@@ -142,16 +145,9 @@ describe('App', () => {
 
   it('says on every placeholder that the screen is not built yet', async () => {
     render(<App problem={null} />);
-    const steps = [
-      'Next step',
-      'Next step',
-      'Next step',
-      'Finish',
-      'Back to the start',
-      'See the sample',
-    ];
+    const steps = ['Next step', 'Next step', 'Next step', 'Finish', 'Back to the start'];
 
-    await press('Start an interview');
+    await press('Start with my job post');
     await agree();
     await writeQuestions();
     await press('Start the interview');
@@ -164,17 +160,16 @@ describe('App', () => {
       await press(step);
       await vi.waitFor(() => expect(screen.queryByText('Connecting to the backend.')).toBeNull());
     }
-    await expectScreen('Sample');
-    expect(screen.getByRole('main').textContent).toContain('This screen is not built yet.');
+    await expectScreen(LANDING);
   });
 
   it('asks the backend for nothing on the landing screen and the sample', async () => {
     render(<App problem={null} />);
 
-    await press('See the sample');
+    await press('Watch the sample');
     await expectScreen('Sample');
     await press('Back to the start');
-    await expectScreen('momus');
+    await expectScreen(LANDING);
 
     expect(fake.asked).toBe(0);
   });
@@ -182,7 +177,7 @@ describe('App', () => {
   it('leads to the sample, without a session, when consent is refused', async () => {
     render(<App problem={null} />);
 
-    await press('Start an interview');
+    await press('Start with my job post');
     await press('See the sample instead');
 
     await expectScreen('Sample');
@@ -197,7 +192,7 @@ describe('App', () => {
       }) as never,
     );
     render(<App problem={null} />);
-    await press('Start an interview');
+    await press('Start with my job post');
     await agree();
 
     await press('See the sample instead');
@@ -211,17 +206,17 @@ describe('App', () => {
     render(<App problem="The address is missing." />);
     expect(screen.queryByText('The address is missing.')).toBeNull();
 
-    await press('Start an interview');
+    await press('Start with my job post');
 
     expect(screen.getByRole('alert').textContent).toBe('The address is missing.');
     expect(screen.queryByRole('heading', { name: 'Before you start' })).toBeNull();
-    await press('See the sample');
+    await press('Watch the sample');
     await expectScreen('Sample');
   });
 
   it('goes back to the same step after a reload', async () => {
     const first = render(<App problem={null} />);
-    await press('Start an interview');
+    await press('Start with my job post');
     await agree();
     await writeQuestions();
     await expectScreen('Set-up', 'Step 2 of 2');
@@ -234,7 +229,7 @@ describe('App', () => {
 
   it('stays on the finished screen when the session is deleted, until the person leaves', async () => {
     render(<App problem={null} />);
-    await press('Start an interview');
+    await press('Start with my job post');
     await agree();
     await writeQuestions();
     await press('Start the interview');
@@ -253,7 +248,7 @@ describe('App', () => {
 
     await expectScreen('Finished');
     await press('Back to the start');
-    await expectScreen('momus');
+    await expectScreen(LANDING);
     expect(sessionStorage).toHaveLength(0);
   });
 
@@ -274,14 +269,14 @@ describe('App', () => {
 
     await screen.findByText('Connecting to the backend.');
     await press('Back to the start');
-    await press('See the sample');
+    await press('Watch the sample');
 
     await expectScreen('Sample');
   });
 
   it('says why a step failed and stays where it was', async () => {
     render(<App problem={null} />);
-    await press('Start an interview');
+    await press('Start with my job post');
     await agree();
     await writeQuestions();
     await expectScreen('Set-up', 'Step 2 of 2');
@@ -297,7 +292,7 @@ describe('App', () => {
     render(<App problem={null} />);
     expect(document.activeElement).toBe(document.body);
 
-    await press('Start an interview');
+    await press('Start with my job post');
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Before you start' }));
 
     await agree();

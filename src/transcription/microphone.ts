@@ -10,7 +10,7 @@ export interface Microphone {
 
 /** What an open microphone reports. */
 export interface MicrophoneEvents {
-  /** Every fifty milliseconds, with the sound and its level, in silence as well. */
+  /** Every fifty milliseconds, with the sound, its level and that of each 10 ms, in silence as well. */
   readonly onSound: (frame: SoundFrame) => void;
   /** Once, when the browser takes the microphone away. It has been let go by then. */
   readonly onLost: () => void;

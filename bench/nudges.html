@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <title>momus - bench: nudges</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- The product may import nothing from the tests or the harness, so this page hands them over. -->
+    <script type="module">
+      import { planDeliveries } from '/harness/replay.ts';
+      import { scoreAnswer } from '/harness/score.ts';
+      import { drawBench } from '/src/bench/nudges.tsx';
+      import jobPost from '/tests/fixtures/jobPosts/01-data-engineer.json';
+
+      const files = import.meta.glob('/tests/fixtures/nudges/*.json', {
+        eager: true,
+        import: 'default',
+      });
+      drawBench(document.getElementById('root'), import.meta.env, {
+        answers: Object.values(files),
+        planDeliveries,
+        scoreAnswer,
+        jobPost,
+      });
+    </script>
+  </body>
+</html>
