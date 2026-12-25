@@ -203,6 +203,7 @@ describe.each<[string, ('microphone' | 'camera')[], string[]]>([
     const drawn = draw();
     fireEvent.click(drawn.agree);
     for (const box of boxes) fireEvent.click(drawn[box]);
+    fireEvent.click(drawn.agree);
     drawn.start();
 
     expect(drawn.agree).toHaveProperty('disabled', true);
