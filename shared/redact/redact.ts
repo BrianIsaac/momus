@@ -430,10 +430,13 @@ const RIGHT_DOMAIN = `(?:${MAIL_LABEL}\\.)+${ENDING}`;
 const APART = `${FRONT}[\\p{L}\\p{N}]+(?:(?:[_+-]|${HIDDEN_DOT})[\\p{L}\\p{N}]+){0,5}${HIDDEN_AT}`;
 
 /**
- * What may follow it when a mark is wrong. "Thanks @jane,example.com is up" speaks to somebody and
- * gives a web address, so there a word alone before the "@" is not enough.
+ * What may follow it when a mark is wrong. It starts as a domain does, and not as a link. "Thanks
+ * @jane,example.com is up" speaks to somebody and gives a web address, so there a word alone before
+ * the "@" is not enough.
  */
-const APART_WRONG = `(?:(?<!(?<![\\p{L}\\p{N}._%+-])\\p{L}+${S}@)${NO_FIGURE}${MARKED}|${SLIPPED})`;
+const APART_WRONG =
+  `(?=[\\p{L}\\p{N}])(?!${anyCase('(?:https?|ftp)')}:)` +
+  `(?:(?<!(?<![\\p{L}\\p{N}._%+-])\\p{L}+${S}@)${NO_FIGURE}${MARKED}|${SLIPPED})`;
 
 const EMAILS: readonly Rule[] = [
   // Not after another address, whose end the front of this one would take with it.
