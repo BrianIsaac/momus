@@ -277,6 +277,23 @@ describe('a comment', () => {
   });
 });
 
+describe('a comment that is kept, which is a known limit', () => {
+  it.each([
+    ['what was said is told without quotation marks', { text: 'You said everybody loved it.' }],
+    ['its quote reverses the meaning', {}],
+  ])('when %s', (_, comment) => {
+    const { comments } = parseFeedback(
+      JSON.stringify({
+        comments: [{ about: 'worked', text: 'You were clear.', quote: 'ship on time', ...comment }],
+        betterAnswer: [],
+      }),
+      { answer: 'We did not ship on time.', notes: '' },
+    );
+
+    expect(comments).toHaveLength(1);
+  });
+});
+
 describe('the better answer', () => {
   it('drops a sentence that judges, unless the person used the word', () => {
     const say = (answer: string) =>
@@ -317,6 +334,11 @@ describe('the better answer', () => {
     ['It was a star\u2019s dressing room.', 'It was the room of a star.'],
   ])('keeps a word that judges when "%s" has it whole: %s', (said, told) => {
     expect(tell(said, [told])).toEqual([told]);
+  });
+
+  it('loses a true sentence whose word that judges was said in another form', () => {
+    expect(tell('We scored it.', ['The score was ours.', 'I did it.'])).toEqual(['I did it.']);
+    expect(tell('It was well-rated.', ['It was rated well.', 'I did it.'])).toEqual(['I did it.']);
   });
 
   it('says the same thing once', () => {

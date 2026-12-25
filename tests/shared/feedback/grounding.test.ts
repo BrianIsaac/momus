@@ -609,3 +609,136 @@ describe('an amount of money', () => {
     expect(tell(said, told)).toBe(shown);
   });
 });
+
+describe('a number that is easily misread', () => {
+  it.each([
+    ['a number after "No."', 'We came in late.', 'We were No. 7.', 'We were [which one?].'],
+    ['"No." as an answer', 'We had 7 people.', 'No. 7 people left.', 'No. 7 people left.'],
+    [
+      'a multiple after "double-checked"',
+      'I double-checked it.',
+      'We doubled it.',
+      'We [by how much?] it.',
+    ],
+    [
+      'a multiple after "double checked"',
+      'I double checked it.',
+      'We doubled it.',
+      'We [by how much?] it.',
+    ],
+    [
+      'a part after "half an hour"',
+      'It took half an hour.',
+      'We cut it by half.',
+      'We cut it by [how much?].',
+    ],
+    [
+      'a part after "two and a half"',
+      'It took two and a half weeks.',
+      'We cut it by half.',
+      'We cut it by [how much?].',
+    ],
+    [
+      '"half an hour" that nobody said',
+      'It was half done.',
+      'It took half an hour.',
+      'It took [how long?].',
+    ],
+    [
+      'a number word with a mark nobody sees',
+      'It was late.',
+      'I led twen\u034fty people.',
+      'I led [how many?] people.',
+    ],
+    [
+      'a number word with a filler nobody sees',
+      'It was late.',
+      'I led twen\u3164ty people.',
+      'I led [how many?] people.',
+    ],
+  ])('is a gap, or stays when it is none: %s', (_, said, told, shown) => {
+    expect(tell(said, told)).toBe(shown);
+  });
+
+  it.each([
+    ['We were No. 7.', 'We were No. 7 of all.'],
+    ['We were seventh.', 'We were No. 7.'],
+    ['I checked it.', 'I double-checked it.'],
+    ['It took half an hour.', 'It took half an hour.'],
+    ['It took two and a half weeks.', 'It took 2.5 weeks.'],
+    ['We cut it by half.', 'We halved it.'],
+  ])('is kept when "%s" holds it: %s', (said, told) => {
+    expect(tell(said, told)).toBe(told);
+  });
+});
+
+describe('what is let through or looks broken, and is left so', () => {
+  it.each([
+    ['a plus sign before a number', 'I rang.', 'I rang +65 9123 4567.', 'I rang +[how many?].'],
+    [
+      'a part after "an hour and a half"',
+      'It took an hour and a half.',
+      'We cut it by half.',
+      'We cut it by half.',
+    ],
+    [
+      'a department after a plain verb',
+      'We took it to market.',
+      'Marketing liked it.',
+      'Marketing liked it.',
+    ],
+    ['amounts in words', 'It was late.', 'I led a score of people.', 'I led a score of people.'],
+    [
+      'amounts in slang',
+      'It was late.',
+      'I led umpteen people and a ton of work.',
+      'I led umpteen people and a ton of work.',
+    ],
+    ['"nil"', 'It was late.', 'We had nil complaints.', 'We had nil complaints.'],
+    ['a currency that is not on the list', 'It cost £5.', 'It cost 5 birr.', 'It cost 5 birr.'],
+    ['a currency with no amount left out', 'It cost £5 in all.', 'It cost 5.', 'It cost 5.'],
+  ])('%s', (_, said, told, shown) => {
+    expect(tell(said, told)).toBe(shown);
+  });
+
+  it.each([
+    [
+      'a thing said once and told as several',
+      'I fixed each release.',
+      'Releases went out late.',
+      '[who or what?] went out late.',
+    ],
+    [
+      'a thing told by a verb that was said',
+      'We released it.',
+      'Release was slow.',
+      '[who or what?] was slow.',
+    ],
+    [
+      'an adverb of a word that was said',
+      'I was slow.',
+      'Slowly it got better.',
+      '[who or what?] it got better.',
+    ],
+    [
+      'a verb after a word that is not on the list',
+      'We test and ship.',
+      'Shipping was slow.',
+      '[who or what?] was slow.',
+    ],
+    [
+      'a verb that changes its letters',
+      'I ran it.',
+      'Running it was slow.',
+      '[who or what?] it was slow.',
+    ],
+    [
+      'dollars with a country that was not said',
+      'It cost $40,000.',
+      'It cost US$40,000.',
+      'It cost [how much?].',
+    ],
+  ])('a true word that is a gap: %s', (_, said, told, shown) => {
+    expect(tell(said, told)).toBe(shown);
+  });
+});

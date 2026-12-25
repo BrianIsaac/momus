@@ -130,6 +130,22 @@ describe('the bench page of the review', () => {
     expect(asked).toEqual([]);
   });
 
+  it.each(['Agree and continue', 'See the sample instead'])(
+    'keeps the labelled answer that was chosen when the consent screen is left by "%s"',
+    async (way) => {
+      render(<FeedbackBench fixtures={FIXTURES} problem={null} />);
+      choose('A labelled answer', '07-ends-without-a-result');
+      await press('Send it to the model');
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Microphone' }));
+      await press(way);
+
+      expect(screen.getByRole('combobox', { name: 'A labelled answer' })).toHaveProperty(
+        'value',
+        '07-ends-without-a-result',
+      );
+    },
+  );
+
   it('sends a labelled answer in a session of its own, shows the review and how long it took', async () => {
     render(<FeedbackBench fixtures={FIXTURES} problem={null} />);
     await press('Send it to the model');
