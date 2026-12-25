@@ -319,12 +319,12 @@ describe('when it was loud', () => {
   /**
    * Makes 50 ms of sound in which some milliseconds are loud and the others silent.
    *
-   * @param loud - From when to when it is loud, in milliseconds.
+   * @param loud - From when to when it is loud, in milliseconds, and how high its samples are.
    */
-  function burst(...loud: readonly (readonly [number, number])[]) {
+  function burst(...loud: readonly (readonly [number, number, number?])[]) {
     const samples = new Int16Array(800);
-    for (const [from, to] of loud) {
-      samples.fill(6_554, from * 16, to * 16);
+    for (const [from, to, height = 6_554] of loud) {
+      samples.fill(height, from * 16, to * 16);
     }
     const levelOf = (some: Int16Array) =>
       Math.sqrt(some.reduce((sum, sample) => sum + (sample / 32_767) ** 2, 0) / some.length);
@@ -422,6 +422,22 @@ describe('when it was loud', () => {
       { from: 80, to: 100, quietBefore: 48 },
     ];
     expect(page.now().readLoudness(0)).toEqual({ heardTo: 100, loud });
+  });
+
+  it('has the quiet before it right also when the last sound is long over', async () => {
+    const page = open();
+    await page.start();
+    for (const count of [7, 8, 9, 10, 20]) {
+      const silences = Array.from({ length: count }, () => burst());
+      const since = page.now().readLoudness(0).heardTo;
+      // The second grows louder, so that the loudest of it is not where it begins.
+      await page.act(() => hear(burst([32, 40]), ...silences, burst([0, 30], [30, 50, 20_000])));
+
+      const [first, second] = page.now().readLoudness(since).loud;
+      expect(first).toMatchObject({ from: since + 30, to: since + 40 });
+      expect(second).toEqual({ from: since + 50 + count * 50, to: since + 100 + count * 50 });
+      await page.act(() => hear(...silences));
+    }
   });
 
   it('is said of all of a sound whose 10 ms are not known', async () => {

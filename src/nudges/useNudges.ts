@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { askJudge, type Counts, NudgeEngine } from '../../shared/nudge/engine';
 import { RULES } from '../../shared/nudge/rules';
 import type { Judge, JudgeInput, Nudge, NudgeKind, Part, Word } from '../../shared/nudge/types';
-import type { Loudness, Stretch, Transcript } from '../transcription/useTranscript';
+import type { Loudness, LoudStretch, Stretch, Transcript } from '../transcription/useTranscript';
 
 /** How long a nudge stays on the screen. */
 export const SHOWN_MS = 6_000;
@@ -428,7 +428,7 @@ class VoiceWatch {
     for (const stretch of loud) {
       const row = this.#add(stretch);
       if (isVoice(row)) {
-        this.#voiceTo = Math.ceil(row.to / SOUND_MS) * SOUND_MS;
+        this.#voiceTo = Math.ceil((stretch.loudTo ?? row.to) / SOUND_MS) * SOUND_MS;
         voices.push({ from: row.from, to: this.#voiceTo });
       }
     }
@@ -472,12 +472,12 @@ class VoiceWatch {
    * @param stretch - From when to when it was loud.
    * @returns The row it is in.
    */
-  #add({ from, to }: Stretch): Row {
+  #add({ from, to, quietBefore }: LoudStretch): Row {
     const last = this.#row;
     const quiet = last ? from - last.to : Number.POSITIVE_INFINITY;
     if (last && quiet < SHORTEST_QUIET_MS) {
       this.#row = { ...last, to };
-    } else if (last && quiet <= LONGEST_QUIET_MS && !isVoice(last)) {
+    } else if (last && (quietBefore ?? quiet) <= LONGEST_QUIET_MS && !isVoice(last)) {
       const { sounds } = last;
       this.#row = {
         from: last.from,
