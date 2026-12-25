@@ -1916,6 +1916,19 @@ describe('the known limits of the silence', () => {
   });
 
   it.each([
+    ['twoSmooth', 224, 0.015, [0, 25, 30]],
+    ['twoSmooth', 236, 0.015, [45]],
+    ['twoSmooth', 250, 0.015, []],
+  ] as const)(
+    'are that a faint word of which little more than 80 ms are as loud as 0.01 can get a nudge over it: %s, %i ms long and up to %f loud, at some starts: %j',
+    async (shape, lasts, loudness, starts) => {
+      const lost = await listLostStarts([{ from: 900, to: 900 + lasts, shape, loudness }]);
+
+      expect(STARTS.filter((start) => !lost.includes(start))).toEqual(starts);
+    },
+  );
+
+  it.each([
     [80, [0, 20, 30, 40]],
     [90, [0, 10, 15, 20, 25, 30, 35, 40, 45]],
     [100, STARTS],
@@ -1958,6 +1971,7 @@ describe('the known limits of the silence', () => {
 
   it.each([
     ['sine', 1_180],
+    ['swell', 1_160],
     ['swell', 1_180],
     ['ramp', 1_190],
   ] as const)(
