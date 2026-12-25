@@ -1,0 +1,179 @@
+{
+  "origin": "made by hand",
+  "follows": "https://assemblyai.com/docs/streaming/message-sequence.md",
+  "readOn": "2026-12-25",
+  "about": "The page promises an order. Here the second turn comes before the first is over, and a partial of the first comes after its end.",
+  "connections": [
+    [
+      {
+        "at": 1500,
+        "message": {
+          "turn_order": 0,
+          "turn_is_formatted": true,
+          "end_of_turn": false,
+          "transcript": "First I",
+          "words": [
+            {
+              "start": 300,
+              "end": 600,
+              "text": "First",
+              "word_is_final": false
+            },
+            {
+              "start": 640,
+              "end": 700,
+              "text": "I",
+              "word_is_final": false
+            }
+          ],
+          "utterance": "",
+          "type": "Turn"
+        }
+      },
+      {
+        "at": 1510,
+        "message": {
+          "type": "Begin",
+          "id": "00000000-0000-4000-8000-000000000000",
+          "expires_at": 1798156800,
+          "configuration": {
+            "model": "assemblyai-stt-3-7-realtime-agent",
+            "mode": "balanced",
+            "api_version": "2025-05-12",
+            "speaker_labels": false,
+            "redact_pii": false,
+            "filter_profanity": false,
+            "domain": null,
+            "voice_focus": null
+          }
+        }
+      },
+      {
+        "at": 2300,
+        "message": {
+          "turn_order": 1,
+          "turn_is_formatted": true,
+          "end_of_turn": false,
+          "transcript": "Then I",
+          "words": [
+            {
+              "start": 1500,
+              "end": 1700,
+              "text": "Then",
+              "word_is_final": false
+            },
+            {
+              "start": 1740,
+              "end": 1800,
+              "text": "I",
+              "word_is_final": false
+            }
+          ],
+          "utterance": "",
+          "type": "Turn"
+        }
+      },
+      {
+        "at": 2400,
+        "message": {
+          "turn_order": 0,
+          "turn_is_formatted": true,
+          "end_of_turn": true,
+          "transcript": "First I asked.",
+          "words": [
+            {
+              "start": 300,
+              "end": 600,
+              "text": "First",
+              "word_is_final": true
+            },
+            {
+              "start": 640,
+              "end": 700,
+              "text": "I",
+              "word_is_final": true
+            },
+            {
+              "start": 740,
+              "end": 1020,
+              "text": "asked.",
+              "word_is_final": true
+            }
+          ],
+          "utterance": "First I asked.",
+          "type": "Turn"
+        }
+      },
+      {
+        "at": 2500,
+        "message": {
+          "turn_order": 0,
+          "turn_is_formatted": true,
+          "end_of_turn": false,
+          "transcript": "First I asked",
+          "words": [
+            {
+              "start": 300,
+              "end": 600,
+              "text": "First",
+              "word_is_final": false
+            },
+            {
+              "start": 640,
+              "end": 700,
+              "text": "I",
+              "word_is_final": false
+            },
+            {
+              "start": 740,
+              "end": 1000,
+              "text": "asked",
+              "word_is_final": false
+            }
+          ],
+          "utterance": "",
+          "type": "Turn"
+        }
+      },
+      {
+        "at": 2900,
+        "message": {
+          "turn_order": 1,
+          "turn_is_formatted": true,
+          "end_of_turn": true,
+          "transcript": "Then I wrote.",
+          "words": [
+            {
+              "start": 1500,
+              "end": 1700,
+              "text": "Then",
+              "word_is_final": true
+            },
+            {
+              "start": 1740,
+              "end": 1800,
+              "text": "I",
+              "word_is_final": true
+            },
+            {
+              "start": 1840,
+              "end": 2200,
+              "text": "wrote.",
+              "word_is_final": true
+            }
+          ],
+          "utterance": "Then I wrote.",
+          "type": "Turn"
+        }
+      },
+      {
+        "at": 3500,
+        "message": {
+          "type": "Termination",
+          "audio_duration_seconds": 3,
+          "session_duration_seconds": 4
+        }
+      }
+    ]
+  ]
+}

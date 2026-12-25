@@ -1,0 +1,27 @@
+.body-language {
+  margin-top: 2rem;
+  overflow-wrap: anywhere;
+}
+
+.body-language h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.body-language ul {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.body-language li {
+  padding: 1rem 0;
+  border-top: 1px solid var(--rule);
+  text-wrap: balance;
+}
+
+.body-language-note {
+  margin: 0;
+  color: var(--muted);
+}

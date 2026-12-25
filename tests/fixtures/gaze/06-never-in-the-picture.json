@@ -1,0 +1,17 @@
+{
+  "worked": "10 s without a face",
+  "look": {
+    "matrix": [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0, -1.8, -39, 1],
+    "eyes": [0.3, 0.3, 0.05, 0.05, 0.05, 0.05, 0.03, 0.03]
+  },
+  "answer": [
+    {
+      "ms": 10000
+    }
+  ],
+  "sentences": [
+    "Faced the camera for 0% of this answer",
+    "Looked away for more than three seconds, 0 times",
+    "Out of the picture for 100% of this answer"
+  ]
+}

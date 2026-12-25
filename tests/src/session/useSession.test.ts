@@ -3,12 +3,13 @@ import { useAction, useMutation, useQuery } from 'convex/react';
 import { ConvexError } from 'convex/values';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InterviewState, SessionView } from '../../../shared/interview/types';
+import { agreeTo, withdrawConsent } from '../../../src/session/consent';
 import { hasStoredSession, useSession } from '../../../src/session/useSession';
 
 vi.mock('convex/react', () => ({ useAction: vi.fn(), useMutation: vi.fn(), useQuery: vi.fn() }));
 
 const SECRET = 'the secret';
-const start = vi.fn<() => Promise<string>>();
+const start = vi.fn<(args: unknown) => Promise<string>>();
 const move = vi.fn<(args: unknown) => Promise<null>>();
 
 /**
@@ -36,9 +37,11 @@ beforeEach(() => {
   vi.mocked(useAction).mockReturnValue(start as never);
   vi.mocked(useMutation).mockReturnValue(move as never);
   showState(undefined);
+  agreeTo({ microphone: true, camera: false });
 });
 
 afterEach(() => {
+  withdrawConsent();
   vi.restoreAllMocks();
 });
 
@@ -60,6 +63,36 @@ describe('useSession', () => {
     expect(localStorage).toHaveLength(0);
     expect(document.cookie).toBe('');
     expect(hasStoredSession()).toBe(true);
+  });
+
+  it('states the yes to the microphone, and nothing else, when it starts a session', async () => {
+    agreeTo({ microphone: true, camera: true });
+    const { result } = renderHook(useSession);
+
+    await act(() => result.current.start());
+
+    expect(start).toHaveBeenCalledExactlyOnceWith({ microphone: true });
+  });
+
+  it('asks the backend for no session when the yes has been taken back since', async () => {
+    const { result } = renderHook(useSession);
+    withdrawConsent();
+
+    await act(() => result.current.start());
+
+    expect(start).not.toHaveBeenCalled();
+    expect(result.current.status).toEqual({ name: 'none' });
+    expect(result.current.failure).toBe('Something went wrong. Try again.');
+  });
+
+  it('takes a yes that was given after the page was drawn', async () => {
+    withdrawConsent();
+    const { result } = renderHook(useSession);
+    agreeTo({ microphone: true, camera: false });
+
+    await act(() => result.current.start());
+
+    expect(start).toHaveBeenCalledExactlyOnceWith({ microphone: true });
   });
 
   it('opens the session again after a reload', () => {

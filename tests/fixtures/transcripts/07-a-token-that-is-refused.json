@@ -1,0 +1,25 @@
+{
+  "origin": "made by hand",
+  "follows": "https://assemblyai.com/docs/streaming/common-session-errors-and-closures.md",
+  "readOn": "2026-12-25",
+  "about": "The provider does not take the token. Connecting again would not help.",
+  "connections": [
+    [
+      {
+        "at": 100,
+        "message": {
+          "type": "Error",
+          "error_code": 1008,
+          "error": "Unauthorized Connection: Signature has expired"
+        }
+      },
+      {
+        "at": 110,
+        "close": {
+          "code": 1008,
+          "reason": "See Error message for details"
+        }
+      }
+    ]
+  ]
+}

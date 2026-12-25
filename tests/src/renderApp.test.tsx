@@ -2,7 +2,10 @@ import { act, fireEvent, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from '../../src/App';
 import { renderApp } from '../../src/renderApp';
+
+vi.mock('../../src/App', { spy: true });
 
 const openedClients = vi.hoisted((): string[] => []);
 
@@ -34,6 +37,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root?.unmount());
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('renderApp', () => {
@@ -71,6 +75,21 @@ describe('renderApp', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('momus');
     pressStart();
     expect(screen.getByText(/VITE_CONVEX_URL is not a full web address/)).toBeDefined();
+  });
+
+  it('shows the error screen when the page cannot be drawn', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(App).mockImplementation(() => {
+      throw new Error('Bronagh Example cut the bill');
+    });
+    act(() => {
+      root = renderApp(document.getElementById('root'), {});
+    });
+
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+      'This screen stopped working',
+    );
+    expect(document.body.textContent).not.toContain('Bronagh');
   });
 
   it('refuses to start without an element to draw in', () => {

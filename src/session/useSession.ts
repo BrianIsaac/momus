@@ -3,6 +3,7 @@ import { ConvexError } from 'convex/values';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../convex/_generated/api';
 import type { LiveState, SessionView } from '../../shared/interview/types';
+import { readConsent } from './consent';
 
 const SECRET_KEY = 'momus.secret';
 const FINISHED_KEY = 'momus.finished';
@@ -26,7 +27,10 @@ export interface SessionHandle {
   readonly busy: boolean;
   /** Why the last attempt failed, in a sentence for the person. */
   readonly failure: string | null;
-  /** Starts a session and keeps its secret in this tab, unless the person has left meanwhile. */
+  /**
+   * Starts a session and keeps its secret in this tab, unless the person has left meanwhile. It
+   * fails, and asks the backend for nothing, without a yes to the microphone at that moment.
+   */
   start(): Promise<void>;
   /** Asks the backend to take the interview to another state. */
   move(to: LiveState | { readonly stage: 'finished' }): Promise<void>;
@@ -91,7 +95,11 @@ export function useSession(): SessionHandle {
     attempt,
     start: () =>
       attempt(async () => {
-        const made = await startSession({});
+        const { microphone } = readConsent();
+        if (!microphone) {
+          throw new Error('A session needs a yes to the microphone.');
+        }
+        const made = await startSession({ microphone });
         if (isHere.current) {
           writeStored(SECRET_KEY, made);
           setSecret(made);

@@ -1,6 +1,8 @@
 const API = 'https://api.hedra.com/v3';
 /** The most of a refusal that is repeated in an error. */
 const LONGEST_REASON = 200;
+/** The statuses that say that something took too long: 408 the request, 504 the gateway. */
+const TIMEOUT_STATUSES: readonly number[] = [408, 504];
 
 /** The part of `fetch` this client uses, so that a test can pass its own. */
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -35,7 +37,7 @@ export interface ChatReply {
 }
 
 /** How a call to Hedra can fail. */
-export type HedraErrorKind = 'refused' | 'unreachable' | 'unreadable';
+export type HedraErrorKind = 'refused' | 'unreachable' | 'unreadable' | 'timeout';
 
 /** A call to Hedra that gave no reply to use. Its message never holds the key. */
 export class HedraError extends Error {
@@ -44,7 +46,7 @@ export class HedraError extends Error {
   readonly status: number | null;
 
   /**
-   * @param kind - Whether Hedra said no, was not there, or could not be understood.
+   * @param kind - Whether Hedra said no, was not there, could not be understood, or took too long.
    * @param message - What happened, in a sentence.
    * @param status - The HTTP status, if there was one.
    */
@@ -136,7 +138,7 @@ async function send(
     const given = get(get(body, 'error'), 'message') ?? get(body, 'message') ?? get(body, 'detail');
     const reason = tidy(typeof given === 'string' ? given : text, access.apiKey);
     throw new HedraError(
-      'refused',
+      TIMEOUT_STATUSES.includes(response.status) ? 'timeout' : 'refused',
       `Hedra refused the request (${response.status})${reason === '' ? '.' : `: ${reason}`}`,
       response.status,
     );

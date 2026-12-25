@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { reportCall } from '../../../shared/errors/scrub.ts';
 import { completeChat, HedraError, listModels } from '../../../shared/hedra/chat.ts';
 
 const KEY = 'YOUR_KEY_HERE';
@@ -108,6 +109,31 @@ describe('asking for a completion', () => {
     expect(error.status).toBe(401);
     expect(error.message).toBe('Hedra refused the request (401): No such key: [key]');
   });
+
+  it.each([408, 504])('is reported as too slow when it is answered with %i', async (status) => {
+    const { fetch } = fakeFetch({ error: { message: 'Hello' } }, status);
+    const error = await failureOf(() => completeChat({ ...REQUEST, fetch }));
+
+    expect(error).toMatchObject({ kind: 'timeout', status });
+    expect(reportCall('hedra_questions', error).tags).toEqual({
+      code: 'call_timed_out',
+      status: `${status}`,
+    });
+  });
+
+  it.each([400, 401, 402, 403, 404, 409, 413, 422, 429, 500, 502, 503, 529])(
+    'is reported as refused when it is answered with %i',
+    async (status) => {
+      const { fetch } = fakeFetch({ error: { message: 'Hello' } }, status);
+      const error = await failureOf(() => completeChat({ ...REQUEST, fetch }));
+
+      expect(error).toMatchObject({ kind: 'refused', status });
+      expect(reportCall('hedra_questions', error).tags).toEqual({
+        code: 'call_refused',
+        status: `${status}`,
+      });
+    },
+  );
 
   it('keeps a long reason short, and does without one', async () => {
     const long = await failureOf(() =>

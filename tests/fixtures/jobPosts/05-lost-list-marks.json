@@ -1,0 +1,55 @@
+{
+  "made": "Written by hand, as a list looks when its marks are lost on copying. The company does not exist, and no model wrote the reply. The last three questions of the reply have quotes that run over two items.",
+  "company": "Pellworth Rail",
+  "round": "technical",
+  "post": "Signalling Data Analyst at Pellworth Rail\n\nWhat you will do\nOwn the data pipelines that feed the signalling reports\nNo on-call work is required of you\nExplain each delay to the people who plan the track\n\nRequirements\nFive years of SQL work\nPython\nSome knowledge of railways",
+  "notes": "",
+  "reply": {
+    "questions": [
+      {
+        "text": "Tell me about a pipeline you owned.",
+        "asks": ["ownPart", "specifics"],
+        "because": "Own the data pipelines that feed the signalling reports"
+      },
+      {
+        "text": "How would you explain a delay to somebody who plans track?",
+        "asks": ["specifics"],
+        "because": "Explain each delay to the people who plan the track"
+      },
+      {
+        "text": "What was the last thing you built in Python?",
+        "asks": ["ownPart", "specifics"],
+        "because": "Python"
+      },
+      {
+        "text": "Why are there no reports on call?",
+        "asks": [],
+        "because": "signalling reports No on-call work"
+      },
+      {
+        "text": "Which requirements did five years of work teach you?",
+        "asks": [],
+        "because": "Requirements Five years of SQL work"
+      },
+      {
+        "text": "What Python do you know from railways?",
+        "asks": [],
+        "because": "Python Some knowledge of railways"
+      }
+    ]
+  },
+  "kept": [
+    {
+      "text": "Tell me about a pipeline you owned.",
+      "because": "Own the data pipelines that feed the signalling reports"
+    },
+    {
+      "text": "How would you explain a delay to somebody who plans track?",
+      "because": "Explain each delay to the people who plan the track"
+    },
+    {
+      "text": "What was the last thing you built in Python?",
+      "because": "Python"
+    }
+  ]
+}

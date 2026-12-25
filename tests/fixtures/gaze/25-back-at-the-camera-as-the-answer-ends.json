@@ -1,0 +1,29 @@
+{
+  "worked": "5 s of facing, 2.8 s aside and 0.3 s of facing: 2.8 s from the first reading aside to the last; the 0.3 s are given to looking away, and 5 of 8.1 is 61.7%",
+  "look": {
+    "matrix": [1.0, 0, -0.0, 0, 0, 1, 0, 0, 0.0, 0, 1.0, 0, 0, -1.8, -39, 1],
+    "eyes": [0.3, 0.3, 0.05, 0.05, 0.05, 0.05, 0.03, 0.03]
+  },
+  "answer": [
+    {
+      "ms": 5000,
+      "matrix": [1.0, 0, -0.0, 0, 0, 1, 0, 0, 0.0, 0, 1.0, 0, 0, -1.8, -39, 1],
+      "eyes": [0.3, 0.3, 0.05, 0.05, 0.05, 0.05, 0.03, 0.03]
+    },
+    {
+      "ms": 2800,
+      "matrix": [0.5, 0, -0.866, 0, 0, 1, 0, 0, 0.866, 0, 0.5, 0, 0, -1.8, -39, 1],
+      "eyes": [0.3, 0.3, 0.05, 0.05, 0.05, 0.05, 0.03, 0.03]
+    },
+    {
+      "ms": 300,
+      "matrix": [1.0, 0, -0.0, 0, 0, 1, 0, 0, 0.0, 0, 1.0, 0, 0, -1.8, -39, 1],
+      "eyes": [0.3, 0.3, 0.05, 0.05, 0.05, 0.05, 0.03, 0.03]
+    }
+  ],
+  "sentences": [
+    "Faced the camera for 62% of this answer",
+    "Looked away for more than three seconds, 0 times",
+    "Out of the picture for 0% of this answer"
+  ]
+}

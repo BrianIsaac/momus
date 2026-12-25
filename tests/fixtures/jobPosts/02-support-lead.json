@@ -1,0 +1,54 @@
+{
+  "made": "Written by hand. The company does not exist, and no model wrote the reply. The last question of the reply has a quote that is not in the post.",
+  "company": "Quillmark",
+  "round": "recruiter",
+  "post": "Support Team Lead at Quillmark\n\nQuillmark makes booking software for dentists. Eight people answer about 300 messages a day.\n\nYou will:\n* lead the support team and take some of the hardest cases yourself\n* decide with product what gets fixed first\n* bring the first reply under two hours without wearing people out\n\nYou have led a small team before. You write clearly. You stay kind when somebody is angry.",
+  "notes": "",
+  "reply": {
+    "questions": [
+      {
+        "text": "What made you want to lead a support team?",
+        "asks": [],
+        "because": "lead the support team and take some of the hardest cases yourself"
+      },
+      {
+        "text": "Tell me about the hardest case you took from somebody else on your team.",
+        "asks": ["ownPart", "specifics", "result"],
+        "because": "take some of the hardest cases yourself"
+      },
+      {
+        "text": "Describe a disagreement with a product team about what to fix first.",
+        "asks": ["ownPart", "result"],
+        "because": "decide with product what gets fixed first"
+      },
+      {
+        "text": "How did you make replies faster without wearing your team out?",
+        "asks": ["specifics", "result"],
+        "because": "bring the first reply under two hours without wearing people out"
+      },
+      {
+        "text": "Do you speak French?",
+        "asks": [],
+        "because": "Fluent French is a must"
+      }
+    ]
+  },
+  "kept": [
+    {
+      "text": "What made you want to lead a support team?",
+      "because": "lead the support team and take some of the hardest cases yourself"
+    },
+    {
+      "text": "Tell me about the hardest case you took from somebody else on your team.",
+      "because": "take some of the hardest cases yourself"
+    },
+    {
+      "text": "Describe a disagreement with a product team about what to fix first.",
+      "because": "decide with product what gets fixed first"
+    },
+    {
+      "text": "How did you make replies faster without wearing your team out?",
+      "because": "bring the first reply under two hours without wearing people out"
+    }
+  ]
+}

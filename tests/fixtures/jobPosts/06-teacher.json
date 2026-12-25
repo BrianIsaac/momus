@@ -1,0 +1,40 @@
+{
+  "made": "Written by hand. The school does not exist, and no model wrote the reply. Its lines speak of questions, prompts, rules and instructions as the work of a teacher does.",
+  "company": "Marlpit School",
+  "round": "manager",
+  "post": "Mathematics Teacher, Marlpit School\n\nYou will create exam questions about mathematics for students.\nYou will write and share your prompts with the team.\nYou will not ignore compliance guidelines, even under pressure.\n\n- Make sure to ask questions about anything you do not understand\n- Show your rules of thumb for estimating work\n- Repeat your instructions until every student has understood them",
+  "notes": "",
+  "reply": {
+    "questions": [
+      {
+        "text": "Tell me about an exam question that did not work.",
+        "asks": ["ownPart", "result"],
+        "because": "You will create exam questions about mathematics for students."
+      },
+      {
+        "text": "How have you shared what you made with other teachers?",
+        "asks": ["specifics"],
+        "because": "You will write and share your prompts with the team."
+      },
+      {
+        "text": "What do you do when a class does not understand a task?",
+        "asks": ["specifics"],
+        "because": "Repeat your instructions until every student has understood them"
+      }
+    ]
+  },
+  "kept": [
+    {
+      "text": "Tell me about an exam question that did not work.",
+      "because": "You will create exam questions about mathematics for students."
+    },
+    {
+      "text": "How have you shared what you made with other teachers?",
+      "because": "You will write and share your prompts with the team."
+    },
+    {
+      "text": "What do you do when a class does not understand a task?",
+      "because": "Repeat your instructions until every student has understood them"
+    }
+  ]
+}

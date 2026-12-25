@@ -1,0 +1,45 @@
+{
+  "made": "Written by hand, with the line breaks of a letter. The company does not exist, and no model wrote the reply. The last question of the reply has a quote that runs from a heading into the text.",
+  "company": "Osierbank Housing",
+  "round": "manager",
+  "post": "Repairs Coordinator, Osierbank Housing\n\nAbout the role\nYou will take the calls of tenants whose heating or water has failed, and\ndecide who goes out first. On a cold day that is ninety calls before noon, so\nyou have to be quick without being short with anybody.\n\nWhat we look for\nYou have planned the days of other people before, and you know what to do\nwhen two urgent jobs arrive at once. We care more about how you decide than\nabout the software you did it with.",
+  "notes": "",
+  "reply": {
+    "questions": [
+      {
+        "text": "Tell me about a day when you had to decide who was helped first.",
+        "asks": ["ownPart", "specifics", "result"],
+        "because": "calls of tenants whose heating or water has failed, and decide who goes out first"
+      },
+      {
+        "text": "Two urgent jobs arrive at once. What do you do?",
+        "asks": ["specifics"],
+        "because": "you know what to do when two urgent jobs arrive at once"
+      },
+      {
+        "text": "How do you stay quick without being short with people?",
+        "asks": ["specifics"],
+        "because": "you have to be quick without being short with anybody"
+      },
+      {
+        "text": "Which calls would you take first?",
+        "asks": [],
+        "because": "About the role You will take the calls"
+      }
+    ]
+  },
+  "kept": [
+    {
+      "text": "Tell me about a day when you had to decide who was helped first.",
+      "because": "calls of tenants whose heating or water has failed, and decide who goes out first."
+    },
+    {
+      "text": "Two urgent jobs arrive at once. What do you do?",
+      "because": "you know what to do when two urgent jobs arrive at once."
+    },
+    {
+      "text": "How do you stay quick without being short with people?",
+      "because": "you have to be quick without being short with anybody."
+    }
+  ]
+}

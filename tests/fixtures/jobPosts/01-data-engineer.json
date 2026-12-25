@@ -1,0 +1,67 @@
+{
+  "made": "Written by hand. The company does not exist, and no model wrote the reply.",
+  "company": "Fernhollow Logistics",
+  "round": "manager",
+  "post": "Data Engineer, Fernhollow Logistics\n\nFernhollow moves parcels for small shops. Our tracking data is late too often, and you will help us fix that.\n\nWhat you will do\n- Own the pipelines that turn 40 million scans a day into tracking pages\n- Cut the delay between a scan and the page from an hour to minutes\n- Agree on data contracts with the teams that send us events\n\nWhat you bring\n- 3+ years of building pipelines in Python and SQL\n- Experience of running Kafka, or something like it, in production\n- You can explain a trade-off to people who do not write code\n\nQuestions? Write to jobs@example.com or call Priya Raman.",
+  "notes": "I rebuilt the parcel feed at my last job. The delay went from 50 minutes to 4.",
+  "reply": {
+    "questions": [
+      {
+        "text": "Tell me about a pipeline you owned from start to finish.",
+        "asks": ["ownPart", "specifics", "result"],
+        "because": "Own the pipelines that turn 40 million scans a day into tracking pages"
+      },
+      {
+        "text": "Describe a time you made slow data arrive sooner. What did you change?",
+        "asks": ["ownPart", "specifics", "result"],
+        "because": "cut the delay between a scan and the page"
+      },
+      {
+        "text": "How have you reached an agreement with a team whose data kept breaking yours?",
+        "asks": ["ownPart", "result"],
+        "because": "Agree on data contracts with the teams that send us events"
+      },
+      {
+        "text": "What went wrong the last time you ran Kafka in production, and what did you do?",
+        "asks": ["specifics", "ownPart"],
+        "because": "Experience of running Kafka, or something like it, in production"
+      },
+      {
+        "text": "Walk me through a trade-off you explained to somebody who does not write code.",
+        "asks": ["specifics"],
+        "because": "You can explain a trade-off to people who do not write code"
+      },
+      {
+        "text": "Why does late tracking data interest you?",
+        "asks": [],
+        "because": "Our tracking data is late too often"
+      }
+    ]
+  },
+  "kept": [
+    {
+      "text": "Tell me about a pipeline you owned from start to finish.",
+      "because": "Own the pipelines that turn 40 million scans a day into tracking pages"
+    },
+    {
+      "text": "Describe a time you made slow data arrive sooner. What did you change?",
+      "because": "Cut the delay between a scan and the page"
+    },
+    {
+      "text": "How have you reached an agreement with a team whose data kept breaking yours?",
+      "because": "Agree on data contracts with the teams that send us events"
+    },
+    {
+      "text": "What went wrong the last time you ran Kafka in production, and what did you do?",
+      "because": "Experience of running Kafka, or something like it, in production"
+    },
+    {
+      "text": "Walk me through a trade-off you explained to somebody who does not write code.",
+      "because": "You can explain a trade-off to people who do not write code"
+    },
+    {
+      "text": "Why does late tracking data interest you?",
+      "because": "Our tracking data is late too often"
+    }
+  ]
+}

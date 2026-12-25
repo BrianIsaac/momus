@@ -1,7 +1,8 @@
-import type { Amounts } from '../../shared/spend/prices';
+import type { Amounts, Service } from '../../shared/spend/prices';
 import { internal } from '../_generated/api';
 import type { ActionCtx } from '../_generated/server';
 import type { Held, Order, Ticket } from '../spend';
+import { reportFailedCall } from './report';
 
 /**
  * One request to a provider. It says what was used through `spent`, as soon as it knows and before
@@ -26,7 +27,8 @@ export async function paidCall<T>(
   order: Order,
   call: Call<T>,
 ): Promise<T> {
-  return await make(ctx, await ctx.runMutation(internal.spend.startCall, order), call);
+  const ticket = await ctx.runMutation(internal.spend.startCall, order);
+  return await reported(order.service, make(ctx, ticket, call));
 }
 
 /**
@@ -45,7 +47,23 @@ export async function heldCall<T>(
   held: Held,
   call: Call<T>,
 ): Promise<T> {
-  return await make(ctx, await ctx.runMutation(internal.spend.startHeldCall, held), call);
+  const ticket = await ctx.runMutation(internal.spend.startHeldCall, held);
+  return await reported(held.service, make(ctx, ticket, call));
+}
+
+/**
+ * Reports a call that failed, once it has been settled, and lets it fail as it did.
+ *
+ * @param service - The service that was called.
+ * @param made - The call, from its start to its settlement.
+ */
+async function reported<T>(service: Service, made: Promise<T>): Promise<T> {
+  try {
+    return await made;
+  } catch (error) {
+    await reportFailedCall(service, error);
+    throw error;
+  }
 }
 
 /**

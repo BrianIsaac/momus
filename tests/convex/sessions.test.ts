@@ -50,7 +50,7 @@ const REFUSED = WALK.flatMap((from, index) =>
  */
 async function startSession() {
   const backend = convexTest(schema, modules);
-  const secret = await backend.action(api.sessions.start, {});
+  const secret = await backend.action(api.sessions.start, { microphone: true });
   return { backend, secret };
 }
 
@@ -95,6 +95,27 @@ describe('sessions.start', () => {
     ]);
     expect(JSON.stringify(rows)).not.toContain(secret);
   });
+
+  it.each([
+    ['nothing stated', {}, 'Missing required field `microphone`'],
+    ['a no', { microphone: false }, 'Expected `true`, got `false`'],
+    ['a yes in a word', { microphone: 'true' }, 'Expected `true`, got '],
+    ['a yes as a number', { microphone: 1 }, 'Expected `true`, got '],
+    ['null', { microphone: null }, 'Expected `true`, got '],
+    ['a yes to the camera alone', { camera: true }, '`microphone`'],
+    ['a field more than the yes', { microphone: true, camera: true }, 'Unexpected field `camera`'],
+  ])('refuses %s, and writes no row', async (_title, args, why) => {
+    const backend = convexTest(schema, modules);
+
+    await expect(backend.action(api.sessions.start, args as never)).rejects.toThrow(why);
+
+    expect(
+      await backend.run(async (ctx) => [
+        ...(await ctx.db.query('sessions').collect()),
+        ...(await ctx.db.query('spendDays').collect()),
+      ]),
+    ).toEqual([]);
+  });
 });
 
 describe('the sessions started in an hour', () => {
@@ -112,7 +133,7 @@ describe('the sessions started in an hour', () => {
     count: number,
   ) {
     for (let started = 0; started < count; started += 1) {
-      await backend.action(api.sessions.start, {});
+      await backend.action(api.sessions.start, { microphone: true });
     }
   }
 
@@ -123,14 +144,20 @@ describe('the sessions started in an hour', () => {
     vi.setSystemTime(noon + 30 * MINUTE);
     await startMany(backend, 19);
 
-    await expect(backend.action(api.sessions.start, {})).rejects.toThrow(TOO_MANY);
+    await expect(backend.action(api.sessions.start, { microphone: true })).rejects.toThrow(
+      TOO_MANY,
+    );
     vi.setSystemTime(noon + 59 * MINUTE);
-    await expect(backend.action(api.sessions.start, {})).rejects.toThrow(TOO_MANY);
+    await expect(backend.action(api.sessions.start, { microphone: true })).rejects.toThrow(
+      TOO_MANY,
+    );
     expect(await backend.run((ctx) => ctx.db.query('sessions').collect())).toHaveLength(20);
 
     vi.setSystemTime(noon + 61 * MINUTE);
-    await backend.action(api.sessions.start, {});
-    await expect(backend.action(api.sessions.start, {})).rejects.toThrow(TOO_MANY);
+    await backend.action(api.sessions.start, { microphone: true });
+    await expect(backend.action(api.sessions.start, { microphone: true })).rejects.toThrow(
+      TOO_MANY,
+    );
   });
 
   it('are counted across midnight', async () => {
@@ -141,10 +168,14 @@ describe('the sessions started in an hour', () => {
     vi.setSystemTime(midnight + 10 * MINUTE);
     await startMany(backend, 8);
 
-    await expect(backend.action(api.sessions.start, {})).rejects.toThrow(TOO_MANY);
+    await expect(backend.action(api.sessions.start, { microphone: true })).rejects.toThrow(
+      TOO_MANY,
+    );
     vi.setSystemTime(midnight + 51 * MINUTE);
     await startMany(backend, 12);
-    await expect(backend.action(api.sessions.start, {})).rejects.toThrow(TOO_MANY);
+    await expect(backend.action(api.sessions.start, { microphone: true })).rejects.toThrow(
+      TOO_MANY,
+    );
   });
 
   it('are still counted once their rows are deleted', async () => {
@@ -156,7 +187,9 @@ describe('the sessions started in an hour', () => {
       }
     });
 
-    await expect(backend.action(api.sessions.start, {})).rejects.toThrow(TOO_MANY);
+    await expect(backend.action(api.sessions.start, { microphone: true })).rejects.toThrow(
+      TOO_MANY,
+    );
   });
 
   describe('leave their times', () => {
@@ -205,10 +238,26 @@ describe('the sessions started in an hour', () => {
     const { backend } = await startSession();
 
     const asked = await Promise.allSettled(
-      Array.from({ length: 30 }, () => backend.action(api.sessions.start, {})),
+      Array.from({ length: 30 }, () => backend.action(api.sessions.start, { microphone: true })),
     );
 
     expect(asked.filter(({ status }) => status === 'fulfilled')).toHaveLength(19);
+  });
+
+  it('are counted after the yes is asked for, so a refused one takes no place', async () => {
+    const backend = convexTest(schema, modules);
+    const startWithoutYes = () => backend.action(api.sessions.start, {} as never);
+    const missing = 'Missing required field `microphone`';
+    for (let refused = 0; refused < 21; refused += 1) {
+      await expect(startWithoutYes()).rejects.toThrow(missing);
+    }
+
+    await startMany(backend, 20);
+
+    await expect(backend.action(api.sessions.start, { microphone: true })).rejects.toThrow(
+      TOO_MANY,
+    );
+    await expect(startWithoutYes()).rejects.toThrow(missing);
   });
 
   it('do not need a cap, and leave what is committed alone', async () => {
@@ -218,7 +267,7 @@ describe('the sessions started in an hour', () => {
       ctx.db.insert('spendDays', { day: '2026-12-24', committedMicros: 70, recentStarts: [] }),
     );
 
-    await backend.action(api.sessions.start, {});
+    await backend.action(api.sessions.start, { microphone: true });
 
     const days = await backend.run((ctx) => ctx.db.query('spendDays').collect());
     expect(days).toMatchObject([{ committedMicros: 70, recentStarts: [expect.any(Number)] }]);

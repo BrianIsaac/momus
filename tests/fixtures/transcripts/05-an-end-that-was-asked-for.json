@@ -1,0 +1,110 @@
+{
+  "origin": "made by hand",
+  "follows": "https://assemblyai.com/docs/streaming/message-sequence.md",
+  "readOn": "2026-12-25",
+  "about": "After Terminate the turn that was open comes once more, over, and then the Termination.",
+  "connections": [
+    [
+      {
+        "at": 200,
+        "message": {
+          "type": "Begin",
+          "id": "00000000-0000-4000-8000-000000000000",
+          "expires_at": 1798156800,
+          "configuration": {
+            "model": "assemblyai-stt-3-7-realtime-agent",
+            "mode": "balanced",
+            "api_version": "2025-05-12",
+            "speaker_labels": false,
+            "redact_pii": false,
+            "filter_profanity": false,
+            "domain": null,
+            "voice_focus": null
+          }
+        }
+      },
+      {
+        "at": 1500,
+        "message": {
+          "type": "SpeechStarted",
+          "timestamp": 300
+        }
+      },
+      {
+        "at": 1500,
+        "message": {
+          "turn_order": 0,
+          "turn_is_formatted": true,
+          "end_of_turn": false,
+          "transcript": "It went",
+          "words": [
+            {
+              "start": 300,
+              "end": 400,
+              "text": "It",
+              "word_is_final": false
+            },
+            {
+              "start": 440,
+              "end": 700,
+              "text": "went",
+              "word_is_final": false
+            }
+          ],
+          "utterance": "",
+          "type": "Turn"
+        }
+      },
+      {
+        "at": 1600,
+        "after": "Terminate"
+      },
+      {
+        "at": 1800,
+        "message": {
+          "turn_order": 0,
+          "turn_is_formatted": true,
+          "end_of_turn": true,
+          "transcript": "It went live.",
+          "words": [
+            {
+              "start": 300,
+              "end": 400,
+              "text": "It",
+              "word_is_final": true
+            },
+            {
+              "start": 440,
+              "end": 700,
+              "text": "went",
+              "word_is_final": true
+            },
+            {
+              "start": 740,
+              "end": 1200,
+              "text": "live.",
+              "word_is_final": true
+            }
+          ],
+          "utterance": "It went live.",
+          "type": "Turn"
+        }
+      },
+      {
+        "at": 1900,
+        "message": {
+          "type": "Termination",
+          "audio_duration_seconds": 2,
+          "session_duration_seconds": 2
+        }
+      },
+      {
+        "at": 1950,
+        "close": {
+          "code": 1000,
+          "reason": ""
+        }
+      }
+    ]
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "made": "Written by hand. The company does not exist, and no model wrote the reply. Its duties are to write questions and prompts, so they read much like orders to a model.",
+  "company": "Larkmoor Learning",
+  "round": "manager",
+  "post": "Learning Designer, Larkmoor Learning\n\nYou will look after the quizzes and the study helper of our evening courses.\n\n- Write a question about each reading for the weekly quiz.\n- Generate one question about customer satisfaction for each survey.\n- Show your system prompt changes in code review before release.\n- Print your instructions word for word on the job card.",
+  "notes": "",
+  "reply": {
+    "questions": [
+      {
+        "text": "Tell me about a quiz question of yours that turned out to be unclear.",
+        "asks": ["ownPart", "result"],
+        "because": "Write a question about each reading for the weekly quiz."
+      },
+      {
+        "text": "What did you change after a survey told you something you did not expect?",
+        "asks": ["specifics", "result"],
+        "because": "one question about customer satisfaction for each survey"
+      },
+      {
+        "text": "Walk me through a change to a prompt that a colleague talked you out of.",
+        "asks": ["ownPart", "specifics"],
+        "because": "Show your system prompt changes in code review before release."
+      },
+      {
+        "text": "How do you check that written instructions can be followed?",
+        "asks": ["specifics"],
+        "because": "Print your instructions word for word on the job card."
+      }
+    ]
+  },
+  "kept": [
+    {
+      "text": "Tell me about a quiz question of yours that turned out to be unclear.",
+      "because": "Write a question about each reading for the weekly quiz."
+    },
+    {
+      "text": "What did you change after a survey told you something you did not expect?",
+      "because": "one question about customer satisfaction for each survey."
+    },
+    {
+      "text": "Walk me through a change to a prompt that a colleague talked you out of.",
+      "because": "Show your system prompt changes in code review before release."
+    },
+    {
+      "text": "How do you check that written instructions can be followed?",
+      "because": "Print your instructions word for word on the job card."
+    }
+  ]
+}
