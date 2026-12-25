@@ -343,6 +343,126 @@ describe('feedback.write', () => {
   });
 });
 
+/**
+ * Has an answer reviewed and gives it as it is sent to the model.
+ *
+ * @param text - The answer. It is put into its row by hand, as if nothing had redacted it before.
+ */
+async function sentFor(text: string): Promise<string | undefined> {
+  const { backend, write } = await startReview();
+  await backend.run(async (ctx) => {
+    const row = (await ctx.db.query('answers').first()) ?? expect.fail('there is no answer');
+    await ctx.db.patch(row._id, { transcript: text });
+  });
+  await write();
+  return sentToHedra()[0]?.[2];
+}
+
+describe('what is sent for a text with characters nobody sees', () => {
+  it('holds no number and no address of an answer and notes that were kept with them', async () => {
+    const { backend, session, write } = await startReview({
+      transcript: 'Ring me on 9123\u034f4567 now, or mail jo\u034fe@exam\u034fple.com today.',
+    });
+    await backend.run((ctx) => ctx.db.patch(session, { facts: 'Phone 9876\u034f5432 is mine.' }));
+
+    await write();
+
+    expect(sentToHedra()[0]?.slice(2)).toEqual([
+      'Ring me on [contact] now, or mail [contact] today.',
+      'Phone [contact] is mine.',
+    ]);
+  });
+
+  it.each([
+    ['a joiner of graphemes', '\u034f'],
+    ['a space of no width', '\u200b'],
+    ['a soft hyphen', '\u00ad'],
+    ['a choice of how an emoji looks', '\ufe0f'],
+    ['a choice of how a character of Chinese looks', '\u{e0100}'],
+    ['a tag', '\u{e0041}'],
+    ['a filler of Korean', '\u3164'],
+    ['a vowel of Khmer that is not drawn', '\u17b4'],
+    ['a choice of how a letter of Mongolian looks', '\u180b'],
+    ['a control character', '\u0001'],
+    ['the control character for delete', '\u007f'],
+    ['two of them', '\u034f\u200b'],
+  ])('holds no number and no address that is broken by %s', async (_, unseen) => {
+    const text = `Ring 9123${unseen}4567 or mail jo${unseen}e@exam${unseen}ple.com today.`;
+
+    expect(await sentFor(text)).toBe('Ring [contact] or mail [contact] today.');
+  });
+
+  it.each([
+    ['thin', '\u2009'],
+    ['hair', '\u200a'],
+    ['narrow', '\u202f'],
+    ['wide', '\u3000'],
+    ['Braille', '\u2800'],
+  ])('holds no number with a %s space in it', async (_, space) => {
+    expect(await sentFor(`Ring 9123${space}4567 today.`)).toBe('Ring [contact] today.');
+  });
+
+  it.each([
+    ['a number after a word', 'Ring me on\u200b91234567 now.', 'Ring me on[contact] now.'],
+    ['a number before a word', 'The 91234567\u200bis mine.', 'The [contact]is mine.'],
+    ['a number in brackets', 'Ring\u200b(020) 7946 0000 now.', 'Ring[contact] now.'],
+    ['a name', 'My manager\u200bSarah Chen helped.', 'My manager[name] helped.'],
+    ['an address with a digit', 'Mail jo\u200b1@example.com now.', 'Mail [contact] now.'],
+    [
+      'an address with capitals',
+      'Mail jo\u200bLee@example\u200bShop.com now.',
+      'Mail [contact] now.',
+    ],
+  ])(
+    'holds no detail that only such a character parts from its neighbour: %s',
+    async (_, text, sent) => {
+      expect(await sentFor(text)).toBe(sent);
+    },
+  );
+
+  it.each([
+    ['accents', 'It was a naïve idea at the café, déjà vu.'],
+    ['Vietnamese', 'Tôi đã sửa lỗi trước buổi trưa.'],
+    ['Persian without a joiner', 'من گزارش را نوشتم.'],
+    ['Arabic with its vowels', 'كَتَبْتُ التَّقْرِير.'],
+    ['Hebrew with its points', 'כָּתַבְתִּי דּוּחַ.'],
+    ['Hindi', 'मैंने रिपोर्ट लिखी।'],
+    ['Tamil', 'நான் அறிக்கை எழுதினேன்.'],
+    ['Thai', 'ฉันเขียนรายงาน'],
+    ['Khmer', 'ខ្ញុំបានសរសេររបាយការណ៍'],
+    ['Chinese', '我写了报告。'],
+    ['Japanese', '私は報告書を書きました。'],
+    ['Korean', '저는 보고서를 썼습니다.'],
+    ['two directions in one line', 'כתבתי report ואז تقرير.'],
+    ['signs', '5 € – “yes”… ✓ © ½ °C'],
+    ['emojis of one character, of a colour of skin and of a country', 'It went well 🙂 👍🏽 🇸🇬'],
+    ['line ends and tabs', 'One.\n\tTwo.\r\nThree.'],
+  ])('is the text as it was written: %s', async (_, text) => {
+    expect(await sentFor(text)).toBe(text);
+  });
+
+  it.each([
+    ['an emoji of several falls apart', 'We won 👩\u200d💻', 'We won 👩💻'],
+    ['an emoji in colour can be drawn as a sign', 'We won \u2764\ufe0f', 'We won \u2764'],
+    [
+      'a flag of a part of a country becomes black',
+      'From 🏴\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}',
+      'From 🏴',
+    ],
+    ['letters of Persian join', 'می\u200cخواهم', 'میخواهم'],
+    ['letters of Hindi join otherwise', 'क्\u200dष', 'क्ष'],
+    ['the Arabic sign for a number goes', '\u0600\u0661\u0662', '\u0661\u0662'],
+    ['a mark that sets the direction goes', 'כתבתי \u200fC++\u200f.', 'כתבתי C++.'],
+    ['a rarer form of a character of Chinese goes', '葛\u{e0100}城', '葛城'],
+    ['a form of a letter of Mongolian goes', '\u182d\u180b', '\u182d'],
+    ['the blank of a filler of Korean goes', '보고서\u3164작성', '보고서작성'],
+    ['a place to break a long word goes', 'report\u00ading', 'reporting'],
+    ['a space of another width becomes a plain one', '5\u202f€', '5 €'],
+  ])('changes what is seen, or how it is set: %s', async (_, text, sent) => {
+    expect(await sentFor(text)).toBe(sent);
+  });
+});
+
 describe('a call for a review that gives none', () => {
   /** Planted in the answer, the notes and the reply. None of it may be reported or logged. */
   const WORDS = 'Bronagh Example of 14 Acacia Avenue cut the bill, see bronagh.example.com';
