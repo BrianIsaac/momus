@@ -66,6 +66,7 @@ describe('usePlayedAnswer', () => {
     expect(seen.map(({ kind, afterWord }) => ({ kind, earnedAfterWord: afterWord }))).toEqual(
       answer.expected,
     );
+    expect(seen[0]?.sentence).toBe('You have not said the result yet.');
     const lastWordEnds = SAMPLE_ANSWER.words[LAST_WORD_BEFORE]?.end ?? Number.NaN;
     expect((seen[0]?.after ?? Number.NaN) - lastWordEnds).toBeGreaterThanOrEqual(RULES.stallMs);
     expect((seen[0]?.after ?? Number.NaN) - lastWordEnds).toBeLessThan(RULES.latestMs);
