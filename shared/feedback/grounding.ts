@@ -50,7 +50,7 @@ const ASKS =
   /^(?:(?:by|in|on|at|for|from|to|with|of) )?(?:how|what|when|where|who|whom|whose|which|why)\b.*\?$/i;
 const BRACKETS = /\[[^[\]]*\]/g;
 /** Characters nobody can see. They can hide a number or a name from every check here. */
-const UNSEEN = /\p{Cf}/gu;
+const UNSEEN = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
 
 const DIGIT_WORDS =
   'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen ' +
@@ -100,6 +100,9 @@ const SHARES = listed({
 const MANY = new Set(['tens', 'dozens', 'hundreds', 'thousands', 'millions', 'billions', 'couple']);
 /** The shares that are said as something done. */
 const CHANGES = /(?:ed|ing|ve|les)$/;
+
+/** What is done twice for care and is no multiple, as in "double-checked". */
+const DONE_TWICE = /^(?:check|click|book)/;
 
 /** Units of time, each by what it is compared as. "Month" and "months" are one. */
 const TIMES = listed({
@@ -678,13 +681,14 @@ function readFacts(text: string, tokens: readonly Token[]): Fact[] {
     .map((phrase) => readCount(text, tokens, phrase));
   shareUnits(text, others);
   const shares = tokens.flatMap((token, index): Fact[] => {
-    const share = token.kind === 'word' && !used.has(index) ? SHARES.get(token.low) : undefined;
-    if (share === undefined) {
-      return [];
-    }
+    const isRead = used.has(index) || phrases.some(({ from, to }) => from <= index && index < to);
+    const share = token.kind === 'word' && !isRead ? SHARES.get(token.low) : undefined;
     const { low } = token;
     const before = tokens[index - 1];
     const next = tokens[index + 1];
+    if (share === undefined || (low === 'double' && DONE_TWICE.test(next?.low ?? ''))) {
+      return [];
+    }
     const isMany = MANY.has(share);
     const start = /^an?$/.test(before?.low ?? '') ? (before?.start ?? token.start) : token.start;
     return [
@@ -851,6 +855,8 @@ function readPhrase(tokens: readonly Token[], from: number): Phrase | null {
     return next(from + 1) === 'second'
       ? null
       : { ...phrase, kind: 'count', value: 1, to: from + 1 };
+  } else if (first.low === 'half' && /^an?$/.test(next(from + 1)) && TIMES.has(next(from + 2))) {
+    return { ...phrase, kind: 'count', value: 0.5, to: from + 2 };
   } else {
     const fold = /^(\p{L}+)fold$/u.exec(first.low)?.[1] ?? '';
     const value = UNITS.get(fold) ?? TENS.get(fold) ?? (fold === 'hundred' ? 100 : undefined);
@@ -1122,6 +1128,11 @@ function readCount(text: string, tokens: readonly Token[], phrase: Phrase): Fact
       gap: isPart ? GAPS.amount : GAPS.place,
       isSure,
     };
+  }
+  const number = tokens[from - 1];
+  if (number?.text === 'No' && !number.opens && /^\. ?$/.test(tokens[from]?.between ?? '')) {
+    // "No. 7" is a place in a row.
+    return { kind: 'place', value, start: number.start, end, gap: GAPS.place, isSure: true };
   }
   if (phrase.money !== null) {
     const { units, ...place } = phrase.money;
