@@ -584,6 +584,19 @@ describe('the voices of an interview under a limit on requests', () => {
       isPaidFor: true,
       requests: 42,
     },
+    ...(['status', 'job'] as const).map(
+      (refused): Run => ({
+        name: `the ${refused === 'job' ? 'read' : 'look'} at 30 s of each job is refused once and the jobs end after 20 s`,
+        jobsEndAfter: 20,
+        trouble: (kind, afterMs) =>
+          kind === refused && afterMs === 30_000
+            ? new Response('', { status: 429, headers: { 'Retry-After': '30' } })
+            : undefined,
+        made: [6],
+        isPaidFor: true,
+        requests: 42,
+      }),
+    ),
     {
       name: 'every look meets a fault of the server',
       jobsEndAfter: 1,

@@ -10,7 +10,9 @@ import {
   EXAMPLE_LIMIT,
   type FakeSpeech,
   fakeSpeech,
+  type Kind,
   REPLIES,
+  type Trouble,
 } from '../../fixtures/speech/fakeSpeech';
 import { modules } from '../modules';
 
@@ -322,8 +324,8 @@ describe('a voice that is not made', () => {
 
   it.each([
     ['asking for it', 'submit', [0], 0],
-    ['every look', 'status', [0, 2000, 32_000], FULL],
-    ['every read of the finished job', 'job', [0, 2000, 6000, 6000, 36_000], FULL],
+    ['every look', 'status', [0, 2000, 32_000, 55_000], FULL],
+    ['every read of the finished job', 'job', [0, 2000, 6000, 6000, 36_000, 55_000], FULL],
   ] as const)(
     'is settled once and reported once as refused when %s is one request too many',
     async (_, kind, times, cost) => {
@@ -485,6 +487,182 @@ describe('a voice that is not made', () => {
 
     expectReport(code);
   });
+});
+
+describe('a voice whose request is refused once and told to wait 30 seconds', () => {
+  const [at2, at6, at14, at30, at55] = LOOKS_AT;
+
+  it.each([
+    ['look at 2 s', 'status', at2, 1000, [0, at2, 32_000, 32_000, 32_000]],
+    ['look at 6 s', 'status', at6, 5000, [0, at2, at6, 36_000, 36_000, 36_000]],
+    ['look at 14 s', 'status', at14, 13_000, [0, at2, at6, at14, 44_000, 44_000, 44_000]],
+    ['look at 30 s', 'status', at30, 20_000, [0, at2, at6, at14, at30, at55, at55, at55]],
+    ['read at 2 s', 'job', at2, 1000, [0, at2, at2, 32_000, 32_000]],
+    ['read at 6 s', 'job', at6, 5000, [0, at2, at6, at6, 36_000, 36_000]],
+    ['read at 14 s', 'job', at14, 13_000, [0, at2, at6, at14, at14, 44_000, 44_000]],
+    ['read at 30 s', 'job', at30, 20_000, [0, at2, at6, at14, at30, at30, at55, at55]],
+  ] as const)('is still made when that is the %s', async (_, kind, at, endsAt, times) => {
+    service = fakeSpeech(() => ({ ends: 'ready', afterMs: endsAt }));
+    service.trouble((asked, afterMs) => (asked === kind && afterMs === at ? tooMany() : undefined));
+    const opened = await openBackend();
+
+    const { sound } = await speak(opened);
+
+    expect(sound?.text).toBe('the sound');
+    expect(readTimes()).toEqual(times);
+    expect(await readCost(opened)).toBe(FULL);
+    expect(reports).toEqual([]);
+  });
+
+  it('is looked at last at 55 seconds, and not before, when the wait it is told would end after 60', async () => {
+    service = fakeSpeech(() => ({ ends: 'ready', afterMs: 5000 }));
+    service.interrupt('status', reply({ status: 'IN_PROGRESS' }), () =>
+      Response.json({}, { status: 429, headers: { 'Retry-After': '56' } }),
+    );
+
+    expect((await speak(await openBackend())).sound?.text).toBe('the sound');
+
+    expect(readTimes()).toEqual([0, at2, at6, at55, at55, at55]);
+  });
+});
+
+describe('a voice whose service is slow', () => {
+  const [at2, at6, at14, at30, at55] = LOOKS_AT;
+  /** Makes one kind of request that is sent at one moment, or each of them, so much slower. */
+  const slow =
+    (kind: Kind, byMs: number, at?: number): Trouble =>
+    (asked, afterMs) =>
+      asked === kind && (at === undefined || at === afterMs) ? byMs : undefined;
+
+  it.each([
+    [
+      'the look at 30 s takes 26 s and its job ends at 31 s',
+      slow('status', 26_000, at30),
+      31_000,
+      [0, at2, at6, at14, at30, at55, at55, at55],
+    ],
+    [
+      'the look at 2 s is never answered',
+      slow('status', 2 * VOICE_MS, at2),
+      20_000,
+      [0, at2, at55, at55, at55],
+    ],
+    [
+      'the read at 30 s is never answered',
+      slow('job', 2 * VOICE_MS, at30),
+      20_000,
+      [0, at2, at6, at14, at30, at30, at55, at55],
+    ],
+    [
+      'the download at 30 s takes 27 s',
+      slow('file', 27_000, at30),
+      20_000,
+      [0, at2, at6, at14, at30, at30, at30],
+    ],
+    ['asking for it takes 57 s', slow('submit', 57_000), 20_000, [0, 57_000, 57_000, 57_000]],
+    [
+      'every reply takes 1 s and its job ends at 54 s',
+      () => 1000,
+      54_000,
+      [0, at2, at6, at14, at30, at55, 56_000, 57_000],
+    ],
+  ] as const)('is still made when %s', async (_, trouble, endsAt, times) => {
+    service = fakeSpeech(() => ({ ends: 'ready', afterMs: endsAt }));
+    service.trouble(trouble);
+    const opened = await openBackend();
+
+    const { sound } = await speak(opened);
+
+    expect(sound?.text).toBe('the sound');
+    expect(readTimes()).toEqual(times);
+    expect(await readCost(opened)).toBe(FULL);
+    expect(reports).toEqual([]);
+  });
+});
+
+describe('a finished voice that is lost', () => {
+  const [at2, at6, at14, at30, at55] = LOOKS_AT;
+  const upTo55 = [0, at2, at6, at14, at30, at55];
+  /** Has one kind of request answered with a fault when it is sent at one of these moments. */
+  const fails =
+    (kind: Kind, make: () => Response, ...at: readonly number[]): Trouble =>
+    (asked, afterMs) =>
+      asked === kind && at.includes(afterMs) ? make() : undefined;
+
+  it.each([
+    ['the look at 55 s is refused', fails('status', tooMany, at55), 40, upTo55, 'call_refused'],
+    [
+      'the read at 55 s is refused',
+      fails('job', tooMany, at55),
+      40,
+      [...upTo55, at55],
+      'call_refused',
+    ],
+    [
+      'the looks at 30 and 55 s are refused',
+      fails('status', tooMany, at30, at55),
+      20,
+      upTo55,
+      'call_refused',
+    ],
+    [
+      'the look at 55 s meets a fault of the server',
+      fails('status', reply('', 503), at55),
+      40,
+      upTo55,
+      'call_refused',
+    ],
+    [
+      'the read at 55 s meets a fault of the server',
+      fails('job', reply('', 503), at55),
+      40,
+      [...upTo55, at55],
+      'call_refused',
+    ],
+    [
+      'the download at 55 s meets a fault of the server',
+      fails('file', reply('', 503), at55),
+      40,
+      [...upTo55, at55, at55],
+      'call_refused',
+    ],
+    [
+      'every look takes 27 s',
+      (kind: Kind) => (kind === 'status' ? 27_000 : undefined),
+      29,
+      [0, at2, at30, at55],
+      'call_timed_out',
+    ],
+    [
+      'every read takes 27 s',
+      (kind: Kind) => (kind === 'job' ? 27_000 : undefined),
+      29,
+      [0, at2, at6, at14, at30, at30, at55],
+      'call_timed_out',
+    ],
+    [
+      'every reply takes 2 s',
+      () => 2000,
+      54,
+      [0, at2, at6, at14, at30, at55, 57_000, 59_000],
+      'call_timed_out',
+    ],
+  ] as const)(
+    'is counted in full, settled once and reported once when %s',
+    async (_, trouble, endsAfter, times, code) => {
+      service = fakeSpeech(() => ({ ends: 'ready', afterMs: endsAfter * 1000 }));
+      service.trouble(trouble);
+      const opened = await openBackend();
+
+      const { sound, tookMs } = await speak(opened);
+
+      expect(sound).toBeNull();
+      expect(readTimes()).toEqual(times);
+      expect(tookMs).toBe(VOICE_MS);
+      expect(await readCost(opened)).toBe(FULL);
+      expectReport(code);
+    },
+  );
 });
 
 describe('a voice whose requests keep failing', () => {
