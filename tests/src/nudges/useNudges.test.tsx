@@ -453,6 +453,30 @@ describe('a nudge', () => {
     });
   });
 
+  it.each([1_160, 1_180, 1_199])(
+    'does not come when the person goes on %i ms after the last word, which is heard a moment later',
+    async (gap) => {
+      const words = [...LONG, ...talk([STALL + gap, STALL + gap + 1_000])];
+      const page = await openPage();
+      await page.start();
+      await page.play({ words, until: STALL + 2_000 });
+
+      expect(page.account()).toMatchObject({ shown: [], counts: { ...CLEAN, calls: 1 } });
+    },
+  );
+
+  it('that the browser would draw later than two seconds after the last word is never seen, and counts as late', async () => {
+    letJudge(() => NOTHING, 1_300);
+    const page = await openPage();
+    await page.start();
+    await page.play({ words: LONG, until: STALL + 1_700 });
+    // Decided at about 1.95 seconds, and drawn when all of this time has passed.
+    await page.pass(400);
+
+    expect(page.seen()).toBeNull();
+    expect(page.account()).toMatchObject({ shown: [], counts: { ...CLEAN, calls: 1, late: 1 } });
+  });
+
   it('is dropped and counted when the reply comes later than two seconds after the last word', async () => {
     letJudge(() => NOTHING, 1_500);
     const page = await playStall();

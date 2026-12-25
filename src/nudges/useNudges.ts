@@ -50,7 +50,7 @@ export interface ShownNudge {
   readonly afterWord: number;
   /** When it was shown, in milliseconds after the first word began, as `answers.save` takes it. */
   readonly shownAtMs: number;
-  /** How long after the end of the last word it was in the page, or null until it is. */
+  /** How long after the end of the last word it was put in the page, or null until it is. */
   readonly delayMs: number | null;
 }
 
@@ -129,7 +129,8 @@ export function useNudges(options: {
 
   useEffect(() => () => run.current?.abandon(), []);
 
-  useEffect(() => {
+  // Before the browser paints, so that a nudge that has come too late is never seen.
+  useLayoutEffect(() => {
     if (nudge) {
       run.current?.noteDrawn();
     }
@@ -173,6 +174,8 @@ class AnswerRun {
   #call: AbortController | null = null;
   #hide: ReturnType<typeof setTimeout> | undefined;
   #account = NOTHING_YET;
+  /** Nudges that the engine gave in time and that were in the page too late. */
+  #drawnLate = 0;
 
   /**
    * @param options - What it needs.
@@ -216,14 +219,22 @@ class AnswerRun {
     this.#stop();
   }
 
-  /** Notes how late the last nudge was once it is in the page. */
+  /** Notes how late the last nudge is in the page, and drops it when that is later than it may be. */
   noteDrawn(): void {
     const { shown } = this.#account;
     const last = shown.at(-1);
     const word = last && this.#words[last.afterWord];
-    if (word && last.delayMs === null) {
-      const delayMs = this.#readClock() - word.end;
-      this.#tell({ shown: [...shown.slice(0, -1), { ...last, delayMs }] });
+    if (!word || last.delayMs !== null) {
+      return;
+    }
+    const delayMs = this.#readClock() - word.end;
+    const others = shown.slice(0, -1);
+    if (delayMs > RULES.latestMs) {
+      this.#drawnLate++;
+      this.#clear();
+      this.#tell({ shown: others, counts: this.#readCounts() });
+    } else {
+      this.#tell({ shown: [...others, { ...last, delayMs }] });
     }
   }
 
@@ -250,7 +261,7 @@ class AnswerRun {
       this.#engine.sound(voice.from);
       this.#engine.sound(voice.to);
     }
-    if (!isOver && this.#voice.mayEndSilence(words.at(-1)?.end ?? now, now)) {
+    if (!isOver && this.#voice.isUnsure(words.at(-1)?.end ?? now, now)) {
       return;
     }
     const isBehind = (delayMs ?? 0) > MOST_BEHIND_MS || unheardMs > MOST_BEHIND_MS;
@@ -264,7 +275,7 @@ class AnswerRun {
         void this.#ask(event.id, event.input);
       }
     }
-    this.#tell({ counts: this.#engine.counts, why: judge.why });
+    this.#tell({ counts: this.#readCounts(), why: judge.why });
     if (isOver && !this.#engine.waiting) {
       this.#stop();
     }
@@ -334,6 +345,12 @@ class AnswerRun {
     }
   }
 
+  /** Reads what has been counted, with the nudges that were drawn too late. */
+  #readCounts(): Counts {
+    const counts = this.#engine.counts;
+    return { ...counts, late: counts.late + this.#drawnLate };
+  }
+
   /**
    * Reads the clock of the answer. It stands still once nothing more is heard, and a call may be open
    * then, so from the end of the answer on time itself is counted.
@@ -396,21 +413,20 @@ class VoiceWatch {
   }
 
   /**
-   * Tells whether the silence that is being waited for may have ended, which is not known yet: there
-   * was a loud sound in it a moment ago, and it is too early to say whether that was a click.
+   * Tells whether it is too early to say that the person has been silent for as long as a nudge takes.
+   * There are two reasons. A sound is known only once it is over, so a voice may have begun in the last
+   * 50 ms. And after a loud sound in the silence it takes a moment to see whether it was a click.
    *
    * @param wordsTo - When the last word ended.
    * @param now - The time.
    */
-  mayEndSilence(wordsTo: number, now: number): boolean {
+  isUnsure(wordsTo: number, now: number): boolean {
     const { from, to } = this.#stretch;
     const quietFrom = Math.max(wordsTo, this.#voiceTo);
-    return (
-      !this.#isVoice() &&
-      to > quietFrom &&
-      from < quietFrom + RULES.stallMs &&
-      now < to + LONGEST_DIP_MS + SOUND_MS
-    );
+    const isLongEnoughAt = quietFrom + RULES.stallMs;
+    const mayBeSpeaking = now >= isLongEnoughAt && now < isLongEnoughAt + SOUND_MS;
+    const mayBeClick = !this.#isVoice() && to > quietFrom && from < isLongEnoughAt;
+    return mayBeSpeaking || (mayBeClick && now < to + LONGEST_DIP_MS + SOUND_MS);
   }
 
   /** Tells whether the last stretch is a voice. */
