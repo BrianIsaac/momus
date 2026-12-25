@@ -526,6 +526,123 @@ describe('redact, on chains that are found one link at a time', () => {
   });
 });
 
+/** Characters that are not drawn, and two of them together. */
+const UNSEEN: readonly (readonly [name: string, unseen: string])[] = [
+  ['a joiner of graphemes', '\u034f'],
+  ['a space of no width', '\u200b'],
+  ['a soft hyphen', '\u00ad'],
+  ['a joiner of words', '\u2060'],
+  ['a byte order mark', '\ufeff'],
+  ['a vowel separator of Mongolian', '\u180e'],
+  ['a choice of how an emoji looks', '\ufe0f'],
+  ['a tag', '\u{e0041}'],
+  ['a filler of Korean', '\u3164'],
+  ['a control character', '\u0001'],
+  ['two of them', '\u034f\u200b'],
+];
+
+describe('redact, on text with characters nobody sees', () => {
+  /** What is one number or one address, and is taken whole without such a character in it. */
+  const DETAILS = [
+    ...['+44 20 7946 0958', '(020) 7946-0958', '020 8946 0958', '9123 4567', '0044 20 7946 0958'],
+    ...['jo.smith@example.com', 'Jo.Smith99@Example-Shop.co.uk', 'jo dot smith at example dot com'],
+    ...['github.com/johnsmith', 'linkedin.com/in/JohnSmith', 'https://www.example.com/jo/1?a=b'],
+    ...['john99.github.io/me', '@john_99', '14 Acacia Avenue', 'S1234567D', 'SW1A 1AA'],
+  ];
+
+  it.each(DETAILS)('takes %s whole when there is none in it', (detail) => {
+    expect(redact(`It is ${detail} today.`)).toBe('It is [contact] today.');
+  });
+
+  it.each(UNSEEN)('takes a number and an address whole with %s at any place in it', (_, unseen) => {
+    for (const detail of DETAILS) {
+      for (let at = 1; at < detail.length; at += 1) {
+        const given = `It is ${detail.slice(0, at)}${unseen}${detail.slice(at)} today.`;
+        expect(redact(given), JSON.stringify(given)).toBe('It is [contact] today.');
+      }
+    }
+  });
+
+  it.each(UNSEEN)('takes them whole with %s after every character', (_, unseen) => {
+    for (const detail of DETAILS) {
+      const given = `It is ${[...detail].join(unseen)} today.`;
+      expect(redact(given), JSON.stringify(given)).toBe('It is [contact] today.');
+    }
+  });
+
+  it.each([
+    [
+      'a word before a number',
+      'Ring me on\u200b020 8946\u200b 0958.',
+      'Ring me on\u200b[contact].',
+    ],
+    [
+      'a word before a plus',
+      'Ring me on\u200b+44 20 7946\u200b 0958.',
+      'Ring me on\u200b[contact].',
+    ],
+    ['a word before a bracket', 'Ring\u200b(020) 7946 0000 now.', 'Ring\u200b[contact] now.'],
+    ['a word after a number', '+44 20 7946\u200b 0958\u200bis mine.', '[contact]\u200bis mine.'],
+    ['a figure before a number', 'Flat 12\u200b91234567 now.', 'Flat 12\u200b[contact] now.'],
+    ['a sentence after an address', 'jo@exam\u200bple.com\u200bNow go.', '[contact]\u200bNow go.'],
+    ['a word before a name', 'My manager\u200bSarah Chen left.', 'My manager\u200b[name] left.'],
+  ])('takes them whole when one parts %s', (_, given, left) => {
+    expect(redact(given)).toBe(left);
+  });
+
+  it('takes a name whole that one of them breaks, where the unbroken name is found', () => {
+    expect(redact('I met John S\u200bmith today.')).toBe('I met [name] today.');
+    expect(redact('I met Jo\u200bhn today.')).toBe('I met [name] today.');
+    expect(redact('Then Bron\u200bagh left.')).toBe('Then Bron\u200bagh left.');
+    expect(redact('Then Bron\u200bagh left.', { ownName: 'Bronagh' })).toBe('Then [name] left.');
+  });
+
+  it.each([
+    ['nothing to take', 'We won 👩\u200d💻 \u2764\ufe0f, می\u200cخواهم, re\u00adport\u202f€.'],
+    ['a figure in it', 'We had 12\u200b000 users and 3\u200b8 tickets.'],
+  ])('leaves every character of a text with %s as it was written', (_, given) => {
+    expect(redact(given)).toBe(given);
+  });
+
+  it('leaves such characters around what it takes', () => {
+    expect(redact('👩\u200d💻 \u200f9123\u200b4567\u200f می\u200cخواهم \u2764\ufe0f')).toBe(
+      '👩\u200d💻 \u200f[contact]\u200f می\u200cخواهم \u2764\ufe0f',
+    );
+  });
+
+  it.each(['\u2009', '\u202f', '\u3000', '\u2800'])(
+    'takes a number and an address whole with the blank %j in it',
+    (blank) => {
+      expect(redact(`Ring +44 20 7946 09${blank}58 now.`)).toBe('Ring [contact] now.');
+      expect(redact(`Ring +44${blank}20${blank}7946${blank}0958 now.`)).toBe('Ring [contact] now.');
+      expect(redact(`I live at 14${blank}Acacia Avenue.`)).toBe('I live at [contact].');
+    },
+  );
+
+  it('changes nothing more when it is done twice', () => {
+    for (const [, unseen] of UNSEEN) {
+      for (const text of [
+        'Ring Mark Obi and May on 020 7946 0958.',
+        'My name is Jo Lee, jo@a.com',
+      ]) {
+        for (let at = 0; at <= text.length; at += 1) {
+          const once = redact(`${text.slice(0, at)}${unseen}${text.slice(at)}`);
+          expect(redact(once), JSON.stringify(once)).toBe(once);
+        }
+      }
+    }
+  });
+
+  it('takes a long text of them without slowing down', () => {
+    const texts = ['\u200b'.repeat(60_000), '1\u200b'.repeat(30_000), 'A\u200ba '.repeat(15_000)];
+    const start = performance.now();
+    for (const text of texts) {
+      redact(text, { ownName: 'Bronagh Quill' });
+    }
+    expect(performance.now() - start).toBeLessThan(3000);
+  });
+});
+
 describe('redact, given the name of the person', () => {
   it.each([
     ['Bronagh Quill', 'Then Bronagh fixed it.', 'Then [name] fixed it.'],

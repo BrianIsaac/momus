@@ -6,17 +6,25 @@ import { CUT_NOTE } from '../../shared/feedback/parse';
 import type { AskedPart } from '../../shared/interview/types';
 import type { Price, Service } from '../../shared/spend/prices';
 import { ANSWERS, hedraBody, RECORDED, recorded } from '../fixtures/feedback/load';
+import { jobPost, replyText } from '../fixtures/jobPosts/load';
 import { modules } from './modules';
 
 /** Made-up prices, so that these tests hold whatever the real ones become. */
-const prices = vi.hoisted(() => ({ feedback: null as Price | null }));
+const prices = vi.hoisted(() => ({
+  feedback: null as Price | null,
+  questions: null as Price | null,
+}));
 vi.mock('../../shared/spend/prices', async (importOriginal) => {
   const original = await importOriginal<{ PRICES: Record<Service, Price | null> }>();
   return {
     ...original,
     PRICES: new Proxy(original.PRICES, {
       get: (known, name: Service) =>
-        name === 'hedra_feedback' ? prices.feedback : Reflect.get(known, name),
+        name === 'hedra_feedback'
+          ? prices.feedback
+          : name === 'hedra_questions'
+            ? prices.questions
+            : Reflect.get(known, name),
     }),
   };
 });
@@ -103,6 +111,7 @@ beforeEach(() => {
     model: 'a-model',
     source: { page: 'https://example.com/pricing', readOn: '2026-12-25' },
   };
+  prices.questions = prices.feedback;
   vi.stubEnv('DAILY_SPEND_CAP_CENTS', '100');
   vi.stubEnv('HEDRA_API_KEY', 'YOUR_KEY_HERE');
   vi.stubEnv('HEDRA_TEXT_MODEL', 'a-model');
@@ -487,6 +496,89 @@ describe('what is sent for a text with characters nobody sees', () => {
     ['a space of another width becomes a plain one', '5\u202f€', '5 €'],
   ])('changes what is seen, or how it is set: %s', async (_, text, sent) => {
     expect(await sentFor(text)).toBe(sent);
+  });
+});
+
+/**
+ * Takes an interview the whole way a person does, from the post and the notes to the review, and
+ * gives the answer and the notes as they are kept and as the model is sent them.
+ *
+ * @param transcript - The answer, as the page saves it.
+ * @param notes - The notes, as the page sends them with the post.
+ */
+async function takeThrough(transcript: string, notes: string) {
+  const backend = convexTest(schema, modules);
+  const post = jobPost('01-data-engineer');
+  replyWith(replyText(post));
+  const secret = await backend.action(api.sessions.start, { microphone: true });
+  const { company, round } = post;
+  await backend.action(api.prepare.writeQuestions, {
+    ...{ secret, company, round, notes },
+    post: post.post,
+  });
+  const move = (step: 'asking' | 'answering' | 'reviewing') =>
+    backend.mutation(api.sessions.move, { secret, to: { stage: 'live', question: 0, step } });
+  await move('asking');
+  await move('answering');
+  await backend.mutation(api.answers.save, { secret, question: 0, transcript, nudges: [] });
+  await move('reviewing');
+  replyWith(HONEST.reply);
+  await backend.action(api.feedback.write, { secret, question: 0 });
+  const [session, answer] = await backend.run(async (ctx) => [
+    await ctx.db.query('sessions').first(),
+    await ctx.db.query('answers').first(),
+  ]);
+  return {
+    kept: [answer, session].map((row) =>
+      row && 'transcript' in row ? row.transcript : row && 'facts' in row ? row.facts : undefined,
+    ),
+    sent: sentToHedra().at(-1)?.slice(2),
+  };
+}
+
+describe('what is sent of an answer and of notes that were kept the way a person does it', () => {
+  it.each([
+    ['github.com/\ufeffjohnsmith', '[contact]'],
+    ['linkedin.com\u200b/in/johnsmith', '[contact]'],
+    ['+44 20 7946\u200b 0958', '[contact]'],
+    ['(020) 7946-\u200b0958', '[contact]'],
+    ['jo.sm\u200bith@example.com', '[contact]'],
+    ['I met John S\u200bmith', 'I met [name]'],
+  ])('holds no part of %j', async (given, left) => {
+    const { kept, sent } = await takeThrough(`Then: ${given}, yes.`, `Note: ${given}, yes.`);
+
+    expect(kept).toEqual([`Then: ${left}, yes.`, `Note: ${left}, yes.`]);
+    expect(sent).toEqual([`Then: ${left}, yes.`, `Note: ${left}, yes.`]);
+  });
+
+  it.each([
+    ...['\u034f', '\u200b', '\u00ad', '\u2060', '\ufeff', '\u180e', '\ufe0f', '\u{e0041}'],
+    '\u034f\u200b',
+  ])('holds no part of a number or an address with %j at any place in it', async (unseen) => {
+    const broken = ['+44 20 7946 0958', 'jo.smith@example.com', 'linkedin.com/in/johnsmith']
+      .flatMap((detail) =>
+        Array.from(
+          { length: detail.length - 1 },
+          (_, at) => `${detail.slice(0, at + 1)}${unseen}${detail.slice(at + 1)}`,
+        ),
+      )
+      .map((detail) => `It is ${detail} today.`);
+    const text = broken.join('\n');
+    const left = broken.map(() => 'It is [contact] today.').join('\n');
+
+    const { kept, sent } = await takeThrough(text, text);
+
+    expect(kept).toEqual([left, left]);
+    expect(sent).toEqual([left, left]);
+  });
+
+  it('is kept with the characters nobody sees that stand elsewhere in it', async () => {
+    const given = 'We won 👩\u200d💻, می\u200cخواهم, on 9123\u200b4567.';
+
+    const { kept } = await takeThrough(given, given);
+
+    const left = 'We won 👩\u200d💻, می\u200cخواهم, on [contact].';
+    expect(kept).toEqual([left, left]);
   });
 });
 
