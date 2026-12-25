@@ -114,6 +114,10 @@ const CAUGHT: readonly (readonly [given: string, left: string])[] = [
   ['It is kwabena.tan@exq\u0301ample.museum today.', 'It is [contact] today.'],
   ['It is jo@example.com;kim.app@example.org today.', 'It is [contact];[contact] today.'],
   ['It is kwabena.tan@mail.ex*am|ple.com today.', 'It is [contact] today.'],
+  ['Reach jo.smith@gmail,com', 'Reach [contact]'],
+  ['Write to kwabena.tan@acmelabs,com.', 'Write to [contact].'],
+  ['It is kwabena.tan @ gmail,example.com', 'It is [contact]'],
+  ['It is kwabena.tan@acme&co.com,jo@x.org', 'It is [contact],[contact]'],
   ['It is kwabena.tan@gmail,example.com today.', 'It is [contact] today.'],
   ['It is kwabena.tan@acme&co.com, or kim@example.org.', 'It is [contact], or [contact].'],
   ['It is kwabena @ my_company.com today.', 'It is [contact] today.'],
@@ -332,6 +336,21 @@ const UNTOUCHED: readonly string[] = [
   'We pinned react@19.0.12.',
   'We pinned react@18.2.0,socket.io and vue@3.4/fly.io.',
   'We ran scp a user@host:/srv/x.txt twice.',
+  // A comma or another mark after a word that looks like the front of an address of mail.
+  'We paid 5 @ retail,net of tax.',
+  'We sold 4 boxes@$5,net 30 days.',
+  'We sold 4 boxes@5,net 30 days.',
+  'It was 1,200 users @ 3,50 each.',
+  'Come at 10:30,info desk.',
+  'Lunch @ noon,then a talk.',
+  'The front@desk,then the back.',
+  'I asked team@work, com is an ending.',
+  'I sat with team@work,co-founders too.',
+  'Thanks @kwabena,app is down.',
+  'We ran git clone git@github:org/repo once.',
+  'We ran ssh ops@my_app twice.',
+  'We wrote it to root@server/dev/sda.',
+  'We pinned react@19,io.js later.',
   'In Q4 2FA went live, and on S3 2FA came later.',
   'We closed CA 10234 today.',
   'We grew in 2019 2020 2021.',
@@ -395,6 +414,16 @@ const PARTLY_MISSED: readonly (readonly [given: string, left: string])[] = [
   ['It is kwabena@acme!labs.museum.', 'It is kwabena@acme!labs.museum.'],
   ['It is kwabena@acme labs.com.', 'It is kwabena@acme [contact].'],
   ['It is kwabena&tan@example.com.', 'It is kwabena&[contact].'],
+  ['It is kwabena@acme, com.', 'It is kwabena@acme, com.'],
+  ['It is kwabena.tan@acme,museum.', 'It is kwabena.tan@acme,museum.'],
+  ['It is kwabena@acme-net.', 'It is kwabena@acme-net.'],
+  ['It is kwabena@acme:org/x.', 'It is kwabena@acme:org/x.'],
+  ['It is kwabena @ acme,net.', 'It is kwabena @ acme,net.'],
+  ['It is kwabena @acme,example.com.', 'It is kwabena @acme,[contact].'],
+  ['It is kwabena@3acme,net.', 'It is kwabena@3acme,net.'],
+  ['My email is kwabena at acme,com.', 'My email is kwabena at acme,com.'],
+  ['It is kwabena@acmecom.', 'It is kwabena@acmecom.'],
+  ['It is kwabena@acme-net+jo@example.org.', 'It is kwabena@[contact].'],
   ['I live at #08-12 Tampines Central 1.', 'I live at [contact] Tampines Central 1.'],
 ];
 
@@ -406,6 +435,13 @@ const TAKEN_BY_MISTAKE: readonly (readonly [given: string, left: string])[] = [
   ['We moved to github.com.', 'We moved to [contact].'],
   ['Mail\u2013jo@example.com now.', '[contact] now.'],
   ['See jo@example.com,fly.io now.', 'See [contact] now.'],
+  ['We met at team@work;dev box is on.', 'We met at [contact] box is on.'],
+  ['We ran first_last@host:app there.', 'We ran [contact] there.'],
+  ['We put node.js @ work,app and db.', 'We put [contact] and db.'],
+  ['Email @ sign,com port.', '[contact] port.'],
+  ['Lunch @ noon/example.com sells it.', '[contact] sells it.'],
+  ['Mail jo@acme.museum,app is down.', 'Mail [contact] is down.'],
+  ['Mail jo@acme.com,sg office.', 'Mail [contact] office.'],
   ['My order number is 123 9123 4567.', 'My order number is 123 [contact].'],
   ['We use @media_query in CSS.', 'We use [contact] in CSS.'],
   ['We used the Laura Ashley brand.', 'We used the [name] brand.'],
@@ -479,6 +515,44 @@ describe('redact', () => {
 
   it('leaves no bracket of a mark that a longer address runs into', () => {
     expect(redact('See https://example.com/?to=jo@example.com now')).toBe('See [contact] now');
+  });
+
+  /** Marks that somebody may type, or a program put, in the place of a full stop. */
+  const MARKS = [
+    ...',;:!?/\\|*&%$#=~^`\'"(){}[]<>+-_\u00b7\u2022\u2026\u3002\uff0c\u3001\u2019\u201c\u201d\u2013\u2014',
+  ];
+
+  it.each([
+    ...['jo.smith@gmail|com', 'jo@Gmail|Com', 'jo-smith@163|com', 'jo@mail.gmail|com'],
+    ...['jo@acme-labs|org', 'jo@acme|co|uk', 'jo@acme|co.uk', 'jo@acme.co|uk', 'jo@acme.com|sg'],
+    ...['jo.smith@acme|net', 'jo_smith@acme|de', 'jo.smith@mail|acme|io'],
+    ...['jo @ gmail|com', 'jo@ gmail|com', 'jo @gmail|com', 'jo [at] gmail|com'],
+    ...['jo.smith @ acme|net', 'jo.smith @ gmail|example.com', 'jo @ gmail|example.com'],
+    ...['jo @ acme|example.co|uk', 'jo@acme|example.com', 'jo@acme|labs|com'],
+  ])('takes %s whole with any mark in the place of |, where a full stop should be', (address) => {
+    for (const mark of MARKS) {
+      const given = `Mail ${address.replaceAll('|', mark)} now.`;
+      expect(redact(given), given).toBe('Mail [contact] now.');
+    }
+  });
+
+  it.each([',', ';', ':', '!', '-', '\u2013', '/', '&'])(
+    'takes an address whose ending is in capitals after "%s"',
+    (mark) => {
+      expect(redact(`Mail jo@acme${mark}COM now.`)).toBe('Mail [contact] now.');
+    },
+  );
+
+  it.each([
+    ...['kwabena.tan@acme&co.com|jo@example.org', 'jo.smith@gmail,com|kim@acme;com'],
+    ...['jo@gmail,com|kim.tan@acme.org', 'jo @ gmail,com|kim @ acme/org'],
+    ...['jo@gmail,com|kim @ acme,com', 'jo @ gmail,com|kim@acme,com'],
+    ...['jo@acme:org|kim@acme,com', 'jo.smith@acme=net|kim@acme-com'],
+  ])('takes both of two addresses that a mark parts without a blank: %s', (both) => {
+    for (const mark of [...MARKS, '.']) {
+      const given = `Mail ${both.replace('|', mark)} now.`;
+      expect(redact(given), given).toBe(`Mail [contact]${mark}[contact] now.`);
+    }
   });
 
   it('takes a long text without slowing down', () => {
