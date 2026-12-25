@@ -5,7 +5,9 @@ Practise the interview out loud. momus tells you what is missing while you are s
 momus is a spoken mock interview for a real job post. It writes the questions from the post. While
 you answer, it can show one short line when something is missing, such as "You have not said the
 result yet." After each answer it says what worked and builds a better answer from what you said and
-noted. It gives no score, does not guess your feelings and does not make up facts.
+noted. It gives no score and does not guess your feelings. It leaves a gap in the better answer for a
+number, a date or a capitalised name that it does not find in what you said or noted. It can miss
+some, and it can get other things wrong.
 
 Started on 24 December 2026 for [Build Break](https://buildbreak.sh).
 
@@ -40,10 +42,11 @@ they say that they are not built yet. The sample shows how they will work.
 | What | Where | Why |
 |---|---|---|
 | Your voice, with any names you say | AssemblyAI | To turn it into text |
-| What you say, type or paste, without the names and contact details momus finds | An AI model hosted by Hedra | To write the questions, find what is missing, and comment |
+| What you say, and what you type or paste other than your name and a link, a job post or notes included, without the names and contact details momus finds | An AI model hosted by Hedra | To write the questions, find what is missing, and comment |
 | The questions | A voice hosted by Hedra, when one is set | To read them aloud |
 | A link to a job post | Firecrawl | To read the page |
 | Your words | momus's own backend, on Convex | To run the interview |
+| The page | Served by Vercel | |
 | That something failed, without your words | Sentry, when an address for it is set | To find faults |
 | The name you give in set-up | Nowhere. It stays in the tab | |
 | Your camera picture | Nowhere. It is measured in the browser | |

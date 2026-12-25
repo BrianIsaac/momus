@@ -3,6 +3,15 @@ import { expect, it } from 'vitest';
 
 const README = readFileSync('README.md', 'utf8');
 
+/**
+ * Takes the line breaks and repeated blanks out of a text.
+ *
+ * @param text - The text.
+ */
+function flatten(text: string): string {
+  return text.replace(/\s+/g, ' ');
+}
+
 it('begins with the one sentence', () => {
   expect(README.split('\n').slice(0, 3)).toEqual([
     '# momus',
@@ -44,6 +53,31 @@ it('names every service that gets something, and says that the picture and the n
   }
   expect(README).toMatch(/^\| Your camera picture \| Nowhere\./m);
   expect(README).toMatch(/^\| The name you give in set-up \| Nowhere\./m);
+});
+
+it('says of invented facts what the landing page says, and no more', () => {
+  expect(flatten(README)).toContain(
+    'It gives no score and does not guess your feelings. It leaves a gap in the better answer for ' +
+      'a number, a date or a capitalised name that it does not find in what you said or noted. It ' +
+      'can miss some, and it can get other things wrong.',
+  );
+  expect(README).not.toMatch(/make up|invent/i);
+});
+
+it('says in the words of the consent screen what goes to the model, and who serves the page', () => {
+  const consent = flatten(readFileSync('src/screens/Consent.tsx', 'utf8'));
+  const typed =
+    'what you type or paste other than your name and a link, a job post or notes included,';
+
+  expect(consent).toContain(typed);
+  expect(README).toMatch(
+    new RegExp(
+      `^\\| What you say, and ${typed} without .* \\| An AI model hosted by Hedra \\|`,
+      'm',
+    ),
+  );
+  expect(consent).toContain('The page is served by Vercel.');
+  expect(README).toContain('\n| The page | Served by Vercel | |\n');
 });
 
 it('holds no path of a computer, no address of mail and no key', () => {
