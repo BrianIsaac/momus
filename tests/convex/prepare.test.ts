@@ -251,7 +251,18 @@ describe('prepare.writeQuestions', () => {
     },
   );
 
-  it('sends and keeps a post and a company without characters that nobody can see', async () => {
+  it('sends and keeps U+034F, U+FE0F and U+3164, which are not of class Cf', async () => {
+    const { write, readSession } = await startSession();
+    const line = 'No\u034f \ufe0fagen\u3164cies.';
+
+    await write({ company: 'Fern\u034fhollow', post: `${FIXTURE.post}\n${line}` });
+
+    expect(sentToHedra()[0]?.[1]).toBe('Fern\u034fhollow');
+    expect(sentToHedra()[0]?.[2]?.endsWith(`\n${line}`)).toBe(true);
+    expect((await readSession())?.jobPost?.endsWith(`\n${line}`)).toBe(true);
+  });
+
+  it('sends and keeps a post and a company without characters of class Cf', async () => {
     const { write, readSession } = await startSession();
 
     await write({

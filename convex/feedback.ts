@@ -138,8 +138,8 @@ const PARTING =
  * Makes a text fit to send. Characters that are not drawn go, because inside a number or an address
  * they hide it from the redaction, and a blank of any width becomes a plain space for the same reason.
  * Where such a character parts a number or a name from the word beside it, the text is redacted once
- * before that goes. Held by `holds no part of %j`: keeping an answer or notes with such a character in
- * a number or an address leaves `[contact]` in the place of the whole of it.
+ * before that goes. Held by `holds no part of %j`: keeping each of its six texts as an answer and as
+ * notes, and sending it, leaves `[contact]` or `[name]` in the place of the whole detail.
  *
  * @param text - What was kept.
  */
