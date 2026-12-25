@@ -171,6 +171,7 @@ describe('a name that no source holds', () => {
     ['a name of a month and a word', 'I called March Networks.', 'I called March [who or what?].'],
     ['a department like a small word', 'I asked IT.', 'I asked [who or what?].'],
     ['a tool like an ending of a verb', 'Spellerly was used.', '[who or what?] was used.'],
+    ['a name close to a word of the source', 'Sorter did it.', '[who or what?] did it.'],
     [
       'a name in quotation marks',
       'They said "Spark is slow".',
@@ -319,7 +320,7 @@ describe('an invention that is let through, which is a known limit', () => {
     ['a job in small letters', 'I was the head of data.'],
     ['a name that is a word of the source', 'I wrote to them on Slack.'],
     ['a name that is an ordinary word, opening a sentence', 'Next asked for it.'],
-    ['a name close to a word of the source, opening a sentence', 'Sorter did it.'],
+    ['a name that is the form in "ing" of a verb that was said', 'Sorting did it.'],
   ])('%s', (_, text) => {
     expect(show(text)).toBe(text);
   });
@@ -488,5 +489,52 @@ describe('findInventions', () => {
   it('finds nothing in a source itself', () => {
     expect(findInventions(SOURCES.answer.text, [SOURCES.answer])).toEqual([]);
     expect(findInventions(SOURCES.notes.text, [SOURCES.notes])).toEqual([]);
+  });
+});
+
+/**
+ * Grounds a sentence in an answer of its own and gives the words that would be shown.
+ *
+ * @param said - The answer.
+ * @param told - What the model wrote.
+ */
+function tell(said: string, told: string): string | undefined {
+  return groundSentence(told, 'answer', readSources({ answer: said, notes: '' }))?.text;
+}
+
+describe('a word that opens a sentence', () => {
+  it.each([
+    ['We shipped the same day.', 'Sam led the team.'],
+    ['I was first in line.', 'Lin led the team.'],
+    ['I had to strip the old config.', 'Stripe was our client.'],
+    ['I parked that for later.', 'Parker led the team.'],
+    ['I bolted on a cache.', 'Bolt was our client.'],
+    ['I saw a ripple of errors.', 'Rippling was our client.'],
+    ['Traffic ramped up.', 'Ramp was our client.'],
+    ['I rang the bank.', 'Banks led the team.'],
+    ['I fixed the grammar.', 'Grammarly was our client.'],
+    ['We stripped the paint.', 'Striping was our client.'],
+    ['I like the brown one.', 'Browning led the team.'],
+    ['My plan was a good one.', 'Planed led the team.'],
+    ['We were hopping mad.', 'Hoping led the team.'],
+  ])('is a name when "%s" holds no form of it: %s', (said, told) => {
+    expect(tell(said, told)).toBe(told.replace(/^\w+/, '[who or what?]'));
+  });
+
+  it.each([
+    ['We shipped it, and it took a day.', 'Shipping took a day.'],
+    ['We were shipping it.', 'Shipped on a whim, it held.'],
+    ['I ship on time.', 'Shipping on time matters to me.'],
+    ['We had to test it by hand.', 'Testing it by hand was slow.'],
+    ['She plans the week.', 'Planning came first.'],
+    ['I moved the feed.', 'Moving the feed was slow.'],
+    ['We released it.', 'Releasing it was slow.'],
+    ['I carried the load.', 'Carrying the load was hard.'],
+    ['I called them.', 'Calling them was hard.'],
+    ['I agreed on a plan.', 'Agreeing on a plan was hard.'],
+    ['I tied it up.', 'Tying it up was hard.'],
+    ['The payments were late.', 'Payments were late.'],
+  ])('is another form of a word when "%s" was said: %s', (said, told) => {
+    expect(tell(said, told)).toBe(told);
   });
 });
