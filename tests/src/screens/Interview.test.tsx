@@ -600,7 +600,12 @@ describe('the voice and the microphone', () => {
       return await give(wanted);
     });
 
-    await startAnswer();
+    act(() => void fireEvent.click(screen.getByRole('button', { name: 'Start my answer' })));
+    // The backend has not replied yet.
+    expect(countVoices()).toBe(0);
+    expect(voices).toEqual([]);
+    await pass();
+    act(() => FakeSocket.made.at(-1)?.accept());
     await say('I led it.', 2_000);
 
     expect(voices).toEqual([0]);
@@ -630,6 +635,17 @@ describe('the voice and the microphone', () => {
       expect(await countKept()).toEqual(NOTHING_KEPT);
     },
   );
+
+  it('are not opened by a press whose screen is gone when the backend replies', async () => {
+    await startInterview();
+    fake.instead['sessions:move'] = () => new Promise((resolve) => setTimeout(resolve, 1_000));
+    act(() => void fireEvent.click(screen.getByRole('button', { name: 'Start my answer' })));
+    page.unmount();
+    await pass(2_000);
+
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(countVoices()).toBe(0);
+  });
 
   it('are both let go when the session is gone in the middle of a question', async () => {
     await startInterview();
@@ -669,6 +685,25 @@ describe('stopping in the middle of an answer', () => {
     const text = await readFile();
     expect(text).toContain('I led it.');
     expect(text).not.toContain('Question 2');
+  });
+
+  it('sends nothing of that answer, also when its last words come before the backend replies', async () => {
+    await startInterview();
+    await startAnswer();
+    await say('I led it.', 2_000);
+    let refuse: (why: Error) => void = () => {};
+    fake.instead['sessions:move'] = () =>
+      new Promise((_, reject) => {
+        refuse = reject;
+      });
+    act(() => void fireEvent.click(screen.getByRole('button', { name: 'Stop the interview' })));
+    act(() => FakeSocket.made.at(-1)?.tell({ type: 'Termination' }));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+
+    expect(countOpen(false)).toBe(0);
+    expect(fake.asked).not.toContain('answers:save');
+    refuse(new Error('Server Error'));
+    await pass();
   });
 
   it('leaves the interview where it was when the backend refuses, with a way on', async () => {
@@ -847,6 +882,18 @@ describe('the camera', () => {
 
     expect(countOpen(true)).toBe(1);
     expect(screen.getByText(SECOND)).toBeDefined();
+  });
+
+  it('is off and out of sight while the person types an answer', async () => {
+    await startInterview({ camera: true });
+    await press('Go on to the question');
+    expect(screen.getByRole('region', { name: 'Camera' })).toBeDefined();
+    await startAnswer();
+    await finishAnswer();
+
+    expect(screen.getByLabelText('Your answer')).toBeDefined();
+    expect(countOpen(true)).toBe(0);
+    expect(screen.queryByRole('region', { name: 'Camera' })).toBeNull();
   });
 
   it('is never asked for without a yes to it', async () => {

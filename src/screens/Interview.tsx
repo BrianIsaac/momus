@@ -289,8 +289,7 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
   }, []);
 
   const begin = async (): Promise<void> => {
-    // The voice has to be silent before the microphone is opened.
-    voice.stop();
+    // The question is not asked any more, so the voice stops before anything below is done.
     setHasBegun(true);
     ending.current = GOING_ON;
     setStartedAt(null);
@@ -337,7 +336,6 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
     });
 
   const stop = (): void => {
-    voice.stop();
     noteInTab(secret, { isEnding: true });
     void transcript.finish();
     void end();
