@@ -718,6 +718,17 @@ describe('the end of an answer', () => {
     expect(screen.getByText(`Your three minutes are up. ${NOTHING_HEARD}`)).toBeDefined();
   });
 
+  it('sets no time for typing', async () => {
+    await startInterview();
+    await startAnswer();
+    await finishAnswer();
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'I led it.' } });
+    await pass(200_000);
+
+    expect(screen.getByLabelText('Your answer')).toHaveProperty('value', 'I led it.');
+    expect(readPage()).not.toContain('three minutes');
+  });
+
   it('says nothing of the time to a person who pressed "Done"', async () => {
     await startInterview();
     await startAnswer();
@@ -824,6 +835,44 @@ describe('stopping in the middle of an answer', () => {
     const text = await readFile();
     expect(text).toContain('I led it.');
     expect(text).not.toContain('Question 2');
+  });
+
+  it.each([
+    ['drops what is typed and not sent on', false],
+    ['keeps for the summary what was sent on and could not be saved', true],
+  ])('%s', async (_what, isSentOn) => {
+    await startInterview();
+    await startAnswer();
+    await finishAnswer();
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'I led it.' } });
+    if (isSentOn) {
+      fake.instead['answers:save'] = () => Promise.reject(new Error('Server Error'));
+      await press('Go on to the review');
+    }
+    await press('Stop the interview');
+
+    expect(readTitle()).toBe('Finished');
+    expect(await countKept()).toEqual(NOTHING_KEPT);
+    if (isSentOn) {
+      expect(await readSummary()).toContain('Your answer\nI led it.');
+    } else {
+      expect(readPage()).toContain('This tab holds no answers');
+    }
+  });
+
+  it('waits no longer than ten seconds for the last words, with the microphone closed', async () => {
+    await startInterview();
+    await startAnswer();
+    await say('I led it.', 2_000);
+    await press('Stop the interview');
+    expect(countOpen(false)).toBe(0);
+    await pass(9_000);
+    expect(readPage()).toContain('Stopping the interview.');
+
+    await pass(1_500);
+
+    expect(readTitle()).toBe('Finished');
+    expect(await countKept()).toEqual(NOTHING_KEPT);
   });
 
   it('sends nothing of that answer, also when its last words come before the backend replies', async () => {
@@ -1336,8 +1385,9 @@ describe('a reload in the middle', () => {
     await say('They call me wren and I led it.', 3_000);
     await finishAnswer();
 
-    const [kept] = await backend().run((ctx) => ctx.db.query('answers').collect());
-    expect(kept?.transcript).toBe('They call me [name] and I led it.');
+    expect(await readSaved()).toBe('They call me [name] and I led it.');
+    await press('Finish');
+    expect(await readSummary()).toContain('They call me [name] and I led it.');
   });
 });
 
