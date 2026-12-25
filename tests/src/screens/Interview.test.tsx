@@ -994,6 +994,29 @@ describe('a stop that fails on its way', () => {
   });
 
   it.each([
+    ['ended by the clock just before', 181_000, true],
+    ['stopped as its time was nearly up', 177_500, false],
+  ])(
+    'says that the three minutes were up only of an answer that was %s',
+    async (_what, ms, isUp) => {
+      await startInterview();
+      await startAnswer();
+      await say('I led it.', 2_000);
+      fake.instead['answers:save'] = () => Promise.reject(new Error('Server Error'));
+      refuseStep('done');
+      await hear(ms - (isUp ? 2_000 : 0), 0);
+      if (isUp) {
+        act(() => FakeSocket.made.at(-1)?.tell({ type: 'Termination' }));
+        await pass();
+      }
+      await stopInterview();
+
+      expect(readTitle()).toBe('Review');
+      expect(readPage().includes('Your three minutes were up')).toBe(isUp);
+    },
+  );
+
+  it.each([
     ['answering', 'Interview'],
     ['reviewing', 'Interview'],
     ['done', 'Review'],
@@ -1547,6 +1570,23 @@ describe('when something fails in the middle', () => {
     expect(readTitle()).toBe('Review');
     expect(await readSaved()).toBe('I led it.');
     expect(fake.asked.filter((name) => name === 'answers:save')).toHaveLength(sendings);
+  });
+
+  it('an answer that is given again after it is being saved, and nothing is said to have failed', async () => {
+    await startInterview();
+    await startAnswer();
+    await finishAnswer();
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'I led it.' } });
+    refuseStep('reviewing');
+    await press('Go on to the review');
+    await startAnswer('Answer again');
+    await say('I would listen first.', 2_000);
+    fake.slow = 'answers:save';
+    fake.instead['answers:save'] = () => new Promise(() => {});
+    await finishAnswer();
+
+    expect(screen.getByText('Saving your answer.')).toBeDefined();
+    expect(readPage()).not.toContain('could not go on');
   });
 
   it('a typed answer that was changed after it was saved is saved again', async () => {

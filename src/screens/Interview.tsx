@@ -142,7 +142,7 @@ function Gate({
   return (
     <>
       {given.map(({ order, text, answer }) =>
-        answer?.feedback || answer?.isSaved === false ? null : (
+        answer?.feedback ? null : (
           <Recall key={order} {...{ secret, text }} question={order} isMissing={!answer} />
         ),
       )}
@@ -318,10 +318,7 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
   const hasWords = words.length > 0;
   const needsTyping = isOver && (problem !== null || !hasWords);
   /** Whether an answer to this question was saved before the page was loaded again. */
-  const wasSaved =
-    isBefore &&
-    state.step === 'answering' &&
-    answers.some((each) => each.question === order && each.isSaved);
+  const wasSaved = isBefore && answers.some((each) => each.question === order);
 
   const isAsking = state.step === 'asking' && isBefore && !hasBegun;
   const voice = useQuestionVoice(question, isAsking);
@@ -351,7 +348,6 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
     // The question is not asked any more, so the voice stops before anything below is done.
     setHasBegun(true);
     ending.current = GOING_ON;
-    saved.current = null;
     setStuck(null);
     setStartedAt(null);
     setIsTimeUp(false);
