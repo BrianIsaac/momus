@@ -1,0 +1,82 @@
+/* Less room at the top than on other screens, so that the nudge is in sight on a phone. */
+.sample {
+  padding-top: clamp(1.5rem, 6vh, 5rem);
+}
+
+.prepared {
+  margin-top: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.prepared p {
+  margin: 0.25rem 0 0;
+}
+
+.prepared .prepared-label {
+  width: fit-content;
+  margin: 0 0 0.5rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.25rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.prepared h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.2;
+}
+
+/* The parts of the review bring a margin of their own, and here the label stands above them. */
+.prepared > section {
+  margin-top: 0;
+}
+
+.prepared .sample-question {
+  font-size: 1.25rem;
+  text-wrap: balance;
+}
+
+.prepared .sample-aside {
+  margin-top: 0.5rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The box keeps its height, and the newest words stay in sight at its foot. */
+.sample-words {
+  display: flex;
+  flex-direction: column-reverse;
+  height: 7.5rem;
+  margin-top: 0.5rem;
+  overflow-y: auto;
+}
+
+.sample-words p {
+  margin: 0 0 auto;
+}
+
+.sample .actions {
+  margin-top: 1rem;
+}
+
+.sample details {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+}
+
+.sample details:first-of-type {
+  margin-top: 2rem;
+}
+
+.sample summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.sample summary:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}

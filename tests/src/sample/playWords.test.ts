@@ -52,7 +52,9 @@ describe('usePlayedAnswer', () => {
   it('shows the nudge that the engine gives for fixture 06 in the harness, and no other', async () => {
     const answer = fixture as LabelledAnswer;
     let time = 0;
-    const wait = async (ms: number): Promise<void> => void (time += ms);
+    const wait = async (ms: number): Promise<void> => {
+      time += ms;
+    };
     const { nudges } = await replay(answer, scriptedJudge(answer, { wait }), () => time);
     const { result } = renderHook(() => usePlayedAnswer());
 

@@ -165,7 +165,6 @@ describe('App', () => {
       await vi.waitFor(() => expect(screen.queryByText('Connecting to the backend.')).toBeNull());
     }
     await expectScreen('Sample');
-    expect(screen.getByRole('main').textContent).toContain('This screen is not built yet.');
   });
 
   it('asks the backend for nothing on the landing screen and the sample', async () => {
