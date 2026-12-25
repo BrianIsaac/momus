@@ -276,3 +276,72 @@ it('keeps its functions, so that an effect may name them', async () => {
 
   expect(page.now()).toMatchObject({ start, finish, type, readTiming, readRedacted });
 });
+
+describe('when it was loud', () => {
+  /**
+   * Lets the microphone hear some sounds of 50 ms.
+   *
+   * @param frames - The level of each, and of each 10 ms of it when that is known.
+   */
+  function hear(...frames: readonly { level: number; fineLevels?: readonly number[] }[]): void {
+    for (const frame of frames) {
+      const data = { pcm: new ArrayBuffer(1600), ...frame };
+      FakeNode.made.at(-1)?.port.onmessage?.({ data });
+    }
+  }
+
+  it('is known to 10 ms, from the level at which a sound is taken for a voice', async () => {
+    const page = open();
+    expect(page.now().readLoudness(0)).toEqual({ heardTo: 0, loud: [] });
+    await page.start();
+    await page.act(() =>
+      hear(
+        { level: 0.1, fineLevels: [0, 0.0099, 0.01, 0.2, 0.2] },
+        { level: 0.1, fineLevels: [0.2, 0, 0, 0.2, 0] },
+        { level: 0, fineLevels: [0, 0, 0, 0, 0] },
+      ),
+    );
+
+    const loud = [
+      { from: 20, to: 60 },
+      { from: 80, to: 90 },
+    ];
+    expect(page.now().readLoudness(0)).toEqual({ heardTo: 150, loud });
+    expect(page.now().readLoudness(50)).toEqual({
+      heardTo: 150,
+      loud: [{ from: 50, to: 60 }, loud[1]],
+    });
+    expect(page.now().readLoudness(90)).toEqual({ heardTo: 150, loud: [] });
+  });
+
+  it('is said of all of a sound whose 10 ms are not known', async () => {
+    const page = open();
+    await page.start();
+    await page.act(() => hear({ level: 0 }, { level: 0.01 }, { level: 0.2 }, { level: 0.009 }));
+
+    const loud = [{ from: 50, to: 150 }];
+    expect(page.now().readLoudness(0)).toEqual({ heardTo: 200, loud });
+  });
+
+  it('begins anew with the next answer, and is on the clock of its words', async () => {
+    const page = open();
+    await page.start();
+    await page.act(() => hear({ level: 0.2 }, { level: 0.2 }));
+    await page.act(() => page.now().finish());
+    await page.start();
+    expect(page.now().readLoudness(0)).toEqual({ heardTo: 0, loud: [] });
+    await page.act(() => hear({ level: 0 }, { level: 0.2 }));
+
+    expect(page.now().readLoudness(0)).toEqual({ heardTo: 100, loud: [{ from: 50, to: 100 }] });
+    expect(page.now().readTiming()).toMatchObject({ now: 100, lastVoiceAt: 100 });
+  });
+
+  it('is read by the same function throughout, so that an effect may name it', async () => {
+    const page = open();
+    const { readLoudness } = page.now();
+    await page.start();
+    await page.act(() => page.now().type('one'));
+
+    expect(page.now().readLoudness).toBe(readLoudness);
+  });
+});
