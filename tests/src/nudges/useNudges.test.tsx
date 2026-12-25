@@ -1329,7 +1329,8 @@ describe('the quiet between two sounds, to the millisecond', { timeout: SWEEP_TI
    * @param count - How many sounds.
    * @param lasts - How long each lasts.
    * @param quiet - How long it is quiet between two.
-   * @param sound - How loud they are and how high, when it is not the usual.
+   * @param sound - How loud they are and how high, when it is not the usual, how each dies away after
+   *   it, in the quiet, and at how many milliseconds it is played.
    */
   async function playRow(
     count: number,
@@ -1339,14 +1340,26 @@ describe('the quiet between two sounds, to the millisecond', { timeout: SWEEP_TI
       loudness = LOUDNESS,
       pitch,
       room = SILENT_ROOM,
-    }: { loudness?: number; pitch?: Pitch; room?: Room } = {},
+      end,
+      starts = 10,
+    }: {
+      loudness?: number;
+      pitch?: Pitch;
+      room?: Room;
+      end?: { readonly loudness: number; readonly lasts: number };
+      starts?: number;
+    } = {},
   ) {
     const outcomes: (Outcome & { readonly place: string })[] = [];
-    for (let start = 0; start < 10; start++) {
-      const row = Array.from({ length: count }, (_, index): Noise => {
+    for (let start = 0; start < starts; start++) {
+      const row = Array.from({ length: count }, (_, index): Noise[] => {
         const from = 900 + start + index * (lasts + quiet);
-        return { from, to: from + lasts, loudness };
-      });
+        const to = from + lasts;
+        return [
+          { from, to, loudness },
+          ...(end ? [{ from: to, to: to + end.lasts, loudness: end.loudness }] : []),
+        ];
+      }).flat();
       const about = { ...placeOf(start), room, ...(pitch && { pitch }) };
       const outcome = await hearNoises(row, about);
       outcomes.push({ place: `${row[0]?.from} ms after the last word`, ...outcome });
@@ -1392,6 +1405,25 @@ describe('the quiet between two sounds, to the millisecond', { timeout: SWEEP_TI
     'keeps faint ones apart, so that %i of %i ms at %s Hz and %f with %i ms of it cost no nudge at any start',
     async (count, lasts, pitch, loudness, quiet) => {
       expect(listLost(await playRow(count, lasts, quiet, { pitch, loudness }))).toEqual([]);
+    },
+  );
+
+  /** Faint sounds, and how each dies away: how loud, how high, how loud its end is and how long. */
+  const fading = [
+    [0.02, 440, 0.006, 40],
+    [0.015, 440, 0.006, 40],
+    [0.04, 440, 0.006, 40],
+    [0.02, 440, 0.008, 30],
+    [0.02, 440, 0.004, 80],
+    [0.02, 150, 0.006, 40],
+  ] as const;
+
+  it.each(fading.flatMap((row) => [210, 230, 250, 280].map((quiet) => [...row, quiet] as const)))(
+    'keeps faint ones apart that die away, so that two of 60 ms at %f and %i Hz, each with a soft end at %f of %i ms, and %i ms from one to the next cost no nudge at any start',
+    async (loudness, pitch, softly, lasts, quiet) => {
+      const sound = { loudness, pitch, end: { loudness: softly, lasts }, starts: 20 };
+
+      expect(listLost(await playRow(2, 60, quiet, sound))).toEqual([]);
     },
   );
 
