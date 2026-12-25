@@ -187,6 +187,7 @@
   padding: 1rem var(--edge) 1.25rem;
 }
 
+/* Its last word would stand so near the edge of a narrow phone that another font could break there. */
 .landing-question {
   max-width: 92%;
   margin: 0;
@@ -349,6 +350,7 @@
   }
 
   .landing-question {
+    max-width: none;
     font-size: 1.125rem;
   }
 }
