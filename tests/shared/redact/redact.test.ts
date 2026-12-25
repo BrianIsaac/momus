@@ -547,6 +547,7 @@ describe('redact', () => {
     ...['kwabena.tan@acme&co.com|jo@example.org', 'jo.smith@gmail,com|kim@acme;com'],
     ...['jo@gmail,com|kim.tan@acme.org', 'jo @ gmail,com|kim @ acme/org'],
     ...['jo@gmail,com|kim @ acme,com', 'jo @ gmail,com|kim@acme,com'],
+    ...['jo @ acme.com|kim@example.org', 'jo.smith @ acme-labs.co.uk|kim@gmail,com'],
     ...['jo@acme:org|kim@acme,com', 'jo.smith@acme=net|kim@acme-com'],
   ])('takes both of two addresses that a mark parts without a blank: %s', (both) => {
     for (const mark of [...MARKS, '.']) {
