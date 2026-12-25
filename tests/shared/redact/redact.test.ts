@@ -425,6 +425,8 @@ const PARTLY_MISSED: readonly (readonly [given: string, left: string])[] = [
   ['Find me @ github.com/kwabena now.', 'Find [contact]/kwabena now.'],
   ['It is kwabena @acme,example.com.', 'It is kwabena @acme,[contact].'],
   ['It is kwabena@3acme,net.', 'It is kwabena@3acme,net.'],
+  ['It is kwabena @ 3acme,example.com.', 'It is kwabena @ 3acme,[contact].'],
+  ['It is kwabena@my.site,net.', 'It is [contact],net.'],
   ['My email is kwabena at acme,com.', 'My email is kwabena at acme,com.'],
   ['It is kwabena@acmecom.', 'It is kwabena@acmecom.'],
   ['It is kwabena@acme-net+jo@example.org.', 'It is kwabena@[contact].'],
