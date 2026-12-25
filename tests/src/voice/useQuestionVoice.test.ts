@@ -190,7 +190,8 @@ describe('a question whose file is not there', () => {
     await happen(reach);
 
     await change({ question: WITH_FILE });
-    await wait(SPEECH_MS);
+    // A moment later the browser is given up, if it has not begun by then.
+    await wait(SPEECH_MS - 1);
 
     expect(FakeAudio.made).toEqual([]);
     expect(said()).toEqual([QUESTION.text]);
