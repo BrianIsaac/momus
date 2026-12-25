@@ -195,7 +195,9 @@ describe.each<[string, ('microphone' | 'camera')[], string[]]>([
     const drawn = draw();
     fireEvent.click(drawn.agree);
     for (const box of boxes) fireEvent.click(drawn[box]);
+    expect(readScreen()).toEqual(onceAsked);
 
+    fireEvent.click(drawn.agree);
     expect(readScreen()).toEqual(onceAsked);
   });
 
