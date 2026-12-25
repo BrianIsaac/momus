@@ -36,6 +36,9 @@ const FULL =
   'momus has reached what it may spend today. Try again after 00:00 UTC, which is 08:00 in Singapore.';
 const USED_UP = 'This interview has used all it may of one of its services.';
 const ENDED = 'This interview has ended or its two hours are up.';
+const NO_CAP =
+  'momus cannot use its paid services, because the most it may spend in a day has not been set.';
+const NO_PRICE = 'momus cannot use one of its services, because it has no price for it.';
 
 /** Opens an empty backend. */
 function openBackend() {
@@ -147,6 +150,7 @@ async function readHolds(backend: Backend) {
 }
 
 beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.useFakeTimers({ now: NOON, toFake: ['Date'] });
   vi.stubEnv('DAILY_SPEND_CAP_CENTS', '1');
 });
@@ -203,10 +207,8 @@ describe('the cap', () => {
       const backend = openBackend();
       const order = { service: 'nothing', worst: {} } as const;
 
-      await expect(holdJudge(backend, 1, 1)).rejects.toThrow('DAILY_SPEND_CAP_CENTS');
-      await expect(backend.mutation(internal.spend.startCall, order)).rejects.toThrow(
-        'DAILY_SPEND_CAP_CENTS',
-      );
+      await expect(holdJudge(backend, 1, 1)).rejects.toMatchObject({ data: NO_CAP });
+      await expect(backend.mutation(internal.spend.startCall, order)).rejects.toThrow(NO_CAP);
       await expect(backend.query(api.spend.hasRoom, { day: '2026-12-24' })).resolves.toBe(false);
       expect(await readHolds(backend)).toEqual([]);
     },
@@ -493,7 +495,7 @@ describe('a held call looks again', () => {
       await startJudge(backend, answer);
       vi.stubEnv('DAILY_SPEND_CAP_CENTS', value);
 
-      await expect(startJudge(backend, answer)).rejects.toThrow('DAILY_SPEND_CAP_CENTS');
+      await expect(startJudge(backend, answer)).rejects.toThrow(NO_CAP);
 
       expect(await readHolds(backend)).toMatchObject([{ callsMade: 1 }]);
     },
@@ -618,7 +620,7 @@ describe('any sequence of holds and calls', () => {
     ) => {
       const day = spend.dayOf(Date.now());
       const ticket = await ask().catch((error: Error) => {
-        refused.cap += error.message.includes('DAILY_SPEND_CAP_CENTS') ? 1 : 0;
+        refused.cap += error.message.includes(NO_CAP) ? 1 : 0;
         refused.room += error.message.includes(FULL) ? 1 : 0;
         refused.session += error.message.includes(ENDED) ? 1 : 0;
       });
@@ -1191,7 +1193,7 @@ describe('a price', () => {
         session,
         worst: { character: 5 },
       }),
-    ).rejects.toThrow('hedra_speech has no price, so it cannot be called.');
+    ).rejects.toMatchObject({ data: NO_PRICE });
   });
 
   it.each([undefined, 'a-dearer-model'])('is for one model, and not for %s', async (model) => {
@@ -1205,7 +1207,29 @@ describe('a price', () => {
         worst: { outputToken: 5 },
         ...(model && { model }),
       }),
-    ).rejects.toThrow('hedra_questions has no price');
+    ).rejects.toMatchObject({ data: NO_PRICE });
+  });
+});
+
+describe('a refusal that only the owner can mend', () => {
+  it('names the setting of the cap in the log, and not to the person', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('DAILY_SPEND_CAP_CENTS', '');
+
+    await expect(holdJudge(openBackend(), 1, 1)).rejects.toMatchObject({ data: NO_CAP });
+
+    expect(log.mock.calls).toEqual([
+      ['DAILY_SPEND_CAP_CENTS is not set to an amount, so nothing is paid for.'],
+    ]);
+  });
+
+  it('names a service without a price in the log, and not to the person', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(PRICES, 'hedra_judge', 'get').mockReturnValue(null);
+
+    await expect(holdJudge(openBackend(), 1, 1)).rejects.toMatchObject({ data: NO_PRICE });
+
+    expect(log.mock.calls).toEqual([['hedra_judge has no price, so it cannot be called.']]);
   });
 });
 

@@ -351,7 +351,6 @@ describe('prepare.writeQuestions', () => {
   });
 
   it.each([
-    ['DAILY_SPEND_CAP_CENTS', ''],
     ['HEDRA_API_KEY', ''],
     ['HEDRA_TEXT_MODEL', ''],
   ])('makes no call and names %s when it is not set', async (name, value) => {
@@ -359,6 +358,17 @@ describe('prepare.writeQuestions', () => {
     const { write } = await startSession();
 
     await expect(write()).rejects.toThrow(`${name} is not set`);
+
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('makes no call and says so when no cap is set', async () => {
+    vi.stubEnv('DAILY_SPEND_CAP_CENTS', '');
+    const { write } = await startSession();
+
+    await expect(write()).rejects.toThrow(
+      'momus cannot use its paid services, because the most it may spend in a day has not been set.',
+    );
 
     expect(send).not.toHaveBeenCalled();
   });

@@ -265,7 +265,7 @@ describe('feedback.write', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it.each(['DAILY_SPEND_CAP_CENTS', 'HEDRA_API_KEY', 'HEDRA_TEXT_MODEL'])(
+  it.each(['HEDRA_API_KEY', 'HEDRA_TEXT_MODEL'])(
     'makes no call and names %s when it is not set, and can be asked once it is',
     async (name) => {
       vi.stubEnv(name, '');
@@ -275,10 +275,24 @@ describe('feedback.write', () => {
       expect(await readHolds()).toEqual([]);
       expect(send).not.toHaveBeenCalled();
 
-      vi.stubEnv(name, name === 'DAILY_SPEND_CAP_CENTS' ? '100' : 'a-model');
+      vi.stubEnv(name, 'a-model');
       expect((await write()).comments).toHaveLength(3);
     },
   );
+
+  it('makes no call and says so when no cap is set, and can be asked once it is', async () => {
+    vi.stubEnv('DAILY_SPEND_CAP_CENTS', '');
+    const { write, readHolds } = await startReview();
+
+    await expect(write()).rejects.toThrow(
+      'momus cannot use its paid services, because the most it may spend in a day has not been set.',
+    );
+    expect(await readHolds()).toEqual([]);
+    expect(send).not.toHaveBeenCalled();
+
+    vi.stubEnv('DAILY_SPEND_CAP_CENTS', '100');
+    expect((await write()).comments).toHaveLength(3);
+  });
 
   it('makes no call when the cap has no room for the worst case', async () => {
     vi.stubEnv('DAILY_SPEND_CAP_CENTS', '0.1');
@@ -297,7 +311,9 @@ describe('feedback.write', () => {
     prices.feedback = change(prices.feedback);
     const { write } = await startReview();
 
-    await expect(write()).rejects.toThrow('hedra_feedback has no price, so it cannot be called.');
+    await expect(write()).rejects.toThrow(
+      'momus cannot use one of its services, because it has no price for it.',
+    );
 
     expect(send).not.toHaveBeenCalled();
   });

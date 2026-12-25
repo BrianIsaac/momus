@@ -722,7 +722,10 @@ describe('a voice that may not be made', () => {
   it.each([
     ['HEDRA_API_KEY', 'HEDRA_API_KEY is not set, so no voice can be made.'],
     ['HEDRA_VOICE_ID', 'HEDRA_VOICE_ID is not set, so no voice can be made.'],
-    ['DAILY_SPEND_CAP_CENTS', 'DAILY_SPEND_CAP_CENTS is not set to an amount'],
+    [
+      'DAILY_SPEND_CAP_CENTS',
+      'momus cannot use its paid services, because the most it may spend in a day has not been set.',
+    ],
   ])('is not asked for without %s', async (name, sentence) => {
     vi.stubEnv(name, ' ');
     const opened = await openBackend();

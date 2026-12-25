@@ -181,7 +181,12 @@ describe('hedraText', () => {
   });
 
   it.each([
-    ['no cap', 'DAILY_SPEND_CAP_CENTS', '', 'DAILY_SPEND_CAP_CENTS is not set'],
+    [
+      'no cap',
+      'DAILY_SPEND_CAP_CENTS',
+      '',
+      'momus cannot use its paid services, because the most it may spend in a day has not been set.',
+    ],
     ['no room', 'DAILY_SPEND_CAP_CENTS', '0.001', 'momus has reached what it may spend today.'],
     [
       'no key',
@@ -190,7 +195,12 @@ describe('hedraText', () => {
       'HEDRA_API_KEY is not set, so momus cannot ask the text model.',
     ],
     ['no model', 'HEDRA_TEXT_MODEL', ' ', 'HEDRA_TEXT_MODEL is not set, so momus cannot ask'],
-    ['a model without a price', 'HEDRA_TEXT_MODEL', 'b-model', 'hedra_questions has no price'],
+    [
+      'a model without a price',
+      'HEDRA_TEXT_MODEL',
+      'b-model',
+      'momus cannot use one of its services, because it has no price for it.',
+    ],
   ])('makes no call with %s', async (_, name, value, sentence) => {
     vi.stubEnv(name, value);
     const { backend, session } = await openBackend();

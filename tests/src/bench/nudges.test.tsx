@@ -315,7 +315,9 @@ describe('an answer by voice on the bench page', () => {
 
   it('says why there are no nudges when the hold is refused', async () => {
     replies['nudges:open'] = async () => {
-      throw new ConvexError('hedra_judge has no price, so it cannot be called.');
+      throw new ConvexError(
+        'momus cannot use one of its services, because it has no price for it.',
+      );
     };
     await goToVoice();
     await press('Write the questions');
@@ -324,7 +326,9 @@ describe('an answer by voice on the bench page', () => {
     await pass(100);
 
     expect(
-      screen.getByText('No more nudges: hedra_judge has no price, so it cannot be called.'),
+      screen.getByText(
+        'No more nudges: momus cannot use one of its services, because it has no price for it.',
+      ),
     ).toBeDefined();
   });
 });

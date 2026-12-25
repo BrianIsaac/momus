@@ -179,7 +179,9 @@ describe('the bench page of the review', () => {
 
   it('says what the backend says when there is no review, and deletes the session', async () => {
     replies['feedback:write'] = async () => {
-      throw new ConvexError('hedra_feedback has no price, so it cannot be called.');
+      throw new ConvexError(
+        'momus cannot use one of its services, because it has no price for it.',
+      );
     };
     render(<FeedbackBench fixtures={FIXTURES} problem={null} />);
     await press('Send it to the model');
@@ -188,7 +190,7 @@ describe('the bench page of the review', () => {
     await press('Send it to the model');
 
     expect(screen.getByRole('alert').textContent).toBe(
-      'hedra_feedback has no price, so it cannot be called.',
+      'momus cannot use one of its services, because it has no price for it.',
     );
     expect(asked.at(-1)).toEqual(['retention:end', { secret: 'the secret' }]);
     expect(screen.getByRole('button', { name: 'Send it to the model' })).toHaveProperty(

@@ -173,11 +173,21 @@ describe('nudges.open', () => {
   });
 
   it.each([
-    ['no cap', 'DAILY_SPEND_CAP_CENTS', '', 'DAILY_SPEND_CAP_CENTS is not set'],
+    [
+      'no cap',
+      'DAILY_SPEND_CAP_CENTS',
+      '',
+      'momus cannot use its paid services, because the most it may spend in a day has not been set.',
+    ],
     ['no room', 'DAILY_SPEND_CAP_CENTS', '0.01', 'momus has reached what it may spend today.'],
     ['no key', 'HEDRA_API_KEY', ' ', 'HEDRA_API_KEY is not set, so no nudge can be given.'],
     ['no model', 'HEDRA_TEXT_MODEL', '', 'HEDRA_TEXT_MODEL is not set, so no nudge can be given.'],
-    ['a model without a price', 'HEDRA_TEXT_MODEL', 'b-model', 'hedra_judge has no price'],
+    [
+      'a model without a price',
+      'HEDRA_TEXT_MODEL',
+      'b-model',
+      'momus cannot use one of its services, because it has no price for it.',
+    ],
   ])('is refused with %s, and holds nothing', async (_, name, value, sentence) => {
     const { open, readHolds } = await openAnswer();
     vi.stubEnv(name, value);
