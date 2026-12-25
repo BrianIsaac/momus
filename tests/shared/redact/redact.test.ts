@@ -613,7 +613,7 @@ describe('redact, on text with characters nobody sees', () => {
     ['14 Acacia Ave\u200bnue\u200b now', '[contact]\u200b now'],
     ['12\u200b+44 20 \u200b7946 0958\u200bis', '12\u200b[contact]\u200bis'],
     ['on\u200bj\u200bo@example.co\u200bm', '[contact]'],
-    ['+4\u200b4 20 7946 0958\u200bis', '[contact]\u200bis'],
+    ['91\u200b23 4567\u200bis', '[contact]\u200bis'],
     ['ON\u200bS123\u200b4567D\u200b是', 'ON\u200b[contact]\u200b是'],
     ['jo@exam\u200bple.com\u200band', '[contact]'],
   ])(
