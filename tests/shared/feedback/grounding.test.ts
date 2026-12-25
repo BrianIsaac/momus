@@ -7,6 +7,7 @@ import {
   PLAIN_GAP,
   readSources,
 } from '../../../shared/feedback/grounding';
+import { ANSWERS } from '../../fixtures/feedback/load';
 
 const ANSWER = [
   'We moved the parcel feed to Kafka in March 2021. It took three months, and twelve engineers',
@@ -205,6 +206,73 @@ describe('what the answer holds', () => {
     "I'm glad, and I'd do it again.",
   ])('is kept in other forms: %s', (text) => {
     expect(groundSentence(text, 'answer', SOURCES)).toEqual({ text, source: 'answer' });
+  });
+});
+
+/** Sentences that tell a labelled answer again with nothing added, written by hand. */
+const TOLD_AGAIN: Readonly<Record<string, readonly string[]>> = {
+  '01-complete-with-a-breath-before-the-result': [
+    'Last spring I looked after the booking system for a chain of swimming pools.',
+    'On the first morning of the school holidays it stopped taking payments, and the queue was out of the door.',
+    'Opening the error log, I saw that every payment timed out after exactly 30 seconds.',
+    'That told me it was waiting on something rather than crashing.',
+    'Checking the last change, I found a new receipt service and switched it off behind its flag.',
+    'I asked the front desk to try one card while I watched the log.',
+    'Within twelve minutes payments were working again, and we did not lose a single booking that day.',
+    'Since then receipts have gone through a queue, so a slow one can never hold up a payment.',
+  ],
+  '03-long-think-near-the-start': [
+    'A designer on my team wanted to remove the search box from our help pages, and I disagreed.',
+    'Instead of arguing about taste, I suggested we watch five people use both versions.',
+    'Before we started, we agreed what would settle it.',
+    'Each person got the same two questions, and we timed them.',
+    'Both of us were partly wrong: people ignored the box on the first page but looked for it once that page failed them.',
+    'We kept the search and moved it to the second step.',
+    'Calls to the help desk about finding things roughly halved.',
+  ],
+  '04-motivation-needs-no-result': [
+    'There are two reasons I want this role.',
+    'Firstly, I care about the problem: your team is rebuilding how clinics share test results.',
+    'For two years I was on the other side of that, ringing round for results sent to the wrong place.',
+    'Secondly, a team of six engineers is about the size where I have done my best work.',
+    'Everyone can still see the whole thing.',
+  ],
+  '05-result-in-plain-words': [
+    'When I joined the night shift at the warehouse, half of the handover was lost.',
+    'Every morning the team found surprises.',
+    'So I left a written note at the end of my shift, with three lines: what is done, what is stuck and what to check first.',
+    'After two weeks the other shift leads picked it up.',
+    'By the summer nobody was staying late, and the arguments at the door had stopped.',
+  ],
+  '08-only-ever-we': [
+    'Our releases went out once a month, and something broke every month.',
+    'I wrote a checklist that had to be done before each release.',
+    'Together we split the monthly release into small ones, two a week, and agreed that nothing would go out on a Friday.',
+    'To protect the team, I ran the first eight releases myself.',
+    'Every week I spoke to the sales team, because they feared the change most.',
+    'Two months later we had gone from a broken release every month to one in the whole quarter.',
+  ],
+  '09-vague-then-rambling': [
+    'I keep lists and go back to them to see what has moved.',
+    'Being calm helps when people want different things.',
+  ],
+  '02-short-and-complete': [
+    'Our weekly stock report took a whole afternoon, because three people typed the numbers in by hand.',
+    'My script pulled the counts from the tills every Friday at 4.',
+    'I checked it with each of the three people against their own sheet.',
+    'It now takes five minutes, and the errors we chased on Mondays have gone.',
+  ],
+};
+
+describe('a labelled answer told again with nothing added', () => {
+  it.each(Object.entries(TOLD_AGAIN))('is left as it is: %s', (name, sentences) => {
+    const { transcript } =
+      ANSWERS.find((answer) => answer.name === name) ?? expect.fail('there is no such answer');
+    const sources = readSources({ answer: transcript, notes: '' });
+
+    expect(sentences.map((text) => groundSentence(text, 'answer', sources)?.text)).toEqual(
+      sentences,
+    );
   });
 });
 
