@@ -650,7 +650,7 @@ describe('the look of the landing page', () => {
     const inwards = -readRem(ring?.rule.style.outlineOffset);
     const below = headings.flatMap(({ rule }) => {
       const [, value] =
-        /padding(?:-block)?: (?:\S+ var\(--gap\) )?([\d.]+rem)/.exec(rule.cssText) ?? [];
+        /padding(?:-block|: \S+ var\(--gap\)):? ([\d.]+(?:rem)?)\b/.exec(rule.cssText) ?? [];
       return value ? [readRem(value)] : [];
     });
 

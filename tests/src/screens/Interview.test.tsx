@@ -1518,6 +1518,32 @@ describe('a reload in the middle', () => {
     },
   );
 
+  it('offers an answer that was saved, also when the backend says so only after the second yes', async () => {
+    await startInterview();
+    await sayOnly();
+    refuseStep('reviewing');
+    await finishAnswer();
+    let reply: () => void = () => {};
+    const replied = new Promise<void>((resolve) => {
+      reply = resolve;
+    });
+    fake.slow = 'answers:get';
+    fake.instead = {
+      'answers:get': async (args) => {
+        await replied;
+        return await backend().query(api.answers.get, args);
+      },
+    };
+    await reload();
+    expect(readStanding()).toBe('The interview is still here.');
+    await comeBack();
+    expect(screen.queryByRole('button', { name: 'Go on to the review' })).toBeNull();
+    reply();
+    await pass();
+
+    expect(screen.getByRole('button', { name: 'Go on to the review' })).toBeDefined();
+  });
+
   it('says on the review of a question that was passed that no answer is saved', async () => {
     await startInterview();
     await startAnswer();
