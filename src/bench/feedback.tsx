@@ -68,6 +68,8 @@ export function FeedbackBench({
   const [isAsked, setIsAsked] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [name, setName] = useState(recordings[0]?.name ?? '');
+  // Kept here, because the consent screen takes the place of everything below.
+  const [labelled, setLabelled] = useState(answers[0]?.name ?? '');
 
   if (isAsked) {
     const goBack = (): void => setIsAsked(false);
@@ -96,7 +98,13 @@ export function FeedbackBench({
         </button>
       </div>
       {problem === null ? (
-        <LiveReview answers={answers} onNoYes={() => setIsAsked(true)} onOutcome={setOutcome} />
+        <LiveReview
+          answers={answers}
+          name={labelled}
+          onChoose={setLabelled}
+          onNoYes={() => setIsAsked(true)}
+          onOutcome={setOutcome}
+        />
       ) : (
         <p className="notice">No answer can be sent to the model. {problem}</p>
       )}
@@ -145,15 +153,21 @@ function Choice({
  * backend has a placeholder for the question, and no notes.
  *
  * @param props.answers - The labelled answers.
+ * @param props.name - The one that is chosen.
+ * @param props.onChoose - Told the name of another.
  * @param props.onNoYes - Told in place of starting a session when there is no yes to the microphone.
  * @param props.onOutcome - Told the review, or why there is none.
  */
 function LiveReview({
   answers,
+  name,
+  onChoose,
   onNoYes,
   onOutcome,
 }: {
   answers: readonly Answer[];
+  name: string;
+  onChoose: (name: string) => void;
   onNoYes: () => void;
   onOutcome: (outcome: Outcome) => void;
 }): ReactElement {
@@ -163,7 +177,6 @@ function LiveReview({
   const saveAnswer = useMutation(api.answers.save);
   const writeFeedback = useAction(api.feedback.write);
   const endSession = useMutation(api.retention.end);
-  const [name, setName] = useState(answers[0]?.name ?? '');
   const [isBusy, setIsBusy] = useState(false);
 
   const send = async (): Promise<void> => {
@@ -205,7 +218,7 @@ function LiveReview({
 
   return (
     <>
-      <Choice label="A labelled answer" names={answers} value={name} onChange={setName} />
+      <Choice label="A labelled answer" names={answers} value={name} onChange={onChoose} />
       <div className="actions">
         <button type="button" disabled={isBusy} onClick={send}>
           Send it to the model
