@@ -116,6 +116,8 @@ The backend's address is the one that ends in `.convex.cloud`. The command says 
 its code load, whether the backend is ready, whether the page was built for that backend and carries
 the policy of `shared/policy/`, and whether the host sends the headers of `vercel.json`. It exits 0
 only when all of that holds, and gives up after 20 seconds in all. It reads no key and sends none.
+After a failure the shell may add "Killed": that is how the command ends when a host name is still being
+looked up.
 
 Three things it does not look at. **Not run:**
 
@@ -141,6 +143,9 @@ setting on Convex counts from the next call. A changed setting on Vercel needs a
   `connect-src` and `media-src`, because they name the backend, which `vercel.json` cannot know, and
   `default-src`, because a browser would use it in their place and cut the page off from its backend.
   Those three rest on the page alone.
+- **Code files carry a policy of their own, which allows nothing.** Code started as a worker follows the
+  headers of its file and not the policy of the page, so without this it could send to any host. momus
+  starts no worker. If one is ever added, it needs a rule here first.
 - **The camera and the microphone** are allowed to momus itself. Recording the screen and asking for
   the place are switched off.
 - **An address with no dot in it gives the page.** One with a dot is a file, and a missing file is

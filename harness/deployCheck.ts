@@ -26,6 +26,14 @@ interface Finding {
   readonly text: string;
 }
 
+/** What is read of `vercel.json`. Each `source` in it is also a regular expression. */
+interface HostSettings {
+  readonly headers: readonly {
+    readonly source: string;
+    readonly headers: readonly { readonly key: string; readonly value: string }[];
+  }[];
+}
+
 /** Asks an address for something, and gives up when the time of the whole check is over. */
 type Ask = (address: string, request?: RequestInit) => Promise<Response>;
 
@@ -47,13 +55,17 @@ export async function main(surroundings: Surroundings): Promise<0 | 1> {
     print(USAGE);
     return 1;
   }
-  const signal = AbortSignal.timeout(patienceMs);
+  const late = AbortSignal.timeout(patienceMs);
+  const finished = new AbortController();
+  const signal = AbortSignal.any([late, finished.signal]);
   const ask: Ask = (address, request) => fetch(address, { ...request, signal, redirect: 'manual' });
-  const explain = (error: unknown): string => explainFailure(error, signal, patienceMs);
+  const explain = (error: unknown): string => explainFailure(error, late, patienceMs);
 
   const findings = (
     await Promise.all([checkPage(ask, page, backend, explain), checkBackend(ask, backend, explain)])
   ).flat();
+  // Lets go of an address that is still sending.
+  finished.abort();
   for (const { good, text } of findings) {
     print(`${good ? 'ok    ' : 'WRONG '} ${text}`);
   }
@@ -116,7 +128,7 @@ async function checkPage(
   return [
     loaded ?? { good: true, text: `The page loads, after ${secondsSince(startedAt)}.` },
     checkPolicy(html, backend),
-    ...checkHeaders(headers),
+    checkHeaders(headers),
   ];
 }
 
@@ -154,10 +166,13 @@ async function checkFiles(
       }
       try {
         const response = await ask(`${page}${path}`);
-        await response.body?.cancel();
         refuseUnlessOk(response);
         if (!isType(response, type)) {
           throw new Fault(`is not sent as ${type}`);
+        }
+        const wrong = listWrongHeaders(path, response.headers);
+        if (wrong.length > 0) {
+          throw new Fault(`is sent without what vercel.json says of ${wrong.join(', ')}`);
         }
         return null;
       } catch (error) {
@@ -228,30 +243,34 @@ function readParts(policy: string): Map<string, string> {
 }
 
 /**
- * Compares the headers that came with the page with those `vercel.json` sets on every address.
+ * Compares the headers that came with the page with those of `vercel.json`.
  *
  * @param headers - The headers of the page.
  */
-function checkHeaders(headers: Headers): Finding[] {
+function checkHeaders(headers: Headers): Finding {
+  const wrong = listWrongHeaders('/', headers);
+  return wrong.length === 0
+    ? { good: true, text: 'The host sends the headers of vercel.json.' }
+    : {
+        good: false,
+        text: `The host does not send what vercel.json says of ${wrong.join(', ')}.`,
+      };
+}
+
+/**
+ * Lists the headers that `vercel.json` sets on a path and that did not come as it says.
+ *
+ * @param path - The path that was asked for.
+ * @param headers - The headers that came.
+ */
+function listWrongHeaders(path: string, headers: Headers): string[] {
   const file = fileURLToPath(new URL('../vercel.json', import.meta.url));
-  const settings: {
-    readonly headers: readonly {
-      readonly source: string;
-      readonly headers: readonly { readonly key: string; readonly value: string }[];
-    }[];
-  } = JSON.parse(readFileSync(file, 'utf8'));
-  const expected = settings.headers
-    .filter(({ source }) => source === '/(.*)')
-    .flatMap((entry) => entry.headers);
-  const wrong = expected.filter(({ key, value }) => headers.get(key) !== value);
-  return [
-    wrong.length === 0
-      ? { good: true, text: 'The host sends the headers of vercel.json.' }
-      : {
-          good: false,
-          text: `The host does not send what vercel.json says of ${wrong.map(({ key }) => key).join(', ')}.`,
-        },
-  ];
+  const settings: HostSettings = JSON.parse(readFileSync(file, 'utf8'));
+  return settings.headers
+    .filter(({ source }) => new RegExp(`^${source}$`).test(path))
+    .flatMap((rule) => rule.headers)
+    .filter(({ key, value }) => headers.get(key) !== value)
+    .map(({ key }) => key);
 }
 
 /**
@@ -392,6 +411,9 @@ function isStarted(script: string | undefined): boolean {
 
 if (isStarted(process.argv[1])) {
   process.exitCode = await main({ args: process.argv.slice(2), fetch, print: console.log });
-  // Looking up a host cannot be called off, and would hold the command back after its answer.
-  setTimeout(() => process.exit(), 500).unref();
+  // Node ends only when a host name it is looking up has been answered, and nothing calls that off,
+  // not even `process.exit`. A check that passed has no such question open.
+  if (process.exitCode !== 0) {
+    setTimeout(() => process.kill(process.pid, 'SIGKILL'), 500).unref();
+  }
 }

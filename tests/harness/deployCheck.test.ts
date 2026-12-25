@@ -116,13 +116,12 @@ async function servePage(
   } = {},
 ): Promise<string> {
   const { files = built, html = (text) => text, headers = {}, delayMs = 0 } = change;
-  const sent = { ...pageHeaders(), ...headers };
   return serve(async (request, response) => {
     await new Promise((resolve) => setTimeout(resolve, delayMs));
     const path = request.url === '/' ? '/index.html' : (request.url ?? '');
     const isFallback = HOST.rewrites.some(({ source }) => new RegExp(`^${source}$`).test(path));
     const file = files.get(path) ?? (isFallback ? files.get('/index.html') : undefined);
-    for (const [name, value] of Object.entries(sent)) {
+    for (const [name, value] of Object.entries({ ...headersOf(path), ...headers })) {
       if (value !== null) {
         response.setHeader(name, value);
       }
@@ -138,12 +137,20 @@ async function servePage(
   });
 }
 
-/** Gives the headers that `vercel.json` sets on every address. */
-function pageHeaders(): Record<string, string> {
-  const everywhere = HOST.headers.filter(({ source }) => source === '/(.*)');
-  return Object.fromEntries(
-    everywhere.flatMap(({ headers }) => headers.map(({ key, value }) => [key, value])),
-  );
+/**
+ * Gives the headers that `vercel.json` sets on a path.
+ *
+ * @param path - The path, `/` for the page.
+ * @throws Error when two rules set the same header: which one the host would send is not known.
+ */
+function headersOf(path: string): Record<string, string> {
+  const set = HOST.headers
+    .filter(({ source }) => new RegExp(`^${source}$`).test(path))
+    .flatMap(({ headers }) => headers);
+  if (new Set(set.map(({ key }) => key)).size !== set.length) {
+    throw new Error(`Two rules of vercel.json set the same header on ${path}.`);
+  }
+  return Object.fromEntries(set.map(({ key, value }) => [key, value]));
 }
 
 /**
@@ -367,10 +374,22 @@ describe('deployCheck', () => {
     expect(code).toBe(1);
   });
 
-  it.each(Object.keys(pageHeaders()))('fails a host that leaves out %s', async (name) => {
+  it.each(Object.keys(headersOf('/')))('fails a host that leaves out %s', async (name) => {
     const { code, output } = await check([await servePage({ headers: { [name]: null } }), backend]);
 
     expect(output).toContain(name);
+    expect(code).toBe(1);
+  });
+
+  it('fails a host that sends the code without its own policy', async () => {
+    const page = headersOf('/')['Content-Security-Policy'] ?? '';
+    const { code, output } = await check([
+      await servePage({ headers: { 'Content-Security-Policy': page } }),
+      backend,
+    ]);
+
+    expect(output).toMatch(/\/assets\/\S+\.js, which is sent without .*Content-Security-Policy/);
+    expect(output).toContain('ok     The host sends the headers of vercel.json.');
     expect(code).toBe(1);
   });
 
@@ -520,6 +539,21 @@ describe('deployCheck', () => {
     expect(performance.now() - startedAt).toBeLessThan(PATIENCE_MS / 2);
   });
 
+  it('ends as a command although Node still waits for work that cannot be called off', async () => {
+    // Stands in for a host name whose look-up hangs: both hold Node back in the same way.
+    const busy = `data:text/javascript,${encodeURIComponent(
+      "import { pbkdf2 } from 'node:crypto'; pbkdf2('a', 'b', 1e8, 64, 'sha512', () => {});",
+    )}`;
+    const startedAt = performance.now();
+    const output = await new Promise<string>((resolve) => {
+      const args = ['--import', busy, 'harness/deployCheck.ts', 'http://127.0.0.1:1', backend];
+      execFile(process.execPath, args, (error, stdout) => resolve(error ? stdout : 'exited 0'));
+    });
+
+    expect(output).toContain('FAILED');
+    expect(performance.now() - startedAt).toBeLessThan(5000);
+  });
+
   it('gives up after the time that docs/deploy.md states', () => {
     expect(GUIDE).toContain(`gives up after ${PATIENCE_MS / 1000} seconds`);
   });
@@ -533,7 +567,7 @@ describe('vercel.json', () => {
     }),
   );
   const second = readPolicy(contentPolicy({}));
-  const header = readPolicy(pageHeaders()['Content-Security-Policy'] ?? '');
+  const header = readPolicy(headersOf('/')['Content-Security-Policy'] ?? '');
 
   it('says of each part what the policy in the page says, and adds who may frame it', () => {
     const { 'frame-ancestors': frames, ...same } = Object.fromEntries(header);
@@ -556,15 +590,29 @@ describe('vercel.json', () => {
   });
 
   it('sends its headers with every address, and forbids framing in the older way too', () => {
-    expect(HOST.headers.map(({ source }) => source)).toEqual(['/(.*)']);
-    expect(pageHeaders()).toMatchObject({
-      'X-Content-Type-Options': 'nosniff',
-      'X-Frame-Options': 'DENY',
-    });
+    for (const path of ['/', '/index.html', '/interview', '/a/b/', '/icon.svg', ...built.keys()]) {
+      expect(headersOf(path), path).toMatchObject({
+        'Content-Security-Policy': expect.stringMatching(/frame-ancestors 'none'$/),
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+        'Permissions-Policy': expect.any(String),
+      });
+    }
+  });
+
+  it('allows nothing to code that is started as a worker, whose policy is not that of the page', () => {
+    const code = [...built.keys()].filter((path) => path.endsWith('.js'));
+
+    expect(code.length).toBeGreaterThan(1);
+    for (const path of code) {
+      expect(headersOf(path)['Content-Security-Policy'], path).toBe(
+        "default-src 'none'; frame-ancestors 'none'",
+      );
+    }
   });
 
   it('leaves momus the camera and the microphone, and no frame', () => {
-    expect(pageHeaders()['Permissions-Policy']?.split(', ')).toEqual([
+    expect(headersOf('/')['Permissions-Policy']?.split(', ')).toEqual([
       'camera=(self)',
       'microphone=(self)',
       'display-capture=()',
