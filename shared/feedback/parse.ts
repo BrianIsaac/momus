@@ -249,7 +249,7 @@ function fitTime(sentences: readonly GroundedSentence[]): GroundedSentence[] {
  *
  * @param sentences - The answer.
  * @param quote - What the model says it copied.
- * @returns The words as the answer has them, or null when they are not there, are too many, or are
+ * @returns The words as the answer has them, without a comma at their end, or null when they are not there, are too many, or are
  *   too few and not the whole of a sentence.
  */
 function findWords(sentences: readonly Word[][], quote: string): string | null {
@@ -259,7 +259,10 @@ function findWords(sentences: readonly Word[][], quote: string): string | null {
       const found = words.slice(span.fromWord, span.toWord + 1);
       const isLong = found.length >= FEWEST_WORDS || found.length === words.length;
       if (isLong && found.length <= MAX_QUOTE_WORDS) {
-        return found.map(({ text }) => text).join(' ');
+        return found
+          .map(({ text }) => text)
+          .join(' ')
+          .replace(/[,;:]+$/, '');
       }
     }
   }

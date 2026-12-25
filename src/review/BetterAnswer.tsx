@@ -53,8 +53,9 @@ export function BetterAnswer({
             </p>
           )}
           <p className="better-answer-note">
-            momus looked for the numbers, dates and capitalised names in what you said and noted. It
-            can miss some, and it checks nothing else, so read this and change what is not true.
+            Under each sentence is the source it is meant to come from. momus looked there for its
+            numbers, dates and capitalised names. It can miss some, and it checks nothing else, so
+            read this and change what is not true.
           </p>
         </>
       )}

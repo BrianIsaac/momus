@@ -103,7 +103,7 @@ describe('the quote of a comment', () => {
   it.each([
     ['in another case and without its marks', 'I MOVED THE COUNT', 'I moved the count'],
     ['with a mark of the redaction', 'my manager name was glad', 'My manager [name] was glad!'],
-    ['past a shortened word', 'mornings, e.g. on Mondays', 'mornings, e.g. on Mondays,'],
+    ['past a shortened word', 'mornings, e.g. on Mondays', 'mornings, e.g. on Mondays'],
     ['up to an end without a full stop', 'we kept it', 'we kept it'],
     ['as a whole short sentence', 'The queue was long.', 'The queue was long.'],
   ])('is shown as the answer has it: %s', (_, quote, shown) => {
@@ -210,7 +210,7 @@ describe('a comment', () => {
 
   it('is shown once when it is given twice', () => {
     expect(read([{ text: 'You said it well.' }, { text: 'you said it  well.' }]).comments).toEqual([
-      { about: 'worked', text: 'You said it well.', quote: 'I moved the count to the mornings,' },
+      { about: 'worked', text: 'You said it well.', quote: 'I moved the count to the mornings' },
     ]);
   });
 

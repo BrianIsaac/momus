@@ -49,8 +49,8 @@ describe('BetterAnswer', () => {
   it('says what is checked and what the person has to read for themselves', () => {
     render(<BetterAnswer sentences={[{ text: 'I built it.', source: 'answer' }]} />);
 
-    expect(screen.getByText(/^momus looked/).textContent).toBe(
-      'momus looked for the numbers, dates and capitalised names in what you said and noted. It can miss some, and it checks nothing else, so read this and change what is not true.',
+    expect(screen.getByText(/^Under each sentence/).textContent).toBe(
+      'Under each sentence is the source it is meant to come from. momus looked there for its numbers, dates and capitalised names. It can miss some, and it checks nothing else, so read this and change what is not true.',
     );
     expect(screen.queryByText(/brackets/)).toBeNull();
     expect(screen.queryByText(/taken out/)).toBeNull();

@@ -204,7 +204,7 @@ function Shown({ outcome }: { outcome: Outcome }): ReactElement {
           `On the screen after ${Math.round(took)} ms, ${took <= SOON_MS ? 'within' : 'later than'} five seconds.`}{' '}
         {made}
       </p>
-      <details>
+      <details style={{ marginTop: '1rem' }}>
         <summary>{answer.question}</summary>
         <p>{answer.transcript}</p>
         {notes !== '' && <p style={{ whiteSpace: 'pre-line' }}>Notes: {notes}</p>}
