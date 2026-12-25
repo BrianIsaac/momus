@@ -695,6 +695,22 @@ function listLost(outcomes: readonly (Outcome & { readonly place: string })[]): 
 }
 
 /**
+ * Lists the starts in 50 ms at which noises lose the nudge.
+ *
+ * @param noises - The noises, from the end of the last word, for the first start.
+ */
+async function listLostStarts(noises: readonly Noise[]): Promise<number[]> {
+  const lost: number[] = [];
+  for (const start of STARTS) {
+    const { delayMs } = await hearNoises(noises.map((noise) => moveBy(noise, start)));
+    if (delayMs === null) {
+      lost.push(start);
+    }
+  }
+  return lost;
+}
+
+/**
  * Lists where a nudge came all the same, or where none could, because the judge was never asked.
  *
  * @param outcomes - What came of the noises.
@@ -801,8 +817,8 @@ describe('a click in the silence', () => {
     expect(countCalls('nudges:judge')).toBe(1);
   });
 
-  it.each(offsets)('of 100 ms, %i ms after the last word, costs no nudge', async (from) => {
-    const page = await playStall({ noises: [{ from, to: from + 100 }] });
+  it.each(offsets)('of 60 ms, %i ms after the last word, costs no nudge', async (from) => {
+    const page = await playStall({ noises: [{ from, to: from + 60 }] });
 
     expect(listShown(page).map(([kind]) => kind)).toEqual(['missing_own_part']);
     expect(countCalls('nudges:judge')).toBe(1);
@@ -819,21 +835,22 @@ describe('a click in the silence', () => {
 describe('one short sound in the silence, wherever in 50 ms of the microphone it begins', {
   timeout: SWEEP_TIMEOUT_MS,
 }, () => {
-  it.each(Array.from({ length: 10 }, (_, index) => 10 + index * 10))(
-    'costs no nudge when it lasts %i ms',
-    async (lasts) => {
-      for (const from of [300, 600, 1_000]) {
-        const outcomes = await sweep([{ from, to: from + lasts }]);
+  it.each(
+    ALL_SHAPES.flatMap((shape) =>
+      [5, 10, 20, 30, 40, 50, 60].map((lasts) => [shape, lasts] as const),
+    ),
+  )('costs no nudge when it is %s and lasts %i ms', async (shape, lasts) => {
+    for (const from of [300, 600, 1_000]) {
+      const outcomes = await sweep([{ from, to: from + lasts, shape }]);
 
-        expect(listLost(outcomes)).toEqual([]);
-      }
-    },
-  );
+      expect(listLost(outcomes)).toEqual([]);
+    }
+  });
 
   it.each([310, 610, 810, 910, 1_010, 1_060])(
-    'costs no nudge when it lasts 100 ms and begins %i ms after the last word',
+    'costs no nudge when it lasts 60 ms and begins %i ms after the last word',
     async (from) => {
-      const { delayMs, counts } = await hearNoises([{ from, to: from + 100 }]);
+      const { delayMs, counts } = await hearNoises([{ from, to: from + 60 }]);
 
       expect(delayMs).toBeGreaterThanOrEqual(1_200);
       expect(delayMs).toBeLessThanOrEqual(1_550);
@@ -841,7 +858,7 @@ describe('one short sound in the silence, wherever in 50 ms of the microphone it
     },
   );
 
-  it.each([110, 120, 130, 140, 150, 200, 250, 300])(
+  it.each([80, 90, 100, 110, 120, 130, 140, 150, 200, 250, 300])(
     'is a voice when it lasts %i ms, and no nudge comes over it',
     async (lasts) => {
       for (const from of [850, 1_150]) {
@@ -853,28 +870,81 @@ describe('one short sound in the silence, wherever in 50 ms of the microphone it
   );
 
   it.each([
-    [100, 'a click', true],
-    [150, 'a voice', false],
-  ])(
-    'of %i ms is %s also by the levels that the code of the page measures',
-    async (lasts, _, comes) => {
-      for (const start of STARTS) {
-        const from = 900 + start;
-        const frames = await measure([{ from, to: from + lasts }], 2_600);
-        const page = await playStall({ lasts: 0 });
-        for (const [index, { level, fineLevels = [] }] of frames.entries()) {
-          await page.hear(fineLevels, level);
-          if (index === 5) {
-            await page.tell(LONG);
+    ['flat', 60, 'a click', true],
+    ['third', 60, 'a click', true],
+    ['flat', 80, 'a voice', false],
+    ['third', 110, 'a voice', false],
+    ['smooth', 110, 'a voice', false],
+    ['half', 150, 'a voice', false],
+    ['third', 150, 'a voice', false],
+    ['sine', 150, 'a voice', false],
+    ['smooth', 150, 'a voice', false],
+    ['smooth', 200, 'a voice', false],
+  ] as const)(
+    'that is %s and lasts %i ms is %s also by the levels that the code of the page measures',
+    async (shape, lasts, _, comes) => {
+      for (const pitch of [120, 440]) {
+        for (const start of STARTS) {
+          const from = 900 + start;
+          const frames = await measure([{ from, to: from + lasts, shape }], 2_600, pitch);
+          const page = await playStall({ lasts: 0 });
+          for (const [index, { level, fineLevels = [] }] of frames.entries()) {
+            await page.hear(fineLevels, level);
+            if (index === 5) {
+              await page.tell(LONG);
+            }
           }
-        }
 
-        const { shown, counts } = page.account();
-        expect([start, shown.length, counts.calls]).toEqual([start, comes ? 1 : 0, 1]);
-        page.unmount();
+          const { shown, counts } = page.account();
+          expect([start, shown.length, counts.calls]).toEqual([start, comes ? 1 : 0, 1]);
+          page.unmount();
+        }
       }
     },
   );
+});
+
+describe('a short word, wherever in 50 ms of the microphone it begins', {
+  timeout: SWEEP_TIMEOUT_MS,
+}, () => {
+  it.each(
+    ALL_SHAPES.flatMap((shape) =>
+      [110, 120, 150, 180, 200, 250, 300].map((lasts) => [shape, lasts] as const),
+    ),
+  )('gets no nudge over it when it is %s and lasts %i ms', async (shape, lasts) => {
+    for (const from of [800, 900, 1_000]) {
+      const outcomes = await sweep([{ from, to: from + lasts, shape }]);
+
+      expect(listShownOver(outcomes)).toEqual([]);
+    }
+  });
+
+  it.each([
+    ['smooth', 110, 0.1],
+    ['smooth', 120, 0.05],
+    ['sine', 110, 0.03],
+    ['ramp', 110, 0.03],
+    ['third', 110, 0.05],
+  ] as const)(
+    'gets no nudge over it when it is %s, lasts %i ms and is no louder than %f',
+    async (shape, lasts, loudness) => {
+      const outcomes = await sweep([{ from: 900, to: 900 + lasts, shape, loudness }]);
+
+      expect(listShownOver(outcomes)).toEqual([]);
+    },
+  );
+
+  it('gets no nudge over it when it is two short sounds with a gap between them', async () => {
+    // As in "it" or "but": a vowel, the mouth closed for a moment, and the end of the word.
+    for (const gap of [50, 60, 80, 100]) {
+      const outcomes = await sweep([
+        { from: 900, to: 970, shape: 'ramp' },
+        { from: 970 + gap, to: 1_000 + gap },
+      ]);
+
+      expect(listShownOver(outcomes)).toEqual([]);
+    }
+  });
 });
 
 describe('short sounds that follow each other closely, wherever in 50 ms of the microphone they begin', {
@@ -890,12 +960,14 @@ describe('short sounds that follow each other closely, wherever in 50 ms of the 
     starts.map((from) => ({ from, to: from + lasts }));
 
   it.each([
+    [5, 55],
+    [20, 70],
+    [20, 80],
+    [20, 100],
     [20, 120],
     [20, 150],
     [20, 200],
-    [50, 150],
-    [100, 200],
-    [100, 300],
+    [60, 280],
   ])(
     'cost no nudge when there are two of %i ms, the second %i ms after the first',
     async (lasts, apart) => {
@@ -917,11 +989,27 @@ describe('short sounds that follow each other closely, wherever in 50 ms of the 
   );
 
   it.each([
+    [40, 100],
+    [40, 240],
+    [50, 150],
+    [60, 110],
+    [60, 260],
+  ])(
+    'are a voice when there are two of %i ms, the second %i ms after the first',
+    async (lasts, apart) => {
+      const outcomes = await sweep(sounds(lasts, 900, 900 + apart));
+
+      expect(listShownOver(outcomes)).toEqual([]);
+    },
+  );
+
+  it.each([
+    [20, 70],
     [20, 100],
     [20, 150],
     [20, 200],
     [50, 150],
-    [100, 200],
+    [60, 260],
   ])(
     'are a voice when there are three of %i ms, each %i ms after the one before',
     async (lasts, apart) => {
@@ -938,6 +1026,37 @@ describe('short sounds that follow each other closely, wherever in 50 ms of the 
 
     expect(listLost(outcomes)).toEqual([]);
   });
+
+  /** Every row of two or three sounds, by how long each lasts and how long it is quiet between two. */
+  const rows = [2, 3].flatMap((count) =>
+    [5, 20, 60, 100].flatMap((lasts) =>
+      [50, 100, 150, 200, 220, 230, 250, 270, 300, 400, 500].map((quiet) => {
+        const isRow = quiet <= 200;
+        const isVoice = lasts >= 80 || (isRow && (count === 3 || lasts * count >= 80));
+        return { count, lasts, quiet, isVoice };
+      }),
+    ),
+  );
+
+  it.each(rows.filter(({ isVoice }) => !isVoice))(
+    'are clicks and cost no nudge: $count of $lasts ms with $quiet ms of quiet between them',
+    async ({ count, lasts, quiet }) => {
+      for (const from of [300, 900]) {
+        const starts = Array.from({ length: count }, (_, index) => from + index * (lasts + quiet));
+
+        expect(listLost(await sweep(sounds(lasts, ...starts)))).toEqual([]);
+      }
+    },
+  );
+
+  it.each(rows.filter(({ isVoice }) => isVoice))(
+    'are a voice and get no nudge over them: $count of $lasts ms with $quiet ms of quiet between them',
+    async ({ count, lasts, quiet }) => {
+      const starts = Array.from({ length: count }, (_, index) => 900 + index * (lasts + quiet));
+
+      expect(listShownOver(await sweep(sounds(lasts, ...starts)))).toEqual([]);
+    },
+  );
 
   it('are a voice when a longer one follows a short one, which counts from the start of the first', async () => {
     const outcomes = await sweep([
@@ -966,8 +1085,8 @@ describe('the call to the judge, wherever in 50 ms of the microphone a click beg
           [450, 50],
           [500, 20],
           [500, 50],
-          [500, 100],
-          [550, 100],
+          [500, 60],
+          [550, 60],
         ] as const) {
           const outcomes = await sweep([{ from, to: from + lasts }], { takesMs, about });
 
@@ -999,6 +1118,58 @@ describe('the call to the judge, wherever in 50 ms of the microphone a click beg
     },
   );
 
+  it.each([
+    [20, 400],
+    [20, 1_150],
+    [20, 1_300],
+    [50, 400],
+    [50, 1_150],
+    [50, 1_300],
+  ])(
+    'is put off by 75 ms at most by a click of %i ms at every 5 ms from 300 to 600 after the last word, with a judge that takes %i ms',
+    async (lasts, takesMs) => {
+      for (const about of [
+        { shift: 0, lag: 0 },
+        { shift: 20, lag: 0 },
+        { shift: 20, lag: 12 },
+      ]) {
+        const [silentAt = Number.NaN] = (await hearNoises([], { takesMs, ...about })).calledAt;
+        for (let from = 300; from <= 600; from += 5) {
+          const { calledAt, delayMs, counts } = await hearNoises([{ from, to: from + lasts }], {
+            takesMs,
+            ...about,
+          });
+
+          expect(calledAt).toHaveLength(1);
+          expect((calledAt[0] ?? Number.NaN) - silentAt).toBeGreaterThanOrEqual(0);
+          expect((calledAt[0] ?? Number.NaN) - silentAt).toBeLessThanOrEqual(75);
+          // A reply after 1,300 ms has no 75 ms to spare. What it is too late for counts as late.
+          const isLate = takesMs === 1_300 && delayMs === null;
+          expect(isLate || (delayMs ?? 0) >= 1_200).toBe(true);
+          expect(counts).toEqual({ ...CLEAN, calls: 1, late: isLate ? 1 : 0 });
+        }
+      }
+    },
+  );
+
+  it.each([400, 1_150, 1_300])(
+    'is made 600 to 675 ms after a sound of 100 ms, which is a voice, with a judge that takes %i ms',
+    async (takesMs) => {
+      for (const about of [
+        { shift: 0, lag: 0 },
+        { shift: 20, lag: 12 },
+      ]) {
+        for (let from = 300; from <= 600; from += 5) {
+          const { calledAt } = await hearNoises([{ from, to: from + 100 }], { takesMs, ...about });
+
+          const after = (calledAt.at(-1) ?? Number.NaN) - from - 100;
+          expect(after).toBeGreaterThanOrEqual(600);
+          expect(after).toBeLessThanOrEqual(675);
+        }
+      }
+    },
+  );
+
   it('is put off by 75 ms at most by two sounds of 20 ms, 150 ms apart, also just after the last word', async () => {
     const about = { shift: 0, lag: 12 };
     const takesMs = 1_250;
@@ -1012,6 +1183,156 @@ describe('the call to the judge, wherever in 50 ms of the microphone a click beg
         expect((calledAt[0] ?? Number.NaN) - silentAt).toBeLessThanOrEqual(75);
       }
     }
+  });
+});
+
+describe('a random silence', { timeout: 10 * SWEEP_TIMEOUT_MS }, () => {
+  /** What was played in one silence, and to which page. */
+  interface Silence {
+    readonly noises: readonly Noise[];
+    readonly shift: number;
+    readonly lag: number;
+    readonly takesMs: number;
+  }
+
+  /**
+   * Makes a source of numbers from 0 to 1 that gives the same ones for the same seed.
+   *
+   * @param seed - The seed.
+   */
+  function seeded(seed: number): () => number {
+    let state = seed;
+    return () => {
+      state = (state + 0x6d2b79f5) | 0;
+      let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+      mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+      return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
+    };
+  }
+
+  /**
+   * Makes up a silence with one to three sounds in it.
+   *
+   * @param random - The source of numbers.
+   */
+  function makeUp(random: () => number): Silence {
+    const between = (least: number, most: number): number =>
+      least + Math.floor(random() * (most - least + 1));
+    const pick = <Value,>(values: readonly Value[]): Value =>
+      values[between(0, values.length - 1)] as Value;
+    const noises: Noise[] = [];
+    let from = between(0, 1_250);
+    for (let count = between(1, 3); count > 0; count--) {
+      // Half of them are too short for a word, or there would be few silences with clicks alone.
+      const to = from + (random() < 0.5 ? between(5, 60) : between(5, 300));
+      noises.push({ from, to, shape: pick(ALL_SHAPES), loudness: pick([0.1, 0.2, 0.5]) });
+      from = to + between(50, 500);
+    }
+    return {
+      noises,
+      shift: between(0, 49),
+      lag: between(0, 24),
+      takesMs: pick([300, 400, 700, 1_000, 1_150, 1_250]),
+    };
+  }
+
+  /** Sounds that belong together, and what they are when nothing is known but what was played. */
+  interface Row extends Noise {
+    readonly is: 'a voice' | 'clicks' | 'either';
+  }
+
+  /**
+   * Works out when a sound reaches the level at which it is heard, and when it leaves it.
+   *
+   * @param noise - The sound.
+   */
+  function audible(noise: Noise): Noise {
+    const steps = Array.from(
+      { length: (noise.to - noise.from) * 4 },
+      (_, at) => noise.from + at / 4,
+    );
+    const heard = steps.filter((at) => loudnessAt([noise], at) >= 0.01);
+    return { from: heard[0] ?? noise.from, to: (heard.at(-1) ?? noise.to) + 1 / 4 };
+  }
+
+  /**
+   * Tells what the sounds of a silence are, from what was played alone. This is the rule, with what is
+   * known of the measure: 10 ms count as loud when any of them is, so a sound can be measured up to 20 ms
+   * longer than it is, and the quiet beside it that much shorter.
+   *
+   * @param noises - The sounds, from the end of the last word.
+   */
+  function judgeRows(noises: readonly Noise[]): Row[] {
+    const rows: { sounds: Noise[]; isSure: boolean }[] = [];
+    let heardTo = 0;
+    for (const noise of noises) {
+      const sound = audible(noise);
+      const quiet = sound.from - heardTo;
+      const last = rows.at(-1);
+      if (last && quiet < 220 && !isVoice(last.sounds)) {
+        last.isSure &&= quiet <= 200;
+        last.sounds.push(sound);
+      } else {
+        // One that follows the last word this closely is part of it.
+        rows.push({ sounds: [sound], isSure: last !== undefined || quiet >= 50 });
+      }
+      heardTo = sound.to;
+    }
+    return rows.map(({ sounds, isSure }) => {
+      const from = sounds[0]?.from ?? Number.NaN;
+      const measuredAtMost = sounds.reduce((sum, sound) => sum + sound.to - sound.from + 20, 0);
+      const areClicks = measuredAtMost <= 80 && sounds.length < 3;
+      const is = !isSure ? 'either' : isVoice(sounds) ? 'a voice' : areClicks ? 'clicks' : 'either';
+      return { from, to: heardToOf(sounds), is };
+    });
+  }
+
+  /** Reads when the last of some sounds ends. */
+  function heardToOf(sounds: readonly Noise[]): number {
+    return sounds.at(-1)?.to ?? Number.NaN;
+  }
+
+  /** Tells whether sounds that belong together are a voice beyond doubt. */
+  function isVoice(sounds: readonly Noise[]): boolean {
+    const measuredAtLeast = sounds.reduce((sum, { from, to }) => sum + to - from - 10, 0);
+    return sounds.length >= 3 || measuredAtLeast >= 80;
+  }
+
+  it('gives a nudge when there were only clicks in it, and none over a voice that began before it was due: 6000 of them', async () => {
+    const random = seeded(8);
+    const seen = { clicks: 0, voices: 0 };
+    const wrong: string[] = [];
+    for (let count = 0; count < 6_000; count++) {
+      const silence = makeUp(random);
+      const { delayMs } = await hearNoises(silence.noises, silence);
+      const rows = judgeRows(silence.noises);
+      const isWord = silence.noises.some(({ from, to }) => to - from >= 110);
+      if (rows.every(({ is }) => is === 'clicks')) {
+        seen.clicks++;
+        if (isWord || delayMs === null || delayMs < 1_200 || delayMs > 2_000) {
+          wrong.push(`lost: ${delayMs}, ${JSON.stringify(silence)}`);
+        }
+      }
+      let quietFrom = 0;
+      let isCounted = false;
+      const voices = [
+        ...rows.filter(({ is }) => is === 'a voice'),
+        ...silence.noises.filter(({ from, to }) => to - from >= 110).map(audible),
+      ].sort((one, other) => one.from - other.from);
+      for (const { from, to } of voices) {
+        if (from < quietFrom + 1_200) {
+          isCounted = true;
+          if (delayMs !== null && delayMs >= from && delayMs < to + 1_200) {
+            wrong.push(`over a voice: ${delayMs}, ${JSON.stringify(silence)}`);
+          }
+        }
+        quietFrom = Math.max(quietFrom, to);
+      }
+      seen.voices += isCounted ? 1 : 0;
+    }
+
+    expect(wrong).toEqual([]);
+    expect(seen).toEqual({ clicks: 0, voices: 0 });
   });
 });
 
@@ -1071,42 +1392,55 @@ describe('the known limits of the silence', () => {
     expect(delayMs).toBe(1_850);
   });
 
-  it('are that a word is a click when all but 100 ms of it are far less loud', async () => {
-    const page = await openPage();
-    await page.start();
-    await page.play({ words: LONG, until: STALL + 900 });
-    for (const level of [0.02, LOUDNESS, LOUDNESS, 0.02]) {
-      await page.hear(Array(5).fill(level));
-    }
-    await page.play({ words: LONG, until: STALL + 2_500 });
-
-    expect(listShown(page).map(([kind]) => kind)).toEqual(['missing_own_part']);
+  it.each([
+    [60, []],
+    [65, [0]],
+    [70, [0]],
+    [75, [0]],
+  ])('are that a flat sound of %i ms costs the nudge at some starts: %j', async (lasts, lost) => {
+    expect(await listLostStarts([{ from: 1_000, to: 1_000 + lasts }])).toEqual(lost);
   });
 
   it.each([
+    [40, []],
+    [45, []],
     [50, []],
-    [60, [25, 30, 35, 40, 45]],
-    [70, [15, 20, 25, 35, 40, 45]],
-    [80, [5, 10, 15, 35, 40, 45]],
-    [90, [0, 5, 35, 40, 45]],
-    [100, [35, 40, 45]],
-    [110, [35]],
-    [120, []],
   ])(
-    'are that two sounds of 20 ms, %i ms apart, can be heard as one long one, and cost the nudge when they begin at %j in 50 ms',
-    async (apart, starts) => {
-      const lost: number[] = [];
-      for (const start of STARTS) {
-        const from = 1_000 + start;
-        const pair = [from, from + apart].map((at) => ({ from: at, to: at + 20 }));
-        if ((await hearNoises(pair)).delayMs === null) {
-          lost.push(start);
-        }
-      }
+    'are that three sounds of 20 ms with %i ms more than 200 ms of quiet between them cost the nudge at some starts: %j',
+    async (more, lost) => {
+      const apart = 220 + more;
+      const three = [900, 900 + apart, 900 + 2 * apart].map((from) => ({ from, to: from + 20 }));
 
-      expect(lost).toEqual(starts);
+      expect(await listLostStarts(three)).toEqual(lost);
     },
   );
+
+  it.each([
+    [30, []],
+    [40, []],
+    [45, []],
+    [50, []],
+  ])(
+    'are that two sounds of 20 ms with %i ms of quiet between them cost the nudge at some starts: %j',
+    async (quiet, lost) => {
+      const two = [1_000, 1_020 + quiet].map((from) => ({ from, to: from + 20 }));
+
+      expect(await listLostStarts(two)).toEqual(lost);
+    },
+  );
+
+  it('are that a word is a click when less than 80 ms of it are as loud as 0.01', async () => {
+    const outcomes = await sweep([{ from: 900, to: 1_050, shape: 'third', loudness: 0.025 }]);
+
+    expect(listLost(outcomes)).toEqual([]);
+  });
+
+  it('are that a word that has not reached 0.01 when the nudge is due gets a nudge over it', async () => {
+    const word = (from: number): Noise => ({ from, to: from + 200, shape: 'smooth' });
+
+    expect((await hearNoises([word(1_195)])).delayMs).toBe(1_250);
+    expect((await hearNoises([word(1_180)])).delayMs).toBeNull();
+  });
 
   it('are that a call is made when a voice began less than 50 ms before it, and is lost', async () => {
     const page = await playStall({ noises: [{ from: 575, to: 1_000 }] });
