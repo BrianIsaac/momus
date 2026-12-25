@@ -45,6 +45,20 @@ function read(
   });
 }
 
+/**
+ * Gives the sentences that are shown of a better answer to an answer of its own.
+ *
+ * @param said - The answer.
+ * @param told - The sentences of the model, each said to come from the answer.
+ */
+function tell(said: string, told: readonly string[]): string[] {
+  const betterAnswer = told.map((text) => ({ text, source: 'answer' }));
+  return parseFeedback(JSON.stringify({ comments: [], betterAnswer }), {
+    answer: said,
+    notes: '',
+  }).betterAnswer.map(({ text }) => text);
+}
+
 /** Gives the quote that is shown for a quote of the model, or none. */
 function quoteOf(quote: string): string | undefined {
   return read([{ quote }]).comments[0]?.quote;
@@ -253,6 +267,32 @@ describe('the better answer', () => {
 
     expect(say('I moved the count to the mornings.')).toHaveLength(1);
     expect(say('I moved the count, and I felt confident.')).toHaveLength(2);
+  });
+
+  it.each([
+    ['I started the project.', 'I was a star.'],
+    ['I integrated the two.', 'I was rated top.'],
+    ['I read the remarks.', 'I got top marks.'],
+    ['I migrated the database.', 'I was rated highly.'],
+    ['I upgraded the servers.', 'My work was graded highly.'],
+    ['I was operating the servers.', 'My rating was high.'],
+    ['We watched the stars.', 'I was a star.'],
+    ['We stayed in a five-star hotel.', 'I was a star.'],
+    ['The best other candidates left.', 'I was the best candidate.'],
+  ])(
+    'drops a sentence that judges when "%s" has the word only inside another: %s',
+    (said, told) => {
+      expect(tell(said, [told, 'I did it.'])).toEqual(['I did it.']);
+    },
+  );
+
+  it.each([
+    ['We were rated by the clients.', 'The clients rated us.'],
+    ['We stayed in a five-star hotel.', 'I ran a five-star hotel.'],
+    ['Marks? I gave none.', 'I gave no marks.'],
+    ['It was a star\u2019s dressing room.', 'It was the room of a star.'],
+  ])('keeps a word that judges when "%s" has it whole: %s', (said, told) => {
+    expect(tell(said, [told])).toEqual([told]);
   });
 
   it('says the same thing once', () => {
