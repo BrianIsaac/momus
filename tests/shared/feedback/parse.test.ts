@@ -330,6 +330,7 @@ describe('the better answer', () => {
     ['We watched the stars.', 'I was a star.'],
     ['We stayed in a five-star hotel.', 'I was a star.'],
     ['We stayed in a five\u2011star hotel.', 'I was a star.'],
+    ['It was a star-shaped room.', 'I was a star.'],
     ['The best other candidates left.', 'I was the best candidate.'],
   ])(
     'drops a sentence that judges when "%s" has the word only inside another: %s',

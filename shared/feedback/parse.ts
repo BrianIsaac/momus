@@ -311,14 +311,14 @@ function hasGap(text: string): boolean {
 
 /**
  * Shortens a text to its beginning and every gap of the rest. It ends with a sentence where one ends
- * in the second half of what fits, and otherwise after a word, with an ellipsis.
+ * in the second half of what fits, and otherwise after a word, or inside one of more than 40 characters,
+ * with an ellipsis.
  *
  * @param text - The text.
  * @param room - How many words of it can be spoken, with its gaps.
  */
 function shorten(text: string, room: number): string {
   const pieces = text.match(/\[[^[\]]*\]|\s+|[^\s[\]]{1,40}/g) ?? [];
-  const isSolid = (at: number): boolean => /^[^\s[]/.test(pieces[at] ?? '');
   let left = room - countSpoken((text.match(GAPS) ?? []).join(' '));
   let end = 0;
   for (const piece of pieces) {
@@ -328,11 +328,7 @@ function shorten(text: string, room: number): string {
     }
     end += 1;
   }
-  let word = end;
-  while (isSolid(word) && isSolid(word - 1)) {
-    word -= 1;
-  }
-  const fits = pieces.slice(0, word > 0 ? word : end).join('');
+  const fits = pieces.slice(0, end).join('');
   const plain = fits.replace(BRACKETS, (found) => 'x'.repeat(found.length));
   const ends = Array.from(plain.matchAll(/\S+/g))
     .filter(([found]) => isSentenceEnd(found))

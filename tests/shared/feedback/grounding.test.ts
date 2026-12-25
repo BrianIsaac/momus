@@ -533,6 +533,8 @@ describe('a word that opens a sentence', () => {
     ['I called them.', 'Calling them was hard.'],
     ['I agreed on a plan.', 'Agreeing on a plan was hard.'],
     ['I tied it up.', 'Tying it up was hard.'],
+    ['We carry it by hand.', 'Carried by hand, it held.'],
+    ['I tie it up.', 'Tying it up was hard.'],
     ['The payments were late.', 'Payments were late.'],
   ])('is another form of a word when "%s" was said: %s', (said, told) => {
     expect(tell(said, told)).toBe(told);
