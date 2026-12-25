@@ -128,6 +128,7 @@ describe('a date that no source holds', () => {
     ['a day after its month', 'It was March 3rd, 2021.', 'It was [when?].'],
     ['a day in words', 'It was the third of March.', 'It was the [when?].'],
     ['a date in figures', 'It was 03/06/2021.', 'It was [when?].'],
+    ['a month and a year in figures', 'It was in 12/2021.', 'It was in [when?].'],
     ['a date with the year first', 'It was 2021-06-03.', 'It was [when?].'],
     ['a day of the week', 'I rang on a Tuesday.', 'I rang on a [when?].'],
     ['a season', 'It was done by the summer.', 'It was done by the [when?].'],
@@ -203,6 +204,7 @@ describe('what the answer holds', () => {
     'After that, I called the depot on Monday.',
     'Sorting the calls came first.',
     'In 2021 I led it.',
+    'We moved in 03/2021.',
     "I'm glad, and I'd do it again.",
   ])('is kept in other forms: %s', (text) => {
     expect(groundSentence(text, 'answer', SOURCES)).toEqual({ text, source: 'answer' });
@@ -326,6 +328,14 @@ describe('an invention that is let through, which is a known limit', () => {
     const sources = readSources({ answer: 'I asked for help.', notes: '' });
 
     expect(groundSentence('I asked [name].', 'answer', sources)?.text).toBe('I asked [name].');
+  });
+
+  it('a date in figures whose day and month are read the other way round', () => {
+    const sources = readSources({ answer: 'It was on 4 March 2021.', notes: '' });
+
+    expect(groundSentence('It was on 03/04/2021.', 'answer', sources)?.text).toBe(
+      'It was on 03/04/2021.',
+    );
   });
 
   it('two names on lines that follow one another, read as one', () => {

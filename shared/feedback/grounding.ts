@@ -312,7 +312,7 @@ interface Phrase {
 const TOKEN = new RegExp(
   [
     '(?<bracket>\\[[^\\[\\]]*\\])',
-    '(?<date>\\d{4}-\\d{1,2}-\\d{1,2}(?!\\d)|\\d{1,2}(?<mark>[./-])\\d{1,2}\\k<mark>(?:\\d{4}|\\d{2})(?!\\d))',
+    '(?<date>\\d{4}-\\d{1,2}-\\d{1,2}(?!\\d)|\\d{1,2}(?<mark>[./-])\\d{1,2}\\k<mark>(?:\\d{4}|\\d{2})(?!\\d)|\\d{1,2}/(?:19|20)\\d{2}(?!\\d))',
     '(?<clock>\\d{1,2}:\\d{2}(?!\\d)|\\d{1,2}\\.\\d{2}(?= ?[ap]m\\b))',
     '(?<figure>\\d+(?:,\\d{3})*(?:\\.\\d+)?(?:st|nd|rd|th|k|K|m|M|mn|b|B|bn|x|X|s|ms|h|hrs?|mins?|secs?|am|pm|[kKmMgGtT][bB]|km|kg)?(?![\\p{L}\\p{N}]))',
     '[\\p{L}\\p{N}][\\p{L}\\p{N}-]+(?:\\.\\p{L}[\\p{L}\\p{N}-]+)+(?:/[^\\s\\[\\]]*[\\p{L}\\p{N}])?',
@@ -897,12 +897,15 @@ function readMonth(
 }
 
 /**
- * Reads a date in figures. The day may stand before the month or after it.
+ * Reads a date in figures. The day may stand before the month or after it, or be left out.
  *
- * @param text - Such as `14/03/2021` or `2021-03-14`.
+ * @param text - Such as `14/03/2021`, `2021-03-14` or `03/2021`.
  */
 function readFigures(text: string): When[] {
-  const [first = 0, second = 0, third = 0] = text.split(/[./-]/).map(Number);
+  const [first = 0, second = 0, third] = text.split(/[./-]/).map(Number);
+  if (third === undefined) {
+    return [{ month: first, year: second }];
+  }
   if (first > 31) {
     return [{ year: first, month: second, day: third }];
   }
