@@ -28,8 +28,8 @@
 Dates and times are UTC.
 
 ### 2026-12-23 - fa94f65
-Started momus as a new app. The page says what the product is and whether its
-backend can be reached, or which setting is missing (`src/App.tsx`,
+Started momus as a new app. At this landing the page said what the product is and whether its
+backend could be reached, or which setting was missing (`src/App.tsx`,
 `src/renderApp.tsx`). The backend has a sessions table and a health query, both
 tested without a deployment (`convex/schema.ts`, `convex/health.ts`). Added ten
 interview answers, written by hand with a time for every word, and labelled with
