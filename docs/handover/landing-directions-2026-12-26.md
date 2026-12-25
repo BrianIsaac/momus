@@ -8,14 +8,14 @@ Each sheet is loaded after the page's own sheets, and applies only while the fir
 ## The four directions
 
 The plans were written, and committed, before the sheets. What drawing them changed is listed below them.
-Sizes are given as multiples of the page's body size.
+Sizes are those of a wide screen, as multiples of the page's body size. On a phone the largest are smaller.
 
 ### ONE. Only the nudge has a colour
 
 `docs/design/landing-directions/one.css`. It stays close to the page as built.
 
 - **Colour, light / dark.** Paper `#ffffff` / `#101b33`; ink `#0f1d3d` / `#edf1fb`; quiet ink `#51607d` / `#a9b5cf`; edge of the small button `#7c88a1` / `#6f7d9b`; nudge and focus ring `#1746c9` / `#a9c1ff`. Reason: writing ink on paper, so that the one block of colour is what is remembered.
-- **Type.** The system's own sans, at 1, 1.125, 1.75 and 2.5. Reason: no download, and size alone sets the order.
+- **Type.** The system's own sans, at 0.875, 1, 1.125, 1.75 and 2.5. Reason: no download, and size alone sets the order.
 - **Layout.** One column, aligned left, with space instead of lines and no frame round the example. Reason: the frame made the example one card among the text.
 - **The example.** The nudge is a solid block as wide as the column.
 - **Motion.** The nudge fades in, as on the page as built. With less motion it is there at once.
@@ -25,7 +25,7 @@ Sizes are given as multiples of the page's body size.
 `docs/design/landing-directions/two.css`.
 
 - **Colour, light / dark.** Wall `#17483a` / `#1c5544`; words on the wall `#f1f7f3` in both; table `#e3ebe6` / `#14201b`; ink `#12261f` / `#e8f0eb`; quiet ink `#47594f` / `#a7b8ae`; card `#ffc27a` / `#f0b066`. The edge of the small button is `#6d8277` / `#6f857a`. The focus ring takes the colour of the card, and on the light table that of the wall. Reason: the painted wall of a meeting room, a pale table, and one warm card on it.
-- **Type.** One serif family, Vollkorn, at 1, 1.25, 1.5 and 2.75. Reason: what is on the page is speech, and a book face is made for reading it.
+- **Type.** One serif family, Vollkorn, at 0.875, 1, 1.125, 1.25, 1.5 and 2.75. Reason: what is on the page is speech, and a book face is made for reading it.
 - **Layout.** Two halves, both aligned left: the sentence and the two buttons on the interviewer's side, the answer on the other. On a phone they lie above each other. Reason: an interview has two sides.
 - **The example.** The nudge is a card that lies across the line between the halves. Nothing else crosses it.
 - **Motion.** The card is passed over the line once. With less motion it lies there at once.
@@ -35,7 +35,7 @@ Sizes are given as multiples of the page's body size.
 `docs/design/landing-directions/three.css`.
 
 - **Colour, light / dark.** Picture `#b9ccd8` / `#2c4250`; page below it `#f1f5f8` / `#14212a`; ink `#0b1c26` / `#eaf1f5`; quiet ink `#2f434e` / `#c0d0d9`; subtitle box `#000000` in both, with the answer on it in `#ffffff`; the nudge on it in `#ffe834`. The edge of the small button is `#4a626f` / `#8ba1ad`, and the focus ring `#0b3f94` / `#ffe834`. Reason: British subtitles tell a second speaker by colour, and here momus is the second speaker.
-- **Type.** One sans, Atkinson Hyperlegible Next, at 1, 1.125, 1.75 and 2.25. Reason: it is drawn so that letters are not mistaken for each other, and a subtitle is read at a glance.
+- **Type.** One sans, Atkinson Hyperlegible Next, at 0.875, 1, 1.5, 1.75 and 2.25. Reason: it is drawn so that letters are not mistaken for each other, and a subtitle is read at a glance.
 - **Layout.** The first screen is one picture from edge to edge, with the sentence at its top left and the subtitles in the middle of its foot. Reason: that is where subtitles stand.
 - **The example.** The answer in white on black, a box for each line, and the nudge below it in yellow, larger.
 - **Motion.** None: a subtitle cuts in. With less motion it is the same.
@@ -45,7 +45,7 @@ Sizes are given as multiples of the page's body size.
 `docs/design/landing-directions/four.css`.
 
 - **Colour, light / dark.** Backdrop `#f2b8c6` / `#4b1529`; ink `#2b0a18` / `#fde9ef`; quiet ink `#5e2a3f` / `#e3b3c3`; card `#ffffff` in both; marker `#000000` in both; back of the card `#d98aa0` / `#7a2c48`. The edge of the small button is `#8a4a62` / `#b97a90`, and the focus ring `#0b2f8a` / `#ffffff`. Reason: the red of a theatre curtain, in light made pale enough not to look like an alarm, and the card is the only white thing on it.
-- **Type.** Two: Kalam bold, a marker hand, for the card alone, and the system's sans for all else, at 1, 1.125, 2 and 4.5. Reason: cue cards are lettered with a marker, to be read from where the speaker stands.
+- **Type.** Two: Kalam bold, a marker hand, for the card alone, and the system's sans for all else, at 0.875, 1, 1.125, 1.5 and 2. The card is at 4.5. Reason: cue cards are lettered with a marker, to be read from where the speaker stands.
 - **Layout.** The sentence is small and the card is the largest thing on the page. The answer stands left of it, or above it on a phone. Aligned left. Reason: a speaker sees the card first.
 - **The example.** The place of the card shows its back until the nudge comes, and then its face.
 - **Motion.** The card is turned up once. With less motion its face is there at once.
@@ -96,7 +96,7 @@ shown, and again (text only) with the example standing still and the notice of a
 - The animations seen without that setting were one in ONE, TWO and FOUR, and none in THREE. The words of the answer arrive as on the page as built.
 - With less motion asked for, the markup of the page and its words were the same as without a sheet.
 - The longest line has 77, 72, 78 and 74 characters in ONE to FOUR, at six widths from 390 to 1,920.
-- In a window of 320 by 640 the walk had the same order. In FOUR the lowest 4 pixels of "Stop the example" stay below the edge of that window when it takes the focus. On the page as built the same happens to "Watch the sample".
+- In a window of 320 by 640 the walk had the same order. In FOUR the lowest 4 pixels of "Stop the example" stay below the edge of that window when it takes the focus. On the page as built 46 pixels of "Watch the sample" do.
 
 **The note's "Do not use" list, and what comes near it**
 
@@ -119,7 +119,7 @@ accented word in the sentence, a pulsing dot or a bounce.
 | `pnpm install --frozen-lockfile --offline` | 0 |
 | `pnpm build` | 0, and its script and its style sheet are the second pass's, byte for byte |
 | `git diff --stat 47d85d9 HEAD -- src shared convex public tests index.html README.md` | 0, and empty |
-| `biome format` on the four sheets by name | 0 |
+| `pnpm format:check`, with the four sheets named | 0 |
 
 `pnpm format:check` leaves Markdown out, so it does not read this file. The type check, the linter and the tests were not run: no file that they
 read was changed.
