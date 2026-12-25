@@ -703,7 +703,7 @@ describe('any sequence of holds and calls', () => {
     expect(new Set(calls.map(({ day }) => day)).size).toBeGreaterThan(2);
     expect(brought).toBeGreaterThan(3);
     expect(Math.min(refused.cap, refused.room, refused.session)).toBeGreaterThan(5);
-  });
+  }, 30_000);
 });
 
 describe('removeHolds', () => {

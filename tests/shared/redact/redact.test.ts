@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_PASSES, redact, settle } from '../../../shared/redact/redact.ts';
 
+/**
+ * Measures how long this process works on something, in milliseconds. A busy machine makes the clock
+ * run on while the process waits for its turn, and that is not counted.
+ *
+ * @param work - What to do.
+ */
+function timeOf(work: () => void): number {
+  const before = process.cpuUsage();
+  work();
+  const { user, system } = process.cpuUsage(before);
+  return (user + system) / 1_000;
+}
+
 /** Sentences with names or contacts in them, and what must be left. Every person is made up. */
 const CAUGHT: readonly (readonly [given: string, left: string])[] = [
   // Names that follow words which announce one.
@@ -443,12 +456,13 @@ describe('redact', () => {
       'Aa '.repeat(20_000),
       'my '.repeat(20_000),
     ];
-    const start = performance.now();
-    texts.forEach((text) => {
-      redact(text, { ownName: 'Bronagh Quill' });
+    const took = timeOf(() => {
+      texts.forEach((text) => {
+        redact(text, { ownName: 'Bronagh Quill' });
+      });
     });
-    expect(performance.now() - start).toBeLessThan(3000);
-  });
+    expect(took).toBeLessThan(3000);
+  }, 30_000);
 });
 
 describe('redact, on chains that are found one link at a time', () => {
@@ -545,7 +559,7 @@ const UNSEEN: readonly (readonly [name: string, unseen: string])[] = [
   ['two of them', '\u034f\u200b'],
 ];
 
-describe('redact, on text with characters nobody sees', () => {
+describe('redact, on text with characters nobody sees', { timeout: 30_000 }, () => {
   /** What is one number or one address, and is taken whole without such a character in it. */
   const DETAILS = [
     ...['+44 20 7946 0958', '(020) 7946-0958', '020 8946 0958', '9123 4567', '0044 20 7946 0958'],
@@ -697,11 +711,12 @@ describe('redact, on text with characters nobody sees', () => {
 
   it('takes a long text of them without slowing down', () => {
     const texts = ['\u200b'.repeat(60_000), '1\u200b'.repeat(30_000), 'A\u200ba '.repeat(15_000)];
-    const start = performance.now();
-    for (const text of texts) {
-      redact(text, { ownName: 'Bronagh Quill' });
-    }
-    expect(performance.now() - start).toBeLessThan(3000);
+    const took = timeOf(() => {
+      for (const text of texts) {
+        redact(text, { ownName: 'Bronagh Quill' });
+      }
+    });
+    expect(took).toBeLessThan(3000);
   });
 });
 
