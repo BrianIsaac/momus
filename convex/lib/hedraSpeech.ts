@@ -22,6 +22,8 @@ export const VOICE_MS = 60_000;
  * and its feedback (1).
  */
 const LOOKS_AT_MS = [2000, 6000, 14_000, 30_000, 55_000] as const;
+/** When the last of them is. It leaves time to read the job and fetch the file. */
+const LAST_LOOK_MS = Math.max(...LOOKS_AT_MS);
 /** The largest file that is taken, in bytes. A question is about half a minute of sound at most. */
 const MAX_BYTES = 10_000_000;
 const SOUND = /^audio\/[\w.+-]+$/;
@@ -31,8 +33,12 @@ interface Access {
   readonly apiKey: string;
   /** The moments for a request that are still to come. A turn takes one, whatever it is used for. */
   readonly turns: number[];
+  /** When the time is up. */
+  readonly endsAt: number;
   /** Ends whatever is being waited for once the time is up. */
   readonly signal: AbortSignal;
+  /** Ends a look or a read that has no reply when the last turn comes, so that this one is taken. */
+  readonly lastTurn: AbortSignal;
 }
 
 /**
@@ -63,10 +69,20 @@ export async function hedraSpeech(
     spent(worst);
     const free = (): void => spent({ character: 0 });
     const deadline = new AbortController();
-    const timer = setTimeout(() => deadline.abort(), VOICE_MS);
+    const lastTurn = new AbortController();
+    const timers = [
+      setTimeout(() => deadline.abort(), VOICE_MS),
+      setTimeout(() => lastTurn.abort(), LAST_LOOK_MS),
+    ];
     const askedAt = Date.now();
     const turns = LOOKS_AT_MS.map((lookAt) => askedAt + lookAt);
-    const access = { apiKey, turns, signal: deadline.signal };
+    const access = {
+      apiKey,
+      turns,
+      endsAt: askedAt + VOICE_MS,
+      signal: deadline.signal,
+      lastTurn: lastTurn.signal,
+    };
     try {
       const job = await submit(spoken, voice, apiKey).catch((error: unknown) => {
         // A refusal starts no job. After anything else there may be one.
@@ -81,7 +97,7 @@ export async function hedraSpeech(
       });
       return await download(await findFile(job, access, free), access);
     } finally {
-      clearTimeout(timer);
+      timers.forEach(clearTimeout);
     }
   });
 }
@@ -127,18 +143,25 @@ async function waitForEnd(job: string, access: Access): Promise<unknown> {
 }
 
 /**
- * Waits for the next turn. A moment that went by while something else was waited for is left out.
+ * Waits for the next turn. A moment that went by while something else was waited for is left out,
+ * but never the last one: that is taken late.
  *
- * @param access - The turns that are left, and when to stop.
- * @param waitMs - How long to wait at least.
+ * @param access - The turns that are left, when the time is up, and when to stop.
+ * @param waitMs - How long the service said to wait. When that is longer than there is time, only the
+ *   last turn is left, and it is taken when it comes.
  * @returns Whether there was a turn. If there was none, the time is up.
  */
-async function takeTurn({ turns, signal }: Access, waitMs = 0): Promise<boolean> {
+async function takeTurn({ turns, endsAt, signal }: Access, waitMs = 0): Promise<boolean> {
   const now = Date.now();
-  const next = turns.find((turn) => turn >= now);
-  const at = next === undefined ? Number.POSITIVE_INFINITY : Math.max(next, now + waitMs);
+  const last = turns.at(-1);
+  if (last === undefined) {
+    await pause(endsAt - now, signal);
+    return false;
+  }
+  const next = Math.max(turns.find((turn) => turn >= now) ?? last, now + waitMs);
+  const at = next < endsAt ? next : last;
   turns.splice(0, turns.filter((turn) => turn <= at).length);
-  await pause(Math.min(at - now, VOICE_MS), signal);
+  await pause(at - now, signal);
   return !signal.aborted;
 }
 
@@ -178,7 +201,8 @@ async function findFile(
 }
 
 /**
- * Fetches the sound. The key is not sent along: the link is signed, and leads to another host.
+ * Fetches the sound. The key is not sent along: the link is signed, and leads to another host. A file
+ * that is still coming when the last turn comes is waited for, because it may be nearly there.
  *
  * @param file - Where it is, and what it is said to be.
  * @param access - The turns that are left, and when to stop.
@@ -187,10 +211,15 @@ async function download(
   { url, type }: { readonly url: string; readonly type: string },
   access: Access,
 ): Promise<Blob> {
-  const { bytes, sentAs } = await request(url, {}, access, async (response) => ({
-    bytes: await response.arrayBuffer(),
-    sentAs: response.headers.get('Content-Type')?.split(';')[0]?.trim() ?? '',
-  }));
+  const { bytes, sentAs } = await request(
+    url,
+    {},
+    { ...access, lastTurn: access.signal },
+    async (response) => ({
+      bytes: await response.arrayBuffer(),
+      sentAs: response.headers.get('Content-Type')?.split(';')[0]?.trim() ?? '',
+    }),
+  );
   const kind = sentAs === '' || sentAs.endsWith('/octet-stream') ? type : sentAs;
   if (!SOUND.test(kind) || bytes.byteLength === 0 || bytes.byteLength > MAX_BYTES) {
     throw new ProviderFailure('Hedra', 'unreadable', null);
@@ -232,12 +261,13 @@ async function request<T>(
   access: Access,
   take: (response: Response) => Promise<T>,
 ): Promise<T> {
-  const { signal } = access;
+  const { signal, turns } = access;
   let failure = new ProviderFailure('Hedra', 'timeout', null);
   for (;;) {
     let waitMs = 0;
+    const stop = turns.length > 0 ? access.lastTurn : signal;
     try {
-      const response = await fetch(url, { headers, signal });
+      const response = await fetch(url, { headers, signal: stop });
       if (response.ok) {
         return await take(response);
       }
@@ -246,7 +276,7 @@ async function request<T>(
       waitMs = Number(response.headers.get('Retry-After')) * 1000 || 0;
     } catch {
       if (!signal.aborted) {
-        failure = new ProviderFailure('Hedra', 'unreachable', null);
+        failure = new ProviderFailure('Hedra', stop.aborted ? 'timeout' : 'unreachable', null);
       }
     }
     const { status } = failure;
@@ -273,7 +303,7 @@ function isSlow(status: number): boolean {
  * @param signal - Says when the time is up.
  */
 async function pause(ms: number, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) {
+  if (ms <= 0 || signal.aborted) {
     return;
   }
   await new Promise<void>((resolve) => {
