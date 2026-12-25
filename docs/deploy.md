@@ -4,8 +4,8 @@ The backend runs on Convex and the page on Vercel. One command publishes both: V
 every change to the production branch. This page says how to set that up, where each key goes and how
 to check the result.
 
-**It starts from nothing.** The repository is on no git host, and momus has no hosting account. Both
-are made in part 1. Everything after it, apart from the build on your own machine, needs them.
+**It starts from nothing.** The repository is on no git host, and momus has no hosting account. The
+repository and the Vercel account are made in part 1, and the Convex account in part 3.
 
 **Until the redaction work has been read and is on the production branch, give the page's address to
 nobody and leave `DAILY_SPEND_CAP_CENTS` unset.** Part 6 says what you see until then, and where the
@@ -34,7 +34,7 @@ into files that anybody can read.
 | `CONVEX_DEPLOY_KEY` | Vercel, for Production only | The Convex command that publishes the backend. The page never reads it |
 | `VITE_SENTRY_DSN` | Vercel, for Production | The page's build. Public |
 | `VITE_CONVEX_URL` | Nowhere: the Convex command gives it to the page's build | The page's build. Public |
-| `VITE_VERCEL_GIT_COMMIT_SHA` | Nowhere: Vercel gives it to the build, once system variables are allowed (step 3) | The page's build, to name the release in a report. Public |
+| `VITE_VERCEL_GIT_COMMIT_SHA` | Nowhere: Vercel gives it to the build, once system variables are allowed (part 4) | The page's build, to name the release in a report. Public |
 | `CONVEX_DEPLOYMENT` | Only in `.env.local` on a developer's machine, by the Convex command line | The Convex command line |
 
 The page's build reads the three names that start with `VITE_` and no other.
@@ -106,7 +106,7 @@ what needs a missing one then does not work.
 
 ## 2. Try the build on your own machine
 
-**Run.** It needs git, pnpm 9.15.0, and Node `^22.22.2 || ^24.15.0 || ^26.0.0`, as `package.json` says.
+**Run**, apart from installing pnpm. It needs git, pnpm 9.15.0, and Node `^22.22.2 || ^24.15.0 || ^26.0.0`, as `package.json` says.
 
 ```sh
 node --version
