@@ -14,23 +14,23 @@ const MODEL = 'elevenlabs-v3';
 /** How long a voice may take, from asking for it to having the file. */
 export const VOICE_MS = 60_000;
 /**
- * When a job is looked at, counted from asking for it. An example in Hedra's reference allows a key 60
- * requests a minute. The six jobs of an interview make 42 at most while no request fails: each is
- * asked for, looked at five times and read once. The other 18 are as many as the cap lets the text
- * model have for writing the questions (2), the nudges of one answer (15) and its feedback (1).
+ * When a job is looked at, counted from asking for it. What failed for now is made again at one of
+ * these moments too, in place of a look. An example in Hedra's reference allows a key 60 requests a
+ * minute. The six jobs of an interview make 42 at most, whatever fails: each is asked for, has these
+ * five turns, and is read once straight after the look that finds it ended. The other 18 are as many
+ * as the cap lets the text model have for writing the questions (2), the nudges of one answer (15)
+ * and its feedback (1).
  */
 const LOOKS_AT_MS = [2000, 6000, 14_000, 30_000, 55_000] as const;
-/** How long to wait before a request that failed for now is made again. */
-const RETRY_MS = 1000;
 /** The largest file that is taken, in bytes. A question is about half a minute of sound at most. */
 const MAX_BYTES = 10_000_000;
 const SOUND = /^audio\/[\w.+-]+$/;
 
-/** What every look at a job is made with. */
+/** What every request about a job is made with. */
 interface Access {
   readonly apiKey: string;
-  /** When the job was asked for. */
-  readonly askedAt: number;
+  /** The moments for a request that are still to come. A turn takes one, whatever it is used for. */
+  readonly turns: number[];
   /** Ends whatever is being waited for once the time is up. */
   readonly signal: AbortSignal;
 }
@@ -64,7 +64,9 @@ export async function hedraSpeech(
     const free = (): void => spent({ character: 0 });
     const deadline = new AbortController();
     const timer = setTimeout(() => deadline.abort(), VOICE_MS);
-    const access = { apiKey, askedAt: Date.now(), signal: deadline.signal };
+    const askedAt = Date.now();
+    const turns = LOOKS_AT_MS.map((lookAt) => askedAt + lookAt);
+    const access = { apiKey, turns, signal: deadline.signal };
     try {
       const job = await submit(spoken, voice, apiKey).catch((error: unknown) => {
         // A refusal starts no job. After anything else there may be one.
@@ -77,7 +79,7 @@ export async function hedraSpeech(
         }
         throw error;
       });
-      return await download(await findFile(job, access, free), access.signal);
+      return await download(await findFile(job, access, free), access);
     } finally {
       clearTimeout(timer);
     }
@@ -107,35 +109,44 @@ async function submit(text: string, voice: string, apiKey: string): Promise<stri
 }
 
 /**
- * Looks at a job at the moments of `LOOKS_AT_MS` until it has ended. A moment that went by while
- * something else was waited for is left out.
+ * Looks at a job, a turn for each look, until it has ended.
  *
  * @param job - The address of the job.
- * @param access - The key, when the job was asked for, and when to stop.
+ * @param access - The key, the turns that are left, and when to stop.
  * @returns The state it ended in, or anything else that is not a state of a job under way.
  * @throws {ProviderFailure} When it had not ended at the last look, once the time is up.
  */
 async function waitForEnd(job: string, access: Access): Promise<unknown> {
-  for (const lookAt of LOOKS_AT_MS) {
-    const waitMs = access.askedAt + lookAt - Date.now();
-    if (waitMs < 0) {
-      continue;
-    }
-    await pause(waitMs, access.signal);
+  while (await takeTurn(access)) {
     const state = read(await getJson(`${job}/status`, access), 'status');
     if (state !== 'IN_QUEUE' && state !== 'IN_PROGRESS') {
       return state;
     }
   }
-  await pause(VOICE_MS, access.signal);
   throw new ProviderFailure('Hedra', 'timeout', null);
+}
+
+/**
+ * Waits for the next turn. A moment that went by while something else was waited for is left out.
+ *
+ * @param access - The turns that are left, and when to stop.
+ * @param waitMs - How long to wait at least.
+ * @returns Whether there was a turn. If there was none, the time is up.
+ */
+async function takeTurn({ turns, signal }: Access, waitMs = 0): Promise<boolean> {
+  const now = Date.now();
+  const next = turns.find((turn) => turn >= now);
+  const at = next === undefined ? Number.POSITIVE_INFINITY : Math.max(next, now + waitMs);
+  turns.splice(0, turns.filter((turn) => turn <= at).length);
+  await pause(Math.min(at - now, VOICE_MS), signal);
+  return !signal.aborted;
 }
 
 /**
  * Waits for a job to end, and finds its sound.
  *
  * @param job - The address of the job.
- * @param access - The key, when the job was asked for, and when to stop.
+ * @param access - The key, the turns that are left, and when to stop.
  * @param free - Called when a failed job says that it cost nothing.
  * @returns Where the sound is, and what kind of file it is said to be.
  */
@@ -170,13 +181,13 @@ async function findFile(
  * Fetches the sound. The key is not sent along: the link is signed, and leads to another host.
  *
  * @param file - Where it is, and what it is said to be.
- * @param signal - Says when the time is up.
+ * @param access - The turns that are left, and when to stop.
  */
 async function download(
   { url, type }: { readonly url: string; readonly type: string },
-  signal: AbortSignal,
+  access: Access,
 ): Promise<Blob> {
-  const { bytes, sentAs } = await request(url, { signal }, async (response) => ({
+  const { bytes, sentAs } = await request(url, {}, access, async (response) => ({
     bytes: await response.arrayBuffer(),
     sentAs: response.headers.get('Content-Type')?.split(';')[0]?.trim() ?? '',
   }));
@@ -191,14 +202,11 @@ async function download(
  * Gets JSON from Hedra.
  *
  * @param url - The address.
- * @param access - The key, and when to stop.
+ * @param access - The key, the turns that are left, and when to stop.
  */
-async function getJson(
-  url: string,
-  { apiKey, signal }: Pick<Access, 'apiKey' | 'signal'>,
-): Promise<unknown> {
-  const init = { signal, headers: { Authorization: `Bearer ${apiKey}` } };
-  const text = await request(url, init, (response) => response.text());
+async function getJson(url: string, access: Access): Promise<unknown> {
+  const headers = { Authorization: `Bearer ${access.apiKey}` };
+  const text = await request(url, headers, access, (response) => response.text());
   try {
     return JSON.parse(text);
   } catch {
@@ -207,44 +215,46 @@ async function getJson(
 }
 
 /**
- * Gets something, and tries again for as long as it fails in a way that may pass: no connection, too
- * many requests, or a fault of the server. One bad moment must not lose a job that is paid for.
+ * Gets something, and tries again when it fails in a way that may pass: no connection, too many
+ * requests, or a fault of the server. One bad moment must not lose a job that is paid for. Each new
+ * try takes a turn, so that a job whose requests keep failing makes no more than another.
  *
  * @param url - The address.
- * @param init - The headers, and when to stop.
+ * @param headers - What to send along.
+ * @param access - The turns that are left, and when to stop.
  * @param take - Reads what is needed of a good reply.
  * @throws {ProviderFailure} When it is refused, or when the time is up. It then names the last thing
  *   that went wrong, or a timeout when nothing did.
  */
 async function request<T>(
   url: string,
-  init: { readonly signal: AbortSignal; readonly headers?: Readonly<Record<string, string>> },
+  headers: Readonly<Record<string, string>>,
+  access: Access,
   take: (response: Response) => Promise<T>,
 ): Promise<T> {
+  const { signal } = access;
   let failure = new ProviderFailure('Hedra', 'timeout', null);
-  while (!init.signal.aborted) {
-    let waitMs = RETRY_MS;
+  for (;;) {
+    let waitMs = 0;
     try {
-      const response = await fetch(url, init);
+      const response = await fetch(url, { headers, signal });
       if (response.ok) {
         return await take(response);
       }
-      const { status, headers } = response;
+      const { status } = response;
       failure = new ProviderFailure('Hedra', isSlow(status) ? 'timeout' : 'refused', status);
-      waitMs = Math.max(waitMs, Number(headers.get('Retry-After')) * 1000 || 0);
+      waitMs = Number(response.headers.get('Retry-After')) * 1000 || 0;
     } catch {
-      if (init.signal.aborted) {
-        break;
+      if (!signal.aborted) {
+        failure = new ProviderFailure('Hedra', 'unreachable', null);
       }
-      failure = new ProviderFailure('Hedra', 'unreachable', null);
     }
     const { status } = failure;
-    if (status !== null && status < 500 && status !== 429 && !isSlow(status)) {
-      break;
+    const isFinal = status !== null && status < 500 && status !== 429 && !isSlow(status);
+    if (isFinal || !(await takeTurn(access, waitMs))) {
+      throw failure;
     }
-    await pause(waitMs, init.signal);
   }
-  throw failure;
 }
 
 /**
@@ -263,6 +273,9 @@ function isSlow(status: number): boolean {
  * @param signal - Says when the time is up.
  */
 async function pause(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) {
+    return;
+  }
   await new Promise<void>((resolve) => {
     const end = (): void => {
       clearTimeout(timer);
