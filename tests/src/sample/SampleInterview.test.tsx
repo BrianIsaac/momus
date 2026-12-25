@@ -185,6 +185,44 @@ describe('the sample', () => {
     }
   });
 
+  it('says on both screens what was prepared and what was not, word for word', () => {
+    render(<SampleInterview onLeave={() => {}} />);
+    const readLead = () => document.querySelector('.lead')?.textContent;
+    const readAside = (summary: string) =>
+      Array.from(
+        screen.getByText(summary).closest('details')?.querySelectorAll('p:not(.prepared-label)') ??
+          [],
+        ({ textContent }) => textContent,
+      );
+
+    expect(readLead()).toBe(
+      'Watch a made-up answer arrive word by word. When the person stalls, momus nudges.',
+    );
+    expect(readAside('Who is answering, and for which job').at(-1)).toBe(
+      `The question comes from “${SAMPLE_JOB_POST.because}”`,
+    );
+    expect(readAside('What is prepared here, and what is not')).toEqual([
+      'The person, the job post, the notes, the question, the answer, the comments and the better answer were written by hand. In a real interview a model reads the answer to find what has been said. Here a person marked that beforehand.',
+      'The nudge is not prepared. The rules that choose it and its moment are those of a real interview, and they run on this page while the words arrive.',
+      'The sample uses no sound, no microphone and no camera, and it sends nothing.',
+    ]);
+
+    press('See the review');
+    expect(readLead()).toBe(
+      'This is what follows an answer. The person is made up. The answer, the notes, the comments and the better answer were written by hand, and a person picked the first concrete point. momus counted the figures under Delivery.',
+    );
+  });
+
+  it('says of the sources of the better answer what is true of a sample', () => {
+    render(<SampleInterview onLeave={() => {}} />);
+    press('See the review');
+
+    expect(screen.getByText(/^Under each sentence/).textContent).toBe(
+      'Under each sentence is the source it was written from, by hand. momus does not check the sources on this page.',
+    );
+    expect(document.body.textContent).not.toContain('momus looked');
+  });
+
   it('moves the focus to the heading of the review, and back to that of the answer', () => {
     render(<SampleInterview onLeave={() => {}} />);
 
@@ -241,6 +279,8 @@ it('runs no code of the backend, a device or a voice, and brings no sound file',
   const files = [...listImports('src/sample/SampleInterview.tsx')];
 
   expect(files).toContain('shared/nudge/engine.ts');
+  // The page says that it does not check the better answer against its sources.
+  expect(files).not.toContain('shared/feedback/grounding.ts');
   expect(files.filter((name) => !/^(?:src|shared)\//.test(name))).toEqual(['react']);
   expect(
     files.filter((name) => /^src\/(?!sample\/|nudges\/(?:Nudge|useNudges)|review\/)/.test(name)),

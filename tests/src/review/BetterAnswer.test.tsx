@@ -57,6 +57,18 @@ describe('BetterAnswer', () => {
     expect(screen.queryByText(/taken out/)).toBeNull();
   });
 
+  it('says what it is given of the sources in place of that, where nothing was checked', () => {
+    render(
+      <BetterAnswer
+        sentences={[{ text: 'I built it.', source: 'answer' }]}
+        ofSources="Nobody looked."
+      />,
+    );
+
+    expect(screen.getByText('Nobody looked.')).toBeDefined();
+    expect(screen.queryByText(/momus looked/)).toBeNull();
+  });
+
   it('explains gaps and marks only when there are some', () => {
     render(
       <BetterAnswer

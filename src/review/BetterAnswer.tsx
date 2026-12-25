@@ -2,6 +2,12 @@ import { type ReactElement, useId } from 'react';
 import type { GroundedSentence } from '../../shared/feedback/grounding';
 import './BetterAnswer.css';
 
+/** What is said of the sources of an answer that has been through the checks of `feedback.write`. */
+const OF_SOURCES =
+  'Under each sentence is the source it is meant to come from. momus looked there for its numbers, ' +
+  'dates and capitalised names. It can miss some, and it checks nothing else, so read this and ' +
+  'change what is not true.';
+
 const SOURCES: Readonly<Record<GroundedSentence['source'], string>> = {
   answer: 'From your answer',
   notes: 'From your notes',
@@ -21,11 +27,15 @@ const isNote = ({ text, source }: GroundedSentence): boolean =>
  *
  * @param props.sentences - The sentences, from `feedback.write` or `answers.get`, with the one that
  *   says that the answer was cut, if it was.
+ * @param props.ofSources - What is said of the sources below them. An answer that nothing checked
+ *   needs a sentence of its own.
  */
 export function BetterAnswer({
   sentences: given,
+  ofSources = OF_SOURCES,
 }: {
   sentences: readonly GroundedSentence[];
+  ofSources?: string;
 }): ReactElement {
   const headingId = useId();
   const sentences = given.filter((sentence) => !isNote(sentence));
@@ -64,11 +74,7 @@ export function BetterAnswer({
               {hasMarks && '[name] and [contact] stand where a private detail was taken out.'}
             </p>
           )}
-          <p className="better-answer-note">
-            Under each sentence is the source it is meant to come from. momus looked there for its
-            numbers, dates and capitalised names. It can miss some, and it checks nothing else, so
-            read this and change what is not true.
-          </p>
+          <p className="better-answer-note">{ofSources}</p>
         </>
       )}
     </section>

@@ -161,8 +161,9 @@ function Review({ onAgain, onLeave }: { onAgain: () => void; onLeave: () => void
     <>
       <h1 tabIndex={-1}>Sample review</h1>
       <p className="lead">
-        This is what follows an answer. The person is made up, the comments and the better answer
-        were written by hand, and momus counted the rest.
+        This is what follows an answer. The person is made up. The answer, the notes, the comments
+        and the better answer were written by hand, and a person picked the first concrete point.
+        momus counted the figures under Delivery.
       </p>
       <Prepared>
         <h2>The answer</h2>
@@ -174,7 +175,10 @@ function Review({ onAgain, onLeave }: { onAgain: () => void; onLeave: () => void
         <Feedback comments={SAMPLE_FEEDBACK.comments} />
       </Prepared>
       <Prepared>
-        <BetterAnswer sentences={SAMPLE_FEEDBACK.betterAnswer} />
+        <BetterAnswer
+          sentences={SAMPLE_FEEDBACK.betterAnswer}
+          ofSources="Under each sentence is the source it was written from, by hand. momus does not check the sources on this page."
+        />
       </Prepared>
       <Prepared>
         <Delivery delivery={DELIVERY} />
