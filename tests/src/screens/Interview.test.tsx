@@ -280,7 +280,7 @@ async function prepare({
       <App problem={null} />
     </WithErrorScreen>,
   );
-  await press('Start an interview');
+  await press('Start with my job post');
   await agree({ camera });
   await writeQuestions(asks);
 }

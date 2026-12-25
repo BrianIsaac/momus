@@ -147,6 +147,28 @@ describe('App', () => {
     await expectScreen('Finished');
   });
 
+  it('says on no screen that it is not built yet', async () => {
+    render(<App problem={null} />);
+    const expectBuilt = async (heading: string) => {
+      await expectScreen(heading);
+      expect(screen.getByRole('main').textContent).not.toContain('not built yet');
+    };
+
+    await press('Start with my job post');
+    await agree();
+    await writeQuestions();
+    await press('Start the interview');
+    await expectBuilt('Interview');
+    await passQuestion();
+    await expectBuilt('Review');
+    await press('Finish');
+    await expectBuilt('Finished');
+    await press('Back to the start');
+    await expectBuilt(LANDING);
+    await press('Watch the sample');
+    await expectBuilt('Sample');
+  });
+
   it('asks the backend for nothing on the landing screen and the sample', async () => {
     render(<App problem={null} />);
 
