@@ -246,7 +246,8 @@ async function getJson(url: string, access: Access): Promise<unknown> {
 /**
  * Gets something, and tries again when it fails in a way that may pass: no connection, too many
  * requests, or a fault of the server. One bad moment must not lose a job that is paid for. Each new
- * try takes a turn, so that a job whose requests keep failing makes no more than another.
+ * try takes a turn, so that a job whose requests keep failing makes no more than the most that one
+ * whose requests succeed makes.
  *
  * @param url - The address.
  * @param headers - What to send along.
