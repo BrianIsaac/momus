@@ -1525,6 +1525,9 @@ describe('the quiet between two sounds, to the millisecond', { timeout: SWEEP_TI
   it.each([
     [0.015, 440, 201, 20],
     [0.015, 440, 205, 18],
+    [0.015, 1_000, 201, 20],
+    [0.015, 1_000, 203, 20],
+    [0.015, 1_000, 205, 20],
     [0.02, 440, 205, 20],
     [0.02, 1_000, 205, 20],
     [0.04, 440, 280, 18],
@@ -1546,13 +1549,21 @@ describe('the quiet between two sounds, to the millisecond', { timeout: SWEEP_TI
   /**
    * Plays two sounds of short pulses, as a low voice makes them. Each lasts up to 60 ms.
    *
+   * @param pitch - How high the tone is that the pulses are made of.
    * @param on - How long a pulse is loud.
    * @param off - How long it is not, after that.
    * @param loud - How loud it is when it is loud.
    * @param soft - How loud it is when it is not.
    * @param quiet - How long nothing is as loud as 0.01 between the two.
    */
-  async function playPulses(on: number, off: number, loud: number, soft: number, quiet: number) {
+  async function playPulses(
+    pitch: number,
+    on: number,
+    off: number,
+    loud: number,
+    soft: number,
+    quiet: number,
+  ) {
     const count = Math.floor((60 - on) / (on + off)) + 1;
     const pulses = Array.from({ length: count }, (_, index) => {
       const from = index * (on + off);
@@ -1561,29 +1572,33 @@ describe('the quiet between two sounds, to the millisecond', { timeout: SWEEP_TI
         { from: from + on, to: from + on + off, loudness: soft },
       ];
     }).flat();
-    return await playTwice(pulses, (count - 1) * (on + off) + on + quiet, 1_000);
+    return await playTwice(pulses, (count - 1) * (on + off) + on + quiet, pitch);
   }
 
   it.each([
-    [2, 6, 0.025, 0.005, 14],
-    [3, 7, 0.03, 0.004, 20],
-    [3, 9, 0.025, 0.005, 13],
+    [1_000, 2, 6, 0.025, 0.005, 14],
+    [1_000, 3, 7, 0.03, 0.004, 20],
+    [1_000, 3, 9, 0.025, 0.005, 13],
+    [440, 2, 6, 0.025, 0.005, 15],
+    [150, 2, 6, 0.025, 0.005, 0],
   ])(
-    'has a known limit: two faint ones made of pulses, %i ms loud and %i ms not, at %f and %f, with 205 ms between them in which nothing is as loud as 0.01, cost the nudge at %i starts of 20',
-    async (on, off, loud, soft, lost) => {
-      expect(listLost(await playPulses(on, off, loud, soft, 205))).toHaveLength(lost);
-      expect(listLost(await playPulses(on, off, loud, soft, 210))).toEqual([]);
+    'has a known limit: two faint ones made of pulses of a tone of %i Hz, %i ms loud and %i ms not, at %f and %f, with 205 ms between them in which nothing is as loud as 0.01, cost the nudge at %i starts of 20',
+    async (pitch, on, off, loud, soft, lost) => {
+      expect(listLost(await playPulses(pitch, on, off, loud, soft, 205))).toHaveLength(lost);
+      expect(listLost(await playPulses(pitch, on, off, loud, soft, 210))).toEqual([]);
     },
   );
 
   it.each([
-    [2, 6, 200, 4],
-    [3, 9, 195, 9],
-    [3, 9, 200, 9],
+    [1_000, 2, 6, 200, 4],
+    [1_000, 3, 9, 195, 9],
+    [1_000, 3, 9, 200, 9],
+    [150, 2, 6, 200, 14],
   ])(
-    'has a known limit: two faint ones made of pulses, %i ms loud at 0.025 and %i ms not at 0.005, with %i ms between them in which nothing is as loud as 0.01, get a nudge over them at %i starts of 20',
-    async (on, off, quiet, over) => {
-      expect(listShownOver(await playPulses(on, off, 0.025, 0.005, quiet))).toHaveLength(over);
+    'has a known limit: two faint ones made of pulses of a tone of %i Hz, %i ms loud at 0.025 and %i ms not at 0.005, with %i ms between them in which nothing is as loud as 0.01, get a nudge over them at %i starts of 20',
+    async (pitch, on, off, quiet, over) => {
+      const outcomes = await playPulses(pitch, on, off, 0.025, 0.005, quiet);
+      expect(listShownOver(outcomes)).toHaveLength(over);
     },
   );
 
