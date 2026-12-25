@@ -463,6 +463,12 @@ const EMAILS: readonly Rule[] = [
   ),
 ];
 
+/**
+ * What follows the first slash of an address that was read as one of mail, as in "find me @
+ * github.com/jane". Another address may follow a slash as well, and then has its own mark.
+ */
+const AFTER_MAIL = /\[contact\]\/(?!\[contact\])[^\s<>"]*[^\s<>".,;:!?)\]'’]/gu;
+
 const HANDLE = '@[\\p{L}_][\\p{L}\\p{N}_.]*[\\p{L}\\p{N}_](?![\\p{L}\\p{N}_/(-])';
 /** Names on other services. An `@` alone may be code, so it needs a digit, an underscore or words. */
 const HANDLES: readonly Rule[] = [
@@ -920,7 +926,9 @@ function cutOut(text: string, cuts: readonly Cut[]): string {
  * @returns What the rules take from it, in order.
  */
 function applyAll(text: string, own: RegExp | null): readonly Taken[] {
-  let left = applyRules({ text, taken: [] }, [...EMAILS, ...HANDLES, ...WEB]);
+  let left = applyRules({ text, taken: [] }, EMAILS);
+  const mails = new Set(left.taken.map(({ start }) => start));
+  left = applyRules(left, [...HANDLES, ...WEB]);
   left = take(left, findBareAddresses(left.text));
   left = applyRules(left, ADDRESSES);
   left = take(left, findHomes(left.text));
@@ -940,7 +948,9 @@ function applyAll(text: string, own: RegExp | null): readonly Taken[] {
   left = applyRules(left, NAMES);
   left = take(left, findJoined(left.text, 'first names'));
   left = take(left, findListed(left.text, DOUBTFUL_LIST));
-  return take(left, findJoined(left.text, 'full names')).taken;
+  left = take(left, findJoined(left.text, 'full names'));
+  // Last, because a name, a street or a number after the slash may run on after a blank.
+  return take(left, findAfterMail(left, mails)).taken;
 }
 
 /**
@@ -1043,6 +1053,18 @@ function findBareAddresses(text: string): Cut[] {
       end: index + found.length,
       mark: CONTACT_MARK,
     }));
+}
+
+/**
+ * Finds the marks of addresses of mail that a slash and more follow, each with what follows it. A
+ * mark that the text came with is left alone, so that doing it twice changes nothing more.
+ *
+ * @param work - The text so far.
+ * @param mails - Where the addresses of mail started in the text at the start.
+ */
+function findAfterMail({ text, taken }: Work, mails: ReadonlySet<number>): Cut[] {
+  const marks = new Set(taken.filter(({ start }) => mails.has(start)).map(({ at }) => at));
+  return findAll(text, AFTER_MAIL, CONTACT_MARK).filter(({ start }) => marks.has(start));
 }
 
 /**
