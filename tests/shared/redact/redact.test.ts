@@ -181,6 +181,8 @@ const CAUGHT: readonly (readonly [given: string, left: string])[] = [
   // A telephone number right after the number of a thing.
   ['We met in room 5 9123 4567 is the desk.', 'We met in room 5 [contact] is the desk.'],
   ['It was ticket 12345 (020) 7946-0958.', 'It was ticket 12345 [contact].'],
+  ['It was in room 5 9123 4567 99 I think.', 'It was in room 5 [contact] 99 I think.'],
+  ['We had about 5 9123 4567 is my line.', 'We had about 5 [contact] is my line.'],
   // Numbers that show who somebody is.
   ['My NRIC is S1234567D.', 'My NRIC is [contact].'],
   ['It says S1234567D on it.', 'It says [contact] on it.'],
@@ -320,6 +322,8 @@ const UNTOUCHED: readonly string[] = [
   'I closed ticket 91234567.',
   'The code is 91234567.',
   'My order number is 91234567.',
+  'The tracking number is 1234 5678 9012 3456, ISBN 978 0 306 40615 7.',
+  'We made about 12 345 678 901 of them.',
   'The ticket was #91234567.',
   'Reach me on 2023-10-14.',
   'Phone: 192.168.100.200',
@@ -668,6 +672,8 @@ describe('redact, on text with characters nobody sees', { timeout: 30_000 }, () 
     ['Room 5|9123 4|567', 'Room 5|[contact]'],
     ['Flat 12|9123 4|567', 'Flat [contact]'],
     ['v2|9123 4|567', 'v2|[contact]'],
+    ['Room 5|9123 4|567|99', 'Room 5|[contact]|99'],
+    ['about 5|9123 4|567|is', 'about 5|[contact]|is'],
     ['nine o|ne two three four five six seven|please', '[contact]|please'],
     ['Ticket 12345|+65 9123 4|567|now', 'Ticket 12345|[contact]|now'],
     ['v2|9|1|2|3| |4|5|6|7|x', 'v2|[contact]|x'],
