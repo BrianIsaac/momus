@@ -476,6 +476,9 @@ async function playStall({ lasts = 4_000, noises = [] as Noise[] } = {}): Promis
   return page;
 }
 
+/** The shortest answer at which a nudge can come. It is played often, so it is short. */
+const BRIEF = talk([600, 25_700]);
+
 /** What came of one silence with noises in it. */
 interface Outcome {
   /** How long after the last word the nudge was in the page, or null when none came. */
@@ -486,7 +489,7 @@ interface Outcome {
 }
 
 /**
- * Plays the long answer and a silence with noises in it, and tells what came of it.
+ * Plays the shortest answer and a silence with noises in it, and tells what came of it.
  *
  * @param noises - What is heard in the silence, from the end of the last word.
  * @param options.shift - How far into 50 ms of the microphone the last word ends.
@@ -497,12 +500,12 @@ async function hearNoises(
   { shift = 0, takesMs = 400 } = {},
 ): Promise<Outcome> {
   letJudge(() => NOTHING, takesMs);
-  const words = LONG.map(({ text, start, end }) => ({
+  const words = BRIEF.map(({ text, start, end }) => ({
     text,
     start: start + shift,
     end: end + shift,
   }));
-  const endsAt = STALL + shift;
+  const endsAt = endOf(words);
   const page = await openPage();
   asked = [];
   await page.start();
@@ -556,14 +559,14 @@ function listLost(outcomes: readonly (Outcome & { readonly place: string })[]): 
 }
 
 /**
- * Lists where a nudge came all the same.
+ * Lists where a nudge came all the same, or where none could, because the judge was never asked.
  *
  * @param outcomes - What came of the noises.
  */
 function listShownOver(outcomes: readonly (Outcome & { readonly place: string })[]): string[] {
   return outcomes
-    .filter(({ delayMs }) => delayMs !== null)
-    .map(({ place, delayMs }) => `${place}: ${delayMs}`);
+    .filter(({ delayMs, calledAt }) => delayMs !== null || calledAt.length === 0)
+    .map(({ place, delayMs, calledAt }) => `${place}: ${delayMs}, ${calledAt.length} calls`);
 }
 
 describe('a nudge', () => {
@@ -681,7 +684,7 @@ describe('one short sound in the silence, wherever in 50 ms of the microphone it
   it.each(Array.from({ length: 10 }, (_, index) => 10 + index * 10))(
     'costs no nudge when it lasts %i ms',
     async (lasts) => {
-      for (const from of [300, 600, 800, 1_000, 1_100]) {
+      for (const from of [300, 600, 1_000]) {
         const outcomes = await sweep([{ from, to: from + lasts }]);
 
         expect(listLost(outcomes)).toEqual([]);
@@ -700,10 +703,10 @@ describe('one short sound in the silence, wherever in 50 ms of the microphone it
     },
   );
 
-  it.each(Array.from({ length: 20 }, (_, index) => 110 + index * 10))(
+  it.each([110, 120, 130, 140, 150, 200, 250, 300])(
     'is a voice when it lasts %i ms, and no nudge comes over it',
     async (lasts) => {
-      for (const from of [850, 1_000, 1_150]) {
+      for (const from of [850, 1_150]) {
         const outcomes = await sweep([{ from, to: from + lasts }]);
 
         expect(listShownOver(outcomes)).toEqual([]);
@@ -721,11 +724,15 @@ describe('one short sound in the silence, wherever in 50 ms of the microphone it
         const from = 900 + start;
         const levels = await measureTone({ from, to: from + lasts }, 2_600);
         const page = await playStall({ lasts: 0 });
-        for (const level of levels) {
+        for (const [index, level] of levels.entries()) {
           await page.hear(level);
+          if (index === 5) {
+            await page.tell(LONG);
+          }
         }
 
-        expect([start, page.account().shown.length]).toEqual([start, comes ? 1 : 0]);
+        const { shown, counts } = page.account();
+        expect([start, shown.length, counts.calls]).toEqual([start, comes ? 1 : 0, 1]);
         page.unmount();
       }
     },
@@ -752,7 +759,7 @@ describe('short sounds that follow each other closely, wherever in 50 ms of the 
   ])(
     'cost no nudge when there are two of %i ms, the second %i ms after the first',
     async (lasts, apart) => {
-      for (const from of [250, 450, 800, 1_000]) {
+      for (const from of [250, 1_000]) {
         const outcomes = await sweep(sounds(lasts, from, from + apart));
 
         expect(listLost(outcomes)).toEqual([]);

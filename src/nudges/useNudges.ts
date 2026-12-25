@@ -15,8 +15,10 @@ const STEP_MS = 25;
 const SOUND_MS = 50;
 /** Sounds as loud as a voice that lie further apart than this do not belong together. */
 const LONGEST_DIP_MS = 200;
-/** Loud sounds that reach over less than this are a click: one or two of 50 ms, and no word. */
-const SHORTEST_VOICE_MS = 150;
+/** A loud sound that lasts at least this long is a voice. A shorter one by itself is a click. */
+const SHORTEST_VOICE_MS = 110;
+/** This many clicks in a row, none far from the one before, are a voice. */
+const FEWEST_SHORT_SOUNDS = 3;
 
 const NOTHING_COUNTED: Counts = {
   calls: 0,
@@ -255,8 +257,8 @@ class AnswerRun {
       this.#words = words;
       this.#engine.hear(words);
     }
-    const { lastVoiceAt, delayMs, unheardMs } = readTiming();
-    const voice = this.#voice.look(lastVoiceAt, now);
+    const { lastVoiceAt, level, delayMs, unheardMs } = readTiming();
+    const voice = this.#voice.look({ lastVoiceAt, level }, now);
     if (voice) {
       this.#engine.sound(voice.from);
       this.#engine.sound(voice.to);
@@ -365,51 +367,73 @@ class AnswerRun {
   }
 }
 
-/** A stretch of sounds as loud as a voice, on the clock of the answer. */
+/** A stretch of time on the clock of the answer. */
 interface Stretch {
   readonly from: number;
   readonly to: number;
 }
 
+/** Sounds of the microphone as loud as a voice, with no quiet one between them. */
+interface LoudSound extends Stretch {
+  /** The level of the last of them, or null when it was not seen. */
+  readonly level: number | null;
+  /** How much of the first of them is filled, and of the last, from 0 to 1. */
+  readonly firstFilled: number;
+  readonly lastFilled: number;
+}
+
 /**
  * Tells a voice from a click.
  *
- * The transcript gives one moment: the end of the last sound as loud as a voice, whatever made it. The
- * engine counts silence from what it is told, so one click told as a voice can cost a nudge. A stretch
- * is a voice once it reaches over 150 ms. A shorter one is a click when nothing follows it closely.
+ * The transcript gives the end of the last 50 ms as loud as a voice, whatever made it, and its level.
+ * The engine counts silence from what it is told, so one click told as a voice can cost a nudge. A loud
+ * sound is a voice once it has lasted 110 ms, or when it is at least the third short one in a row with
+ * no more than 200 ms of quiet between two of them. Any other is a click.
+ *
+ * A sound seldom begins where 50 ms of the microphone do. One of 100 ms can be heard in three of them,
+ * but the first and the last are then less loud than the one between, by as much as they are empty. So
+ * how long a sound lasts is read from their levels as well, and not only from how many there are.
  */
 class VoiceWatch {
-  #stretch: Stretch = { from: Number.NEGATIVE_INFINITY, to: Number.NEGATIVE_INFINITY };
-  /** When the last stretch that was a voice ended. */
+  #sound: LoudSound | null = null;
+  /** When the first of the short sounds in a row began, and how many there are with the last sound. */
+  #row = { from: 0, count: 0 };
+  /** When the last voice ended. */
   #voiceTo = Number.NEGATIVE_INFINITY;
-  #lookedAt = Number.NEGATIVE_INFINITY;
+  #lookedAt = 0;
 
   /**
    * Looks at the last loud sound.
    *
-   * @param lastVoiceAt - When it ended, or null when there was none.
+   * @param heard - When it ended, or null when there was none, and the level of the last 50 ms.
    * @param now - The time.
-   * @returns The stretch it belongs to when that is a voice and has grown, or else null.
+   * @returns From when to when there was a voice, when the last sound is one and has grown, or null.
    */
-  look(lastVoiceAt: number | null, now: number): Stretch | null {
+  look(
+    { lastVoiceAt, level }: { readonly lastVoiceAt: number | null; readonly level: number },
+    now: number,
+  ): Stretch | null {
     const lookedAt = this.#lookedAt;
     this.#lookedAt = now;
-    const { from, to } = this.#stretch;
-    if (lastVoiceAt === null || lastVoiceAt <= to) {
+    const last = this.#sound;
+    if (lastVoiceAt === null || lastVoiceAt <= (last?.to ?? 0)) {
       return null;
     }
     const start = lastVoiceAt - SOUND_MS;
-    // Sounds may have come unseen since the last look, so a stretch may be older than its last sound.
-    const isNew = start - to > LONGEST_DIP_MS;
-    this.#stretch = {
-      from: isNew ? Math.max(to, Math.min(start, lookedAt - SOUND_MS)) : from,
+    // Whole sounds that came since the last look and were not seen are taken for loud ones.
+    const seenTo = Math.max(last?.to ?? 0, lookedAt - SOUND_MS);
+    const unseen = Math.max(0, Math.floor((start - seenTo) / SOUND_MS));
+    this.#add({
+      from: start - unseen * SOUND_MS,
       to: lastVoiceAt,
-    };
+      // The level is that of the last 50 ms, which may have been quiet again.
+      level: unseen === 0 && level > 0 && now - lastVoiceAt < SOUND_MS ? level : null,
+    });
     if (!this.#isVoice()) {
       return null;
     }
     this.#voiceTo = lastVoiceAt;
-    return this.#stretch;
+    return { from: this.#row.from, to: lastVoiceAt };
   }
 
   /**
@@ -421,16 +445,62 @@ class VoiceWatch {
    * @param now - The time.
    */
   isUnsure(wordsTo: number, now: number): boolean {
-    const { from, to } = this.#stretch;
+    const to = this.#sound?.to ?? 0;
     const quietFrom = Math.max(wordsTo, this.#voiceTo);
     const isLongEnoughAt = quietFrom + RULES.stallMs;
     const mayBeSpeaking = now >= isLongEnoughAt && now < isLongEnoughAt + SOUND_MS;
-    const mayBeClick = !this.#isVoice() && to > quietFrom && from < isLongEnoughAt;
+    const mayBeClick = !this.#isVoice() && to > quietFrom && this.#row.from < isLongEnoughAt;
     return mayBeSpeaking || (mayBeClick && now < to + LONGEST_DIP_MS + SOUND_MS);
   }
 
-  /** Tells whether the last stretch is a voice. */
-  #isVoice(): boolean {
-    return this.#stretch.to - this.#stretch.from >= SHORTEST_VOICE_MS;
+  /**
+   * Adds what was heard to the last sound when it follows without a quiet 50 ms, and else begins a new
+   * one, which is in a row with the last when that was short and is near.
+   *
+   * @param heard - From when to when it was loud, and how loud at the end.
+   */
+  #add({ from, to, level }: Stretch & Pick<LoudSound, 'level'>): void {
+    const last = this.#sound;
+    if (last && from - last.to < SOUND_MS) {
+      const isSecond = last.to - last.from <= SOUND_MS;
+      this.#sound = {
+        from: last.from,
+        to,
+        level,
+        firstFilled: isSecond ? readFilled(last.level, level) : last.firstFilled,
+        lastFilled: readFilled(level, last.level),
+      };
+      return;
+    }
+    const isInRow = last && from - last.to <= LONGEST_DIP_MS && lengthOf(last) < SHORTEST_VOICE_MS;
+    this.#row = isInRow ? { ...this.#row, count: this.#row.count + 1 } : { from, count: 1 };
+    this.#sound = { from, to, level, firstFilled: 1, lastFilled: 1 };
   }
+
+  /** Tells whether the last loud sound is a voice. */
+  #isVoice(): boolean {
+    const isLong = this.#sound !== null && lengthOf(this.#sound) >= SHORTEST_VOICE_MS;
+    return isLong || this.#row.count >= FEWEST_SHORT_SOUNDS;
+  }
+}
+
+/**
+ * Reads how much of 50 ms at the edge of a sound is filled, from how loud they are beside the 50 ms
+ * next to them. A level is a root mean square, so half as much sound has half the square.
+ *
+ * @param edge - The level at the edge.
+ * @param beside - The level next to it.
+ * @returns The part of it, or 1 when a level is not known.
+ */
+function readFilled(edge: number | null, beside: number | null): number {
+  return edge === null || beside === null ? 1 : Math.min(1, (edge / beside) ** 2);
+}
+
+/**
+ * Works out how long a sound lasted, to a millisecond.
+ *
+ * @param sound - The sound.
+ */
+function lengthOf({ from, to, firstFilled, lastFilled }: LoudSound): number {
+  return Math.round(to - from - (2 - firstFilled - lastFilled) * SOUND_MS);
 }
