@@ -421,6 +421,23 @@ describe('what is sent for a text with characters nobody sees', () => {
   );
 
   it.each([
+    [
+      'such a character parts two of its words',
+      'Ring nine one two three four five six\u200bseven.',
+      'Ring nine one two three four five sixseven.',
+    ],
+    ['a tab is in it', 'Ring 9123\t4567.', 'Ring 9123\t4567.'],
+    ['a character that is drawn is in it', 'Ring 9123\ufffc4567.', 'Ring 9123\ufffc4567.'],
+    [
+      'each figure is drawn as a key',
+      `Ring ${[...'91234567'].map((figure) => `${figure}\ufe0f\u20e3`).join('')}.`,
+      `Ring ${[...'91234567'].map((figure) => `${figure}\u20e3`).join('')}.`,
+    ],
+  ])('holds a number, which is a known limit, when %s', async (_, text, sent) => {
+    expect(await sentFor(text)).toBe(sent);
+  });
+
+  it.each([
     ['accents', 'It was a naïve idea at the café, déjà vu.'],
     ['Vietnamese', 'Tôi đã sửa lỗi trước buổi trưa.'],
     ['Persian without a joiner', 'من گزارش را نوشتم.'],
