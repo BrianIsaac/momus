@@ -70,8 +70,8 @@
 @font-face {
   font-family: "Vollkorn from Times";
   font-weight: 600;
-  src: local("Times New Roman Bold"), local("Liberation Serif Bold"),
-    local("TimesNewRomanPS-BoldMT");
+  src:
+    local("Times New Roman Bold"), local("Liberation Serif Bold"), local("TimesNewRomanPS-BoldMT");
   size-adjust: 106.1%;
   ascent-override: 89.7%;
   descent-override: 41.6%;
@@ -132,10 +132,6 @@
   outline-offset: -0.5rem;
 }
 
-.landing .actions {
-  padding-block: 1.5rem;
-}
-
 .landing button {
   min-height: 2.75rem;
   word-spacing: inherit;
@@ -143,26 +139,47 @@
   border-radius: 0.25rem;
 }
 
-.landing .actions button {
-  flex: 1 1 auto;
-  border-color: var(--on-wall);
-  color: var(--on-wall);
+/* What stands below the two sides. */
+.landing section {
+  margin-top: 4rem;
+  padding: 0 var(--edge);
 }
 
-.landing .actions button:first-child {
-  background: var(--on-wall);
-  color: #17483a;
-}
-
-.landing .actions button:focus-visible {
-  outline-color: var(--card);
-}
-
-.landing > [role="alert"] .notice {
+.landing section h2 {
   margin: 0;
-  padding: 0 0 1.5rem;
-  border: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.landing section h3 {
+  margin: 1.5rem 0 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.landing section p {
+  margin: 0.25rem 0 0;
   text-wrap: pretty;
+}
+
+.landing section > p:last-child {
+  margin-top: 1.5rem;
+}
+
+.landing .landing-data p + p {
+  margin-top: 0.75rem;
+}
+
+.landing ol,
+.landing ul {
+  margin: 0;
+  padding-left: 1.5rem;
+}
+
+.landing li::marker {
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 /* The side of the person who answers. */
@@ -295,46 +312,31 @@
   }
 }
 
-.landing section {
-  margin-top: 4rem;
-  padding: 0 var(--edge);
+/* The two buttons, on the interviewer's side. */
+.landing .actions {
+  padding-block: 1.5rem;
 }
 
-.landing section h2 {
+.landing .actions button {
+  flex: 1 1 auto;
+  border-color: var(--on-wall);
+  color: var(--on-wall);
+}
+
+.landing .actions button:first-child {
+  background: var(--on-wall);
+  color: #17483a;
+}
+
+.landing .actions button:focus-visible {
+  outline-color: var(--card);
+}
+
+.landing > [role="alert"] .notice {
   margin: 0;
-  font-size: 1.5rem;
-  font-weight: 600;
-  line-height: 1.2;
-  text-wrap: balance;
-}
-
-.landing section h3 {
-  margin: 1.5rem 0 0;
-  font-size: 1rem;
-  font-weight: 600;
-}
-
-.landing section p {
-  margin: 0.25rem 0 0;
+  padding: 0 0 1.5rem;
+  border: 0;
   text-wrap: pretty;
-}
-
-.landing section > p:last-child {
-  margin-top: 1.5rem;
-}
-
-.landing .landing-data p + p {
-  margin-top: 0.75rem;
-}
-
-.landing ol,
-.landing ul {
-  margin: 0;
-  padding-left: 1.5rem;
-}
-
-.landing li::marker {
-  font-variant-numeric: lining-nums tabular-nums;
 }
 
 @media (min-width: 40rem) {

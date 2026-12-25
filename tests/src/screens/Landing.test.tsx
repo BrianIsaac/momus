@@ -649,9 +649,9 @@ describe('the look of the landing page', () => {
       .flatMap(({ rule }) => rule.selectorText.split(/,\s*/));
 
     expect(moving.length).toBeGreaterThan(1);
-    expect(moving.map(({ rule }) => rule.selectorText).filter((one) => !still.includes(one))).toEqual(
-      [],
-    );
+    expect(
+      moving.map(({ rule }) => rule.selectorText).filter((one) => !still.includes(one)),
+    ).toEqual([]);
   });
 
   it('brings one small font of its own, and three of the system stretched to its size', () => {
