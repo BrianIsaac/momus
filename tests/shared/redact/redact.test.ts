@@ -432,6 +432,10 @@ describe('redact', () => {
     );
   });
 
+  it('leaves no bracket of a mark that a longer address runs into', () => {
+    expect(redact('See https://example.com/?to=jo@example.com now')).toBe('See [contact] now');
+  });
+
   it('takes a long text without slowing down', () => {
     const texts = [
       'a.'.repeat(30_000),
@@ -589,6 +593,28 @@ describe('redact, on text with characters nobody sees', () => {
   ])('takes them whole when one parts %s', (_, given, left) => {
     expect(redact(given)).toBe(left);
   });
+
+  it.each([
+    ['said', 'Ring nine one two three four five six\u200bseven now.', 'Ring [contact] now.'],
+    ['of a street', 'It is 14\u200bAcacia Avenue now.', 'It is [contact] now.'],
+    ['after a figure', 'Unit 12\u200b020794609\u200b58 now.', 'Unit [contact] now.'],
+  ])('takes a number %s whole when one stands where a space would', (_, given, left) => {
+    expect(redact(given)).toBe(left);
+  });
+
+  it.each([
+    ['ON\u200b@john_\u200b99, yes', 'ON\u200b[contact], yes'],
+    ['on\u200bwww.jo\u200bhnsmith.com\u200bnow', '[contact]'],
+    ['14 Acacia Ave\u200bnue\u200b now', '[contact]\u200b now'],
+    ['12\u200b+44 20 \u200b7946 0958\u200bis', '12\u200b[contact]\u200bis'],
+    ['on\u200bj\u200bo@example.co\u200bm', '[contact]'],
+    ['jo@exam\u200bple.com\u200band', '[contact]'],
+  ])(
+    'takes a detail whole that has such characters both in it and beside it: %j',
+    (given, left) => {
+      expect(redact(given)).toBe(left);
+    },
+  );
 
   it('takes a name whole that one of them breaks, where the unbroken name is found', () => {
     expect(redact('I met John S\u200bmith today.')).toBe('I met [name] today.');

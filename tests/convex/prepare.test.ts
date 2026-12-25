@@ -214,6 +214,18 @@ describe('prepare.writeQuestions', () => {
     expect(sentToHedra()[0]?.[2]).toMatch(/\nRing \[contact\] or \[contact\]\.$/);
   });
 
+  it('finds a contact detail that only such a character parts from a word', async () => {
+    const { write } = await startSession();
+
+    await write({
+      company: 'Fernhollow on\u200b91234567',
+      post: `${FIXTURE.post}\nRing us on\u200b91234567 or +44 20 7946\u200b 0958\u200bfor more.`,
+    });
+
+    expect(sentToHedra()[0]?.[1]).toBe('Fernhollow on[contact]');
+    expect(sentToHedra()[0]?.[2]).toMatch(/\nRing us on\[contact\] or \[contact\]for more\.$/);
+  });
+
   it('keeps redacted text only', async () => {
     const { write, readSession } = await startSession();
 
