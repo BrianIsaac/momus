@@ -1,0 +1,52 @@
+/* Two lines high, so that the longest nudge fits on a narrow phone and nothing moves when it comes. */
+.nudge {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  min-height: 5rem;
+  margin: 1rem 0 0;
+  font-size: 1.25rem;
+  line-height: 1.4;
+}
+
+.nudge-line {
+  padding: 0.5rem 1rem;
+  border-left: 4px solid var(--focus);
+  border-radius: 0.25rem;
+  background: color-mix(in srgb, var(--focus) 10%, var(--paper));
+  animation: nudge-comes 300ms ease-out;
+}
+
+@keyframes nudge-comes {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nudge-line {
+    animation: none;
+  }
+}
+
+.nudge-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: fit-content;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.nudge-switch input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.nudge-switch input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}

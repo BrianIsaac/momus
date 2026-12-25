@@ -1,0 +1,1031 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { act, renderHook } from '@testing-library/react';
+import { useAction, useMutation } from 'convex/react';
+import { getFunctionName } from 'convex/server';
+import { ConvexError } from 'convex/values';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LabelledAnswer } from '../../../harness/fixtures';
+import { planDeliveries } from '../../../harness/replay';
+import { scoreAnswer, scorePass } from '../../../harness/score';
+import type { Counts } from '../../../shared/nudge/engine';
+import { findQuote } from '../../../shared/nudge/quotes';
+import { ruleFor } from '../../../shared/nudge/rules';
+import { scriptedJudge } from '../../../shared/nudge/scriptedJudge';
+import type { NudgeKind, Part, Said, Word } from '../../../shared/nudge/types';
+import { redact } from '../../../shared/redact/redact';
+import { useBackendJudge } from '../../../src/nudges/backendJudge';
+import {
+  type Account,
+  type AnswerJudge,
+  type HeardAnswer,
+  SHOWN_MS,
+  useNudges,
+} from '../../../src/nudges/useNudges';
+import { agreeTo, withdrawConsent } from '../../../src/session/consent';
+import { useTranscript } from '../../../src/transcription/useTranscript';
+import { FakeNode, plugIn } from '../../fixtures/transcripts/fakeMicrophone';
+import { FakeSocket } from '../../fixtures/transcripts/fakeSocket';
+
+/**
+ * These tests play answers through all the code of the page: the made-up microphone and socket of unit
+ * 7, its transcript, the hook, the engine and the judge that asks the backend. Only the backend itself
+ * is made up. `tests/convex/nudges.test.ts` holds its other half.
+ */
+vi.mock('convex/react', () => ({ useAction: vi.fn(), useMutation: vi.fn() }));
+vi.mock('../../../src/errors/sentry', () => ({ reportFailure: vi.fn() }));
+vi.mock('../../../shared/redact/redact', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../shared/redact/redact')>();
+  return { ...real, redact: vi.fn(real.redact) };
+});
+
+const SOUND_MS = 50;
+const ALL_PARTS: readonly Part[] = ['ownPart', 'specifics', 'result'];
+const NOTHING: Said = { ownPart: null, specifics: null, result: null };
+const CLEAN: Counts = {
+  calls: 0,
+  error: 0,
+  timeout: 0,
+  malformed: 0,
+  late: 0,
+  overSpeech: 0,
+  quotesNotFound: 0,
+};
+
+/** What was asked of the backend, by name, in order. */
+let asked: { name: string; args: Record<string, unknown>; at: number }[];
+/** What the backend does, by name. */
+let backend: Record<string, (args: Record<string, unknown>) => Promise<unknown>>;
+const known = new Map<string, unknown>();
+
+/**
+ * Stands in for a function of the backend.
+ *
+ * @param reference - The function.
+ * @returns The same stand-in for the same function, as the real hooks do.
+ */
+function reach(reference: Parameters<typeof getFunctionName>[0]) {
+  const name = getFunctionName(reference);
+  const made =
+    known.get(name) ??
+    (async (args: Record<string, unknown>) => {
+      asked.push({ name, args, at: performance.now() });
+      return await (backend[name]?.(args) ?? null);
+    });
+  known.set(name, made);
+  return made as never;
+}
+
+/**
+ * Waits.
+ *
+ * @param ms - How long.
+ */
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+/**
+ * Makes the backend's judge reply after a while.
+ *
+ * @param read - What it says of the words it is sent. It may throw.
+ * @param takesMs - How long it takes.
+ */
+function letJudge(read: (heard: string) => Said, takesMs = 400): void {
+  backend['nudges:judge'] = async ({ heard }) => {
+    await wait(takesMs);
+    return read(String(heard));
+  };
+}
+
+/** Lists the words that were sent to be judged, call by call. */
+function judged(): string[] {
+  return asked.filter(({ name }) => name === 'nudges:judge').map(({ args }) => String(args.heard));
+}
+
+/**
+ * Counts how often a function of the backend was called.
+ *
+ * @param name - The function.
+ */
+function countCalls(name: string): number {
+  return asked.filter((call) => call.name === name).length;
+}
+
+/** A sound of the microphone that is not one of the words. */
+interface Noise {
+  readonly from: number;
+  readonly to: number;
+}
+
+/** An answer to play, and how the transcriber hears it. */
+interface Play {
+  readonly words: readonly Word[];
+  readonly until: number;
+  readonly noises?: readonly Noise[];
+  /** When the transcriber sends its words, and how many of them. */
+  readonly deliveries?: readonly { readonly at: number; readonly count: number }[];
+}
+
+/**
+ * Opens a page that hears one answer.
+ *
+ * @param asks - What the question asks for.
+ * @param ownName - The name of the person, if they gave one.
+ */
+async function openPage(asks: readonly Part[] = ALL_PARTS, ownName?: string) {
+  const { result, unmount } = renderHook(() => {
+    const transcript = useTranscript();
+    const newJudge = useBackendJudge({
+      secret: 'the secret',
+      question: 2,
+      asks,
+      readRedacted: transcript.readRedacted,
+      ownName,
+    });
+    const nudges = useNudges({
+      heard: transcript,
+      question: { text: 'A question', asks },
+      newJudge,
+    });
+    return { transcript, nudges };
+  });
+  const page = {
+    /** The time on the clock of the answer. It is the sound that was heard. */
+    clock: 0,
+    unmount,
+    transcript: () => result.current.transcript,
+    nudges: () => result.current.nudges,
+    account: (): Account => result.current.nudges.account,
+    /** The sentence on the screen, or null. */
+    seen: () => result.current.nudges.nudge?.sentence ?? null,
+    act: (work: () => unknown) =>
+      act(async () => {
+        await work();
+      }),
+    /** Starts to listen. */
+    async start() {
+      await act(() => result.current.transcript.start('the secret'));
+      await act(async () => FakeSocket.made.at(-1)?.accept());
+      page.clock = 0;
+    },
+    /** Lets time pass without a sound from the microphone. */
+    async pass(ms: number) {
+      await act(() => vi.advanceTimersByTimeAsync(ms));
+    },
+    /**
+     * Lets one sound of the microphone be heard.
+     *
+     * @param level - How loud it is.
+     */
+    async hear(level: number) {
+      await act(() => vi.advanceTimersByTimeAsync(SOUND_MS));
+      await act(async () =>
+        FakeNode.made.at(-1)?.port.onmessage?.({ data: { pcm: new ArrayBuffer(1600), level } }),
+      );
+      page.clock += SOUND_MS;
+    },
+    /**
+     * Lets the transcriber send words, all of them in one turn.
+     *
+     * @param words - Every word so far.
+     */
+    async tell(words: readonly Word[]) {
+      const turn = { type: 'Turn', turn_order: 0, end_of_turn: false, turn_is_formatted: false };
+      await act(async () => FakeSocket.made.at(-1)?.tell({ ...turn, words }));
+    },
+    /**
+     * Plays an answer up to a time, sound by sound.
+     *
+     * @param play - The answer.
+     */
+    async play({ words, until, noises = [], deliveries = planDeliveries(words) }: Play) {
+      const loud = [...words.map(({ start, end }) => ({ from: start, to: end })), ...noises];
+      const waiting = deliveries.filter(({ at }) => at > page.clock);
+      while (page.clock < until) {
+        const from = page.clock;
+        const isVoice = loud.some((sound) => sound.from < from + SOUND_MS && sound.to > from);
+        await page.hear(isVoice ? 0.2 : 0);
+        let count: number | null = null;
+        while (waiting[0] && waiting[0].at <= page.clock) {
+          count = waiting.shift()?.count ?? null;
+        }
+        if (count !== null) {
+          await page.tell(words.slice(0, count));
+        }
+      }
+    },
+    /** Ends the answer, and lets the transcriber say goodbye. */
+    async finish() {
+      await act(async () => {
+        void result.current.transcript.finish();
+        FakeSocket.made.at(-1)?.tell({ type: 'Termination' });
+      });
+    },
+  };
+  return page;
+}
+
+type Page = Awaited<ReturnType<typeof openPage>>;
+
+/** Words that no plain marker of a result is among. */
+const TALK = 'then we talked it over and looked at the numbers again'.split(' ');
+
+/**
+ * Writes an answer of even words, each 300 ms long and 30 ms from the next, with pauses in it.
+ *
+ * @param spans - When the person speaks, from and to, in milliseconds.
+ */
+function talk(...spans: readonly (readonly [number, number])[]): Word[] {
+  const words: Word[] = [];
+  for (const [from, to] of spans) {
+    for (let start = from; start + 300 <= to; start += 330) {
+      words.push({ text: TALK[words.length % TALK.length] ?? '', start, end: start + 300 });
+    }
+  }
+  return words;
+}
+
+/**
+ * Reads when the last word of an answer ends.
+ *
+ * @param words - The words.
+ */
+function endOf(words: readonly Word[]): number {
+  return words.at(-1)?.end ?? expect.fail('there are no words');
+}
+
+/** Lists the kinds of nudges that were shown, with how long after the last word each was decided. */
+function listShown(page: Page): [NudgeKind, number][] {
+  return page.account().shown.map(({ kind, delayMs }) => [kind, delayMs ?? Number.NaN]);
+}
+
+/**
+ * Makes the backend quote what a person has marked in a labelled answer, once it has been sent.
+ *
+ * @param answer - The answer.
+ * @returns What it says of the words it is sent.
+ */
+function readLabels({ words, said, asks }: LabelledAnswer): (heard: string) => Said {
+  return (heard) => {
+    const sent = heard.split(' ').map((text) => ({ text, start: 0, end: 0 }));
+    const quote = (part: Part): string | null => {
+      const span = said[part];
+      const text = words
+        .slice(span?.fromWord ?? 0, (span?.toWord ?? -1) + 1)
+        .map((word) => word.text)
+        .join(' ');
+      return asks.includes(part) && findQuote(sent, text) ? text : null;
+    };
+    return { ownPart: quote('ownPart'), specifics: quote('specifics'), result: quote('result') };
+  };
+}
+
+/**
+ * Plays a labelled answer to its end, in the form in which the harness scores one.
+ *
+ * @param answer - The answer.
+ */
+async function playLabelled(answer: LabelledAnswer) {
+  const page = await openPage(answer.asks);
+  await page.start();
+  await page.play({ words: answer.words, until: answer.answerEndsAt });
+  await page.finish();
+  await page.pass(3_000);
+  const { shown, counts, callTimes } = page.account();
+  const firstAt = answer.words[0]?.start ?? 0;
+  const nudges = shown.map(({ kind, afterWord, shownAtMs }) => ({
+    kind,
+    afterWord,
+    sentence: ruleFor(kind).sentence,
+    shownAt: firstAt + shownAtMs,
+  }));
+  page.unmount();
+  return { answer, nudges, counts, callTimes, reasons: [], shown };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  plugIn();
+  FakeSocket.forget();
+  vi.stubGlobal('WebSocket', FakeSocket);
+  asked = [];
+  backend = { 'transcription:token': async () => 'a token' };
+  letJudge(() => NOTHING);
+  vi.mocked(useAction).mockImplementation(reach);
+  vi.mocked(useMutation).mockImplementation(reach);
+  agreeTo({ microphone: true, camera: false });
+});
+
+afterEach(() => {
+  withdrawConsent();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('the ten labelled answers', () => {
+  const folder = 'tests/fixtures/nudges';
+  const written = readdirSync(folder)
+    .filter((name) => name.endsWith('.json'))
+    .sort()
+    .map((name): LabelledAnswer => JSON.parse(readFileSync(`${folder}/${name}`, 'utf8')))
+    .filter(({ origin }) => origin === 'written');
+
+  it.each(written.map((answer) => [answer.id, answer] as const))(
+    'show in %s what a person says it earns, in time, and nothing else',
+    async (_id, answer) => {
+      letJudge(readLabels(answer));
+
+      const { nudges, shown, ...rest } = await playLabelled(answer);
+
+      const score = scoreAnswer({ ...rest, nudges });
+      expect(score).toMatchObject({ falseNudges: [], late: [], missed: [] });
+      expect(score.hits).toHaveLength(answer.expected.length);
+      for (const { delayMs } of shown) {
+        expect(delayMs).toBeGreaterThanOrEqual(1_200);
+        expect(delayMs).toBeLessThanOrEqual(1_300);
+      }
+    },
+  );
+
+  it('meet every line of the pass mark together, for 23 calls', async () => {
+    const replays = [];
+    for (const answer of written) {
+      letJudge(readLabels(answer));
+      replays.push(await playLabelled(answer));
+    }
+
+    const pass = scorePass(replays);
+
+    expect(pass).toMatchObject({ passed: true, hits: 6, missed: 0, falseNudges: 0, lost: 0 });
+    expect(pass.counts).toEqual({ ...CLEAN, calls: 23 });
+  });
+
+  it('fail on missed nudges when the judge says that all has been said: one of six may be missed', async () => {
+    const replays = [];
+    for (const answer of written) {
+      letJudge((heard) => {
+        const text = heard.split(' ').slice(-3).join(' ');
+        return { ownPart: text, specifics: text, result: text };
+      });
+      replays.push(await playLabelled(answer));
+    }
+
+    const pass = scorePass(replays);
+
+    expect(pass.passed).toBe(false);
+    expect(pass.lines.filter(({ met }) => !met).map(({ text }) => text)).toEqual([
+      'at most 1 missed',
+    ]);
+  });
+});
+
+/** One answer of 44 seconds without a pause, after which every missing part may be asked for. */
+const LONG = talk([600, 44_000]);
+const STALL = endOf(LONG);
+const OWN_PART = 'Say what you did yourself.';
+const WRAP_UP = 'Time to finish: land it in one sentence.';
+
+/**
+ * Plays the long answer and the silence after it.
+ *
+ * @param silence - How long the silence lasts, and what is heard in it, from the end of the last word.
+ */
+async function playStall({ lasts = 4_000, noises = [] as Noise[] } = {}): Promise<Page> {
+  const page = await openPage();
+  await page.start();
+  await page.play({
+    words: LONG,
+    until: STALL + lasts,
+    noises: noises.map(({ from, to }) => ({ from: STALL + from, to: STALL + to })),
+  });
+  return page;
+}
+
+describe('a nudge', () => {
+  it('comes when the silence has lasted 1.2 seconds, and stays for six', async () => {
+    const page = await openPage();
+    await page.start();
+    await page.play({ words: LONG, until: STALL + 1_150 });
+    expect(page.seen()).toBeNull();
+    await page.play({ words: LONG, until: STALL + 1_300 });
+    expect(page.seen()).toBe(OWN_PART);
+    const [first] = page.account().shown;
+
+    await page.pass(SHOWN_MS - 150);
+    expect(page.seen()).toBe(OWN_PART);
+    await page.pass(150);
+
+    expect(page.seen()).toBeNull();
+    expect(first).toMatchObject({ kind: 'missing_own_part', afterWord: LONG.length - 1 });
+    expect(first?.shownAtMs).toBe(STALL - 600 + (first?.delayMs ?? 0));
+  });
+
+  it('goes when the answer is ended', async () => {
+    const page = await playStall({ lasts: 2_000 });
+    expect(page.seen()).toBe(OWN_PART);
+
+    await page.act(() => {
+      void page.transcript().finish();
+    });
+
+    expect(page.transcript().phase).toBe('ending');
+    expect(page.seen()).toBeNull();
+  });
+
+  it('does not come over the words of somebody who has gone on, and is counted', async () => {
+    const page = await openPage();
+    letJudge(() => NOTHING, 1_200);
+    await page.start();
+    const more = [0, 1, 2, 3].map((index) => ({
+      text: 'so',
+      start: STALL + 1_250 + index * 80,
+      end: STALL + 1_310 + index * 80,
+    }));
+    const words = [...LONG, ...more];
+    const deliveries = [...planDeliveries(LONG), { at: STALL + 1_650, count: words.length }];
+    await page.play({ words, until: STALL + 1_900, deliveries });
+
+    expect(page.account()).toMatchObject({
+      shown: [],
+      counts: { ...CLEAN, calls: 1, overSpeech: 1 },
+    });
+  });
+
+  it('is dropped and counted when the reply comes later than two seconds after the last word', async () => {
+    letJudge(() => NOTHING, 1_500);
+    const page = await playStall();
+
+    expect(page.account()).toMatchObject({ shown: [], counts: { ...CLEAN, calls: 1, late: 1 } });
+  });
+});
+
+describe('a click in the silence', () => {
+  const offsets = Array.from({ length: 23 }, (_, index) => index * 50);
+
+  it.each(offsets)('of 50 ms, %i ms after the last word, costs no nudge', async (from) => {
+    const page = await playStall({ noises: [{ from, to: from + 50 }] });
+
+    const [[kind, delay] = [], ...others] = listShown(page);
+    expect([kind, others]).toEqual(['missing_own_part', []]);
+    expect(delay).toBeGreaterThanOrEqual(1_200);
+    expect(delay).toBeLessThanOrEqual(1_550);
+    expect(countCalls('nudges:judge')).toBe(1);
+  });
+
+  it.each(offsets)('of 100 ms, %i ms after the last word, costs no nudge', async (from) => {
+    const page = await playStall({ noises: [{ from, to: from + 100 }] });
+
+    expect(listShown(page).map(([kind]) => kind)).toEqual(['missing_own_part']);
+    expect(countCalls('nudges:judge')).toBe(1);
+  });
+
+  it('costs none when there are two of them, 300 ms apart', async () => {
+    const noises = [300, 650].map((from) => ({ from, to: from + 50 }));
+    const page = await playStall({ noises });
+
+    expect(listShown(page).map(([kind]) => kind)).toEqual(['missing_own_part']);
+  });
+});
+
+describe('a voice in the silence', () => {
+  it.each([850, 900, 950, 1_000, 1_050, 1_100])(
+    'of 150 ms, %i ms after the last word and without a word yet, is no silence',
+    async (from) => {
+      const page = await playStall({ noises: [{ from, to: from + 150 }] });
+
+      expect(listShown(page)).toEqual([]);
+    },
+  );
+
+  it('of 150 ms early in it puts the nudge off until 1.2 seconds after the voice', async () => {
+    const page = await playStall({ noises: [{ from: 300, to: 450 }] });
+
+    const [[, delay] = []] = listShown(page);
+    expect(delay).toBeGreaterThanOrEqual(1_650);
+    expect(delay).toBeLessThanOrEqual(1_750);
+  });
+
+  it('of three quick taps is taken for a voice, and costs the nudge', async () => {
+    const noises = [800, 950, 1_100].map((from) => ({ from, to: from + 50 }));
+
+    expect(listShown(await playStall({ noises }))).toEqual([]);
+  });
+
+  it('is waited out by the call as well, which is made 600 ms after it', async () => {
+    const page = await openPage();
+    await page.start();
+    const noises = [{ from: STALL + 400, to: STALL + 600 }];
+    await page.play({ words: LONG, until: STALL + 1_150, noises });
+    expect(countCalls('nudges:judge')).toBe(0);
+    await page.play({ words: LONG, until: STALL + 1_300, noises });
+
+    expect(countCalls('nudges:judge')).toBe(1);
+  });
+});
+
+describe('a transcriber that is behind', () => {
+  it('gets no call and no nudge when the last words come 2.1 seconds late', async () => {
+    const page = await openPage();
+    await page.start();
+    const deliveries = [
+      { at: STALL - 5_000, count: LONG.length - 18 },
+      { at: STALL + 2_100, count: LONG.length },
+    ];
+    await page.play({ words: LONG, until: STALL + 6_000, deliveries });
+
+    expect(page.transcript().words).toHaveLength(LONG.length);
+    expect(page.transcript().readTiming().delayMs).toBeGreaterThan(2_000);
+    expect(page.account()).toMatchObject({ shown: [], counts: CLEAN });
+  });
+
+  it('gets none while speech has gone on for more than two seconds without words', async () => {
+    const page = await openPage();
+    await page.start();
+    const noises = [{ from: STALL, to: STALL + 2_500 }];
+    await page.play({ words: LONG, until: STALL + 7_000, noises });
+
+    expect(page.transcript().readTiming().unheardMs).toBeGreaterThan(2_000);
+    expect(page.account()).toMatchObject({ shown: [], counts: CLEAN });
+  });
+
+  it('that fails for good ends the nudges of the answer, without a sentence about them', async () => {
+    const page = await openPage();
+    await page.start();
+    await page.play({ words: LONG, until: STALL });
+    await page.act(() => FakeSocket.made[0]?.drop());
+    expect(page.transcript().phase).toBe('reconnecting');
+    await page.act(() => FakeSocket.made[1]?.drop());
+    await page.pass(20_000);
+
+    expect(page.transcript().phase).toBe('over');
+    expect(page.transcript().problem).not.toMatch(/nudge/i);
+    expect(page.seen()).toBeNull();
+    expect(countCalls('nudges:judge')).toBe(0);
+    expect(countCalls('nudges:close')).toBe(1);
+  });
+
+  it('that drops while a nudge is due does not lose it', async () => {
+    const page = await openPage();
+    await page.start();
+    await page.play({ words: LONG, until: STALL + 700 });
+    await page.act(() => FakeSocket.made[0]?.drop());
+    await page.play({ words: LONG, until: STALL + 1_400, deliveries: [] });
+
+    expect(page.transcript().phase).toBe('reconnecting');
+    expect(page.seen()).toBe(OWN_PART);
+  });
+});
+
+describe('the answers of the owner on the engine', () => {
+  it('spend no call on pauses that could earn nothing', async () => {
+    const page = await openPage();
+    await page.start();
+    // Pauses at 12 and 21 seconds, one just after a nudge at 45, and long ones after two nudges.
+    const words = talk(
+      [600, 12_000],
+      [15_000, 21_000],
+      [24_000, 44_000],
+      [48_000, 60_000],
+      [63_000, 75_000],
+      [78_000, 95_000],
+    );
+    await page.play({ words, until: 100_000 });
+
+    expect(listShown(page).map(([kind]) => kind)).toEqual(['missing_own_part', 'wrap_up']);
+    // Not at 12 and 21 seconds, too early, nor at 60, less than 18 seconds after a nudge.
+    expect(judged().map((heard) => heard.split(' ').length)).toEqual(
+      [44_000, 75_000, 95_000].map((at) => words.filter(({ end }) => end <= at).length),
+    );
+  });
+
+  it('tell somebody to finish after 90 seconds also when the question asks for no result', async () => {
+    const page = await openPage(['specifics']);
+    letJudge((heard) => ({ ...NOTHING, specifics: heard.split(' ').slice(0, 6).join(' ') }));
+    await page.start();
+    const words = talk([600, 95_000], [99_000, 120_000], [124_000, 140_000]);
+    await page.play({ words, until: 145_000 });
+
+    const [[kind, delay] = [], ...others] = listShown(page);
+    expect([kind, others]).toEqual(['wrap_up', []]);
+    expect(delay).toBeGreaterThanOrEqual(1_200);
+    expect(delay).toBeLessThanOrEqual(1_300);
+    expect(countCalls('nudges:judge')).toBe(1);
+  });
+
+  it('tell nobody to finish before the silence has lasted 1.2 seconds', async () => {
+    const page = await openPage(['specifics']);
+    await page.start();
+    const words = talk([600, 95_000], [96_050, 105_000]);
+    await page.play({ words, until: 105_000 });
+
+    expect(listShown(page)).toEqual([]);
+    await page.play({ words, until: 107_000 });
+    expect(page.seen()).toBe(WRAP_UP);
+  });
+
+  it('do not promise it at the first such pause: a call that is lost there leaves it for the next', async () => {
+    const page = await openPage(['specifics']);
+    let calls = 0;
+    letJudge(() => {
+      calls++;
+      if (calls === 1) {
+        throw new Error('No network.');
+      }
+      return NOTHING;
+    });
+    await page.start();
+    const words = talk([600, 28_000], [28_300, 95_000], [99_000, 110_000]);
+    await page.play({ words, until: 98_900 });
+    expect(page.account()).toMatchObject({ shown: [], counts: { ...CLEAN, calls: 1, error: 1 } });
+    await page.play({ words, until: 113_000 });
+
+    expect(listShown(page).map(([kind]) => kind)).toEqual(['wrap_up']);
+  });
+
+  it('tell nobody to finish who has been shown two nudges, and make no call for it', async () => {
+    const page = await openPage();
+    let calls = 0;
+    letJudge((heard) => {
+      calls++;
+      return calls === 1
+        ? NOTHING
+        : { ...NOTHING, ownPart: heard.split(' ').slice(0, 6).join(' ') };
+    });
+    await page.start();
+    const words = talk([600, 44_000], [48_000, 70_000], [74_000, 100_000]);
+    await page.play({ words, until: 105_000 });
+
+    expect(listShown(page).map(([kind]) => kind)).toEqual([
+      'missing_own_part',
+      'missing_specifics',
+    ]);
+    expect(countCalls('nudges:judge')).toBe(2);
+  });
+
+  it('tell nobody to finish once the fifteen calls are used up, and make no sixteenth', async () => {
+    const page = await openPage();
+    letJudge(() => {
+      throw new Error('No network.');
+    });
+    await page.start();
+    const breaths = Array.from({ length: 20 }, (_, index) => 24_000 + index * 4_000);
+    const words = talk(
+      [600, 24_000],
+      ...breaths.map((from) => [from + 900, from + 4_000] as const),
+    );
+    await page.play({ words, until: 110_000 });
+
+    expect(countCalls('nudges:judge')).toBe(15);
+    expect(page.account()).toMatchObject({ shown: [], counts: { ...CLEAN, calls: 15, error: 15 } });
+  });
+
+  it('believe the first reply that quotes a part while its words are there, and not after', async () => {
+    const page = await openPage(['ownPart']);
+    let calls = 0;
+    letJudge(() => {
+      calls++;
+      return calls === 1 ? { ...NOTHING, ownPart: 'I rebuilt it alone' } : NOTHING;
+    });
+    await page.start();
+    const words = talk([600, 30_000], [33_000, 50_000], [53_000, 60_000]).map((word, index) => ({
+      ...word,
+      text: ['I', 'rebuilt', 'it', 'alone,'][index] ?? word.text,
+    }));
+    await page.play({ words, until: 52_900 });
+    expect(page.account()).toMatchObject({ shown: [], counts: { ...CLEAN, calls: 1 } });
+
+    const rewritten = words.map((word, index) => (index < 4 ? { ...word, text: 'eh' } : word));
+    await page.play({ words: rewritten, until: 63_000 });
+
+    expect(listShown(page).map(([kind]) => kind)).toEqual(['missing_own_part']);
+    expect(countCalls('nudges:judge')).toBe(2);
+  });
+
+  it('end the nudges and not the answer when the new day has no room for what is left', async () => {
+    const page = await openPage();
+    letJudge(() => {
+      const why = 'momus has reached what it may spend today.';
+      throw new ConvexError({ kind: 'error', isFinal: true, why });
+    });
+    await page.start();
+    const words = talk([600, 44_000], [48_000, 70_000]);
+    await page.play({ words, until: 74_000 });
+
+    expect(countCalls('nudges:judge')).toBe(1);
+    expect(page.account()).toMatchObject({
+      shown: [],
+      counts: { ...CLEAN, calls: 1, error: 1 },
+      why: 'momus has reached what it may spend today.',
+    });
+    expect(page.transcript()).toMatchObject({ phase: 'listening', problem: null });
+    expect(page.transcript().words).toHaveLength(words.length);
+  });
+});
+
+describe('a call that is lost', () => {
+  const refuse = (kind: string) => () => {
+    throw new ConvexError({ kind, isFinal: false, why: 'Hedra refused the call.' });
+  };
+
+  it.each<[string, keyof Counts, (heard: string) => Said, number]>([
+    ['an error the backend names', 'error', refuse('error'), 400],
+    ['a timeout the backend names', 'timeout', refuse('timeout'), 400],
+    ['a malformed reply the backend names', 'malformed', refuse('malformed'), 400],
+    [
+      'a backend that is not there',
+      'error',
+      () => {
+        throw new Error('Connection lost.');
+      },
+      400,
+    ],
+    ['no reply in three seconds', 'timeout', () => NOTHING, 3_000],
+    ['no reply at all', 'timeout', () => NOTHING, 1_000_000],
+    ['an empty reply', 'malformed', () => null as unknown as Said, 400],
+    ['a quote nobody said', 'quotesNotFound', () => ({ ...NOTHING, result: 'we won' }), 400],
+  ])('is counted by its kind and shows nothing: %s', async (_, kind, read, takesMs) => {
+    letJudge(read, takesMs);
+    const page = await playStall();
+
+    expect(page.account()).toMatchObject({ shown: [], counts: { ...CLEAN, calls: 1, [kind]: 1 } });
+    expect(page.account().callTimes).toHaveLength(1);
+    expect(page.seen()).toBeNull();
+    expect(page.transcript().problem).toBeNull();
+  });
+
+  it('is counted also when the answer ends before its reply comes', async () => {
+    letJudge(refuse('malformed'), 1_000);
+    const page = await playStall({ lasts: 700 });
+    await page.finish();
+    expect(page.transcript().phase).toBe('over');
+    expect(countCalls('nudges:close')).toBe(0);
+    await page.pass(1_000);
+
+    expect(page.account().counts).toEqual({ ...CLEAN, calls: 1, malformed: 1 });
+    expect(countCalls('nudges:close')).toBe(1);
+  });
+
+  it('is given up three seconds after it was made, also when the answer has ended', async () => {
+    letJudge(() => NOTHING, 1_000_000);
+    const page = await playStall({ lasts: 700 });
+    await page.finish();
+    await page.pass(3_000);
+
+    expect(page.account().counts).toEqual({ ...CLEAN, calls: 1, timeout: 1 });
+    expect(countCalls('nudges:close')).toBe(1);
+  });
+});
+
+describe('the hold', () => {
+  it('is taken once when the answer starts, before any call, and closed once at its end', async () => {
+    const page = await openPage();
+    await page.start();
+    await page.pass(100);
+    const about = { secret: 'the secret', question: 2 };
+    expect(asked.map(({ name, args }) => [name, args])).toEqual([
+      ['transcription:token', { secret: 'the secret' }],
+      ['nudges:open', about],
+    ]);
+
+    await page.play({ words: talk([600, 44_000], [48_000, 95_000]), until: 100_000 });
+    await page.finish();
+    await page.pass(10_000);
+
+    expect(countCalls('nudges:judge')).toBe(2);
+    expect(countCalls('nudges:open')).toBe(1);
+    expect(asked.filter(({ name }) => name === 'nudges:close').map(({ args }) => args)).toEqual([
+      about,
+    ]);
+  });
+
+  it('that is refused means no call and no nudge, and says why to nobody but the account', async () => {
+    backend['nudges:open'] = async () => {
+      throw new ConvexError('HEDRA_API_KEY is not set, so no nudge can be given.');
+    };
+    const page = await playStall();
+
+    expect(countCalls('nudges:judge')).toBe(0);
+    expect(page.seen()).toBeNull();
+    expect(page.account()).toMatchObject({
+      counts: CLEAN,
+      why: 'HEDRA_API_KEY is not set, so no nudge can be given.',
+    });
+    expect(page.transcript().problem).toBeNull();
+  });
+
+  it('is waited for: no call is made before it is there', async () => {
+    backend['nudges:open'] = () => wait(STALL + 800);
+    const page = await playStall({ lasts: 750 });
+    expect(countCalls('nudges:judge')).toBe(0);
+    await page.play({ words: LONG, until: STALL + 1_400 });
+
+    expect(countCalls('nudges:judge')).toBe(1);
+    expect(page.seen()).toBe(OWN_PART);
+  });
+
+  it('is closed also when it comes after the end of the answer', async () => {
+    backend['nudges:open'] = () => wait(5_000);
+    const page = await openPage();
+    await page.start();
+    await page.pass(1_000);
+    await page.finish();
+    expect(countCalls('nudges:close')).toBe(0);
+    await page.pass(5_000);
+
+    expect(countCalls('nudges:close')).toBe(1);
+  });
+
+  it('is not needed for a question that asks for no part, about which no call is made', async () => {
+    const page = await openPage([]);
+    await page.start();
+    await page.play({ words: talk([600, 95_000]), until: 98_000 });
+    await page.finish();
+
+    expect(page.account().shown.map(({ kind }) => kind)).toEqual(['wrap_up']);
+    expect(asked.map(({ name }) => name)).toEqual(['transcription:token']);
+  });
+});
+
+describe('the switch', () => {
+  it('turned off before the answer means no hold, no call and no nudge', async () => {
+    const page = await openPage();
+    await page.act(() => page.nudges().setOn(false));
+    await page.start();
+    await page.play({ words: LONG, until: STALL + 4_000 });
+    await page.finish();
+
+    expect(page.nudges().isOn).toBe(false);
+    expect(page.account()).toMatchObject({ shown: [], counts: CLEAN });
+    expect(asked.map(({ name }) => name)).toEqual(['transcription:token']);
+  });
+
+  it('turned off during an answer takes the nudge away and brings no other', async () => {
+    const page = await openPage();
+    await page.start();
+    const words = talk([600, 44_000], [48_000, 95_000]);
+    await page.play({ words, until: 45_500 });
+    expect(page.seen()).toBe(OWN_PART);
+    await page.act(() => page.nudges().setOn(false));
+    expect(page.seen()).toBeNull();
+    await page.play({ words, until: 100_000 });
+
+    expect(page.account().shown).toHaveLength(1);
+    expect(countCalls('nudges:judge')).toBe(1);
+  });
+
+  it('turned on during an answer takes the hold then, and the nudges come', async () => {
+    const page = await openPage();
+    await page.act(() => page.nudges().setOn(false));
+    await page.start();
+    await page.play({ words: LONG, until: 20_000 });
+    expect(countCalls('nudges:open')).toBe(0);
+    await page.act(() => page.nudges().setOn(true));
+    await page.play({ words: LONG, until: STALL + 1_400 });
+
+    expect(countCalls('nudges:open')).toBe(1);
+    expect(page.seen()).toBe(OWN_PART);
+  });
+});
+
+describe('what is sent', () => {
+  it('is the redacted answer in whole turns, and nothing else', async () => {
+    const page = await openPage(ALL_PARTS, 'Quill');
+    await page.start();
+    await page.play({ words: LONG, until: STALL });
+    await page.act(() => {
+      const turn = { type: 'Turn', end_of_turn: true, turn_is_formatted: true };
+      const say = (text: string, from: number) =>
+        text.split(' ').map((word, index) => ({
+          text: word,
+          start: from + index * 60,
+          end: from + 50 + index * 60,
+        }));
+      const socket = FakeSocket.made[0];
+      socket?.tell({ ...turn, turn_order: 0, words: LONG });
+      socket?.tell({
+        ...turn,
+        turn_order: 1,
+        words: say('My manager Priya told Quill to call 9123.', STALL),
+      });
+      socket?.tell({ ...turn, turn_order: 2, words: say('4567 after six.', STALL + 600) });
+    });
+    await page.play({ words: LONG, until: STALL + 3_000, deliveries: [] });
+
+    const [heard, ...others] = judged();
+    expect(others).toEqual([]);
+    expect(heard).toBe(
+      `${LONG.map(({ text }) => text).join(' ')} My manager [name] told [name] to call [contact] after six.`,
+    );
+    expect(JSON.stringify(asked)).not.toMatch(/Priya|Quill|9123|4567/);
+  });
+
+  it('is redacted once for each call, and not for the words as they come', async () => {
+    vi.mocked(redact).mockClear();
+    const page = await openPage();
+    await page.start();
+    await page.play({ words: talk([600, 44_000], [48_000, 95_000]), until: 98_000 });
+
+    expect(countCalls('nudges:judge')).toBe(2);
+    expect(redact).toHaveBeenCalledTimes(2);
+  });
+
+  it('is nothing once the yes to the microphone is taken back', async () => {
+    const page = await openPage();
+    await page.start();
+    await page.play({ words: LONG, until: STALL });
+    withdrawConsent();
+    await page.play({ words: LONG, until: STALL + 3_000 });
+
+    expect(judged()).toEqual([]);
+    expect(page.seen()).toBeNull();
+  });
+});
+
+describe('one answer after the other', () => {
+  it('each has its own hold, its own account and its own two nudges', async () => {
+    const page = await openPage();
+    for (const _answer of [1, 2]) {
+      await page.start();
+      expect(page.account()).toMatchObject({ shown: [], counts: CLEAN, callTimes: [] });
+      await page.play({ words: LONG, until: STALL + 1_400 });
+      expect(page.seen()).toBe(OWN_PART);
+      await page.finish();
+      expect(page.seen()).toBeNull();
+      expect(page.account().shown).toHaveLength(1);
+    }
+
+    expect(countCalls('nudges:open')).toBe(2);
+    expect(countCalls('nudges:close')).toBe(2);
+  });
+
+  it('leaves no clock running when the screen goes in the middle of one', async () => {
+    letJudge(() => NOTHING, 0);
+    const page = await playStall({ lasts: 1_400 });
+    expect(page.seen()).toBe(OWN_PART);
+
+    page.unmount();
+
+    expect(vi.getTimerCount()).toBe(0);
+    await act(async () => {});
+    expect(countCalls('nudges:close')).toBe(1);
+  });
+});
+
+describe('useNudges without a backend', () => {
+  /**
+   * Hears an answer that is played without a microphone or a transcriber, as the sample does.
+   *
+   * @param behind - What the figures of the timing say.
+   */
+  async function playAlone(behind: { delayMs?: number; unheardMs?: number } = {}) {
+    const startedAt = performance.now();
+    const readTiming: HeardAnswer['readTiming'] = () => {
+      const now = performance.now() - startedAt;
+      const spoken = Math.min(now, STALL);
+      return { now, level: 0, lastVoiceAt: spoken, delayMs: 0, unheardMs: 0, ...behind };
+    };
+    const labels = { words: LONG, said: { ownPart: null, specifics: null, result: null } };
+    const judge: AnswerJudge = {
+      ...scriptedJudge(labels, { takesMs: 300 }),
+      isReady: true,
+      why: null,
+      begin: vi.fn(),
+      end: vi.fn(),
+    };
+    const question = { text: 'A question', asks: ALL_PARTS };
+    const { result, unmount } = renderHook(() =>
+      useNudges({
+        heard: { phase: 'listening', words: LONG, readTiming },
+        question,
+        newJudge: () => judge,
+      }),
+    );
+    await act(() => vi.advanceTimersByTimeAsync(STALL + 1_300));
+    const { nudge, account } = result.current;
+    unmount();
+    return { nudge, account, judge };
+  }
+
+  it('shows a nudge with a scripted judge, and calls nobody', async () => {
+    const { nudge, judge } = await playAlone();
+
+    expect(nudge?.sentence).toBe(OWN_PART);
+    expect(judge.begin).toHaveBeenCalledOnce();
+    expect(judge.end).toHaveBeenCalledOnce();
+    expect(asked).toEqual([]);
+  });
+
+  it.each([
+    [{ delayMs: 2_000 }, 1],
+    [{ delayMs: 2_001 }, 0],
+    [{ unheardMs: 2_000 }, 1],
+    [{ unheardMs: 2_001 }, 0],
+  ])('with the timing at %o makes %i call and shows as many nudges', async (behind, count) => {
+    const { account } = await playAlone(behind);
+
+    expect(account.counts.calls).toBe(count);
+    expect(account.shown).toHaveLength(count);
+  });
+});
