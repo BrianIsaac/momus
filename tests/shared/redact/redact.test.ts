@@ -537,7 +537,7 @@ describe('redact', () => {
       'jo_smith@acme|de',
       'jo.smith@mail|acme|io',
     ],
-    ...['jo @ gmail|com', 'jo@ gmail|com', 'jo @gmail|com', 'jo [at] gmail|com'],
+    ...['jo @ acme.co|uk', 'jo @ gmail|com', 'jo@ gmail|com', 'jo @gmail|com', 'jo [at] gmail|com'],
     ...['jo.smith @ acme|net', 'jo.smith @ gmail|example.com', 'jo @ gmail|example.com'],
     ...['jo @ acme|example.co|uk', 'jo@acme|example.com', 'jo@acme|labs|com'],
   ])('takes %s whole with any mark in the place of |, where a full stop should be', (address) => {

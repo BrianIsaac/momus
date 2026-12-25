@@ -449,8 +449,7 @@ const EMAILS: readonly Rule[] = [
   rule(CONTACT_MARK, `${APART}${APART_WRONG}`),
   rule(
     CONTACT_MARK,
-    `${APART}${MAIL_LABEL}(?:${HIDDEN_DOT}${MAIL_LABEL}){0,3}${HIDDEN_DOT}${ENDING}` +
-      `(?:${SLIPPED_COUNTRY})?${END}`,
+    `${APART}${MAIL_LABEL}(?:${HIDDEN_DOT}${MAIL_LABEL}){0,3}${HIDDEN_DOT}${ENDING}${END}`,
   ),
   rule(
     CONTACT_MARK,
