@@ -257,47 +257,30 @@ function readQuotations(text: string): string[] | null {
 }
 
 /**
- * Pairs the marks of one form in every way that closes each quotation it opens. An apostrophe at the
- * end of a word can close one or not, so "'the users' all loved it'" is read to its last mark, and a
- * text that can be read in two ways gives the quotations of both.
+ * Pairs the marks of one form in every way there is. An apostrophe at the end of a word can close a
+ * quotation or not, so "'the users' all loved it'" is read to its last mark as well as to its first.
  *
  * @param text - The text, with its marks in two forms.
  * @param mark - The form to pair.
- * @returns The outermost quotations of all those ways, or null when there is no such way.
+ * @returns The outermost quotations of all those ways, or null when each leaves a mark alone.
  */
 function pairMarks(text: string, mark: '"' | "'"): string[] | null {
-  const marks = listMarks(text, mark);
-  // How many quotations can be open after each mark, if all of them are closed in the end.
-  const open = [new Set([0])];
-  for (const { steps } of marks.toReversed()) {
-    const after = [...(open[0] ?? [])];
-    open.unshift(
-      new Set(
-        steps.flatMap((step) => after.map((depth) => depth - step)).filter((depth) => depth >= 0),
-      ),
-    );
-  }
-  if (!open[0]?.has(0)) {
-    return null;
-  }
   const found = new Set<string>();
   let ways = new Map([['', { depth: 0, from: 0 }]]);
-  for (const [index, { at, steps }] of marks.entries()) {
+  for (const { at, steps } of listMarks(text, mark)) {
     const next: typeof ways = new Map();
     for (const { depth, from } of ways.values()) {
-      for (const step of steps) {
+      for (const step of steps.filter((one) => depth + one >= 0)) {
         const now = { depth: depth + step, from: depth === 0 ? at + 1 : from };
-        if (open[index + 1]?.has(now.depth)) {
-          next.set(now.depth === 0 ? '' : `${now.depth} ${now.from}`, now);
-          if (step === -1 && now.depth === 0) {
-            found.add(text.slice(from, at));
-          }
+        next.set(now.depth === 0 ? '' : `${now.depth} ${now.from}`, now);
+        if (step === -1 && now.depth === 0) {
+          found.add(text.slice(from, at));
         }
       }
     }
     ways = next;
   }
-  return [...found];
+  return ways.has('') ? [...found] : null;
 }
 
 /**

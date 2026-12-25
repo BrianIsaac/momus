@@ -131,9 +131,9 @@ export const keep = internalMutation({
  * characters that end no line and are no tab. A few of them do show or change how others are drawn.
  */
 const UNSEEN = /(?:[\p{Cf}\p{Default_Ignorable_Code_Point}]|(?![\s\u0085])\p{Cc})+/gu;
-/** Where one parts a word from a number or from a name after it, outside an address of mail. */
+/** Where one parts a word from a number or from a name after it, and not before the "@" of an address. */
 const PARTING =
-  /\u200b(?:(?<=\p{L}\u200b)(?=[\d(])|(?<=\d\u200b)(?=\p{L})|(?<=\p{Ll}\u200b)(?=\p{Lu}))(?<!@\S*)(?!\S*@)/gu;
+  /\u200b(?:(?<=\p{L}\u200b)(?=[\d(])|(?<=\d\u200b)(?=\p{L})|(?<=\p{Ll}\u200b)(?=\p{Lu}))(?!\S*@)/gu;
 /** What an earlier redaction left of an address that such a character cut in two. */
 const CUT_ADDRESS = /[^\s@]{1,64}@[^\s@]{0,255}\[contact\]/g;
 
