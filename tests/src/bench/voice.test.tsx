@@ -3,7 +3,8 @@ import { useAction, useMutation, useQuery } from 'convex/react';
 import { getFunctionName } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { drawBench, VoiceBench } from '../../../src/bench/voice';
+import html from '../../../bench/voice.html?raw';
+import { drawBench, MADE_UP_SOUND, VoiceBench } from '../../../src/bench/voice';
 import { withdrawConsent } from '../../../src/session/consent';
 import { FakeAudio, type FakeSpeaker, plugInSound } from '../../fixtures/speech/fakeSound';
 
@@ -67,6 +68,11 @@ const lines = (): (string | null | undefined)[] =>
 beforeEach(() => {
   vi.useFakeTimers();
   speaker = plugInSound();
+  // The page itself holds this element, so that its address is one of the page's own.
+  const sound = document.createElement('audio');
+  sound.id = MADE_UP_SOUND;
+  sound.src = '/voice.wav';
+  document.body.append(sound);
   asked = [];
   listed = undefined;
   replies = { 'sessions:start': async () => 'the secret' };
@@ -77,6 +83,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  document.getElementById(MADE_UP_SOUND)?.remove();
   withdrawConsent();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -84,6 +91,14 @@ afterEach(() => {
 });
 
 describe('the bench page of the voice, with made-up voices', () => {
+  it('names a made-up sound that is there, by the name the code looks for', () => {
+    const page = new DOMParser().parseFromString(html, 'text/html');
+
+    expect(page.getElementById(MADE_UP_SOUND)?.getAttribute('src')).toBe(
+      '/tests/fixtures/speech/voice.wav',
+    );
+  });
+
   it('says of each of the six questions when it had its voice, or that it has none', async () => {
     render(<VoiceBench problem="No backend." />);
     await press('Use made-up voices');

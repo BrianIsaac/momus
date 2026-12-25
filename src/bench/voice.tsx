@@ -4,7 +4,6 @@ import { type ReactElement, StrictMode, useEffect, useRef, useState } from 'reac
 import { createRoot } from 'react-dom/client';
 import { api } from '../../convex/_generated/api';
 import post from '../../tests/fixtures/jobPosts/01-data-engineer.json';
-import madeUpFile from '../../tests/fixtures/speech/voice.wav?url';
 import { type PageEnv, readConvexUrl } from '../config';
 import { Consent } from '../screens/Consent';
 import { readConsent } from '../session/consent';
@@ -30,6 +29,9 @@ const MADE_UP: readonly { readonly endsAt: number; readonly isMade: boolean }[] 
   { endsAt: 60_000, isMade: false },
   { endsAt: 9000, isMade: true },
 ];
+
+/** The element of the bench page that says where the made-up sound is. Nothing plays it there. */
+export const MADE_UP_SOUND = 'made-up-sound';
 
 const NOT_OURS = 'The backend did not reply as it should.';
 
@@ -78,6 +80,9 @@ export function VoiceBench({ problem }: { problem: string | null }): ReactElemen
  */
 function MadeUp({ onEnd }: { onEnd: () => void }): ReactElement {
   const [passedMs, setPassedMs] = useState(0);
+  const [file] = useState(
+    () => document.querySelector<HTMLAudioElement>(`#${MADE_UP_SOUND}`)?.src ?? null,
+  );
 
   useEffect(() => {
     const timers = MADE_UP.map(({ endsAt }) => setTimeout(() => setPassedMs(endsAt), endsAt));
@@ -90,7 +95,7 @@ function MadeUp({ onEnd }: { onEnd: () => void }): ReactElement {
       order,
       text: post.kept[order]?.text ?? '',
       voice: passedMs < endsAt ? 'making' : isMade ? 'ready' : 'failed',
-      voiceUrl: isReady ? madeUpFile : null,
+      voiceUrl: isReady ? file : null,
     };
   });
   return <Trial questions={questions} onEnd={onEnd} />;
