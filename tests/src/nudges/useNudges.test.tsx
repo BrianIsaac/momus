@@ -2166,7 +2166,7 @@ describe('the known limits of the silence', () => {
   it.each([
     [500, 0.011, 213, 17],
     [600, 0.011, 254, 20],
-    [600, 0.012, 232, 10],
+    [600, 0.012, 233, 10],
   ])(
     'are that a faint word of two smooth parts, %i ms long and up to %f loud, with %i ms in it in which nothing is as loud as 0.01, gets a nudge over it at %i starts of 20',
     async (lasts, loudness, quiet, shown) => {
