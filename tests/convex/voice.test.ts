@@ -52,6 +52,8 @@ const TEXT_LENGTH = TEXTS[0]?.length ?? 0;
 
 let service: FakeSpeech;
 let log: ReturnType<typeof vi.spyOn>;
+/** The files being stored. The backend here hashes each on another thread, in real time. */
+let hashing: Set<Promise<ArrayBuffer>>;
 
 /**
  * Starts an interview with six questions on a backend of its own.
@@ -84,11 +86,15 @@ async function openInterview(courseOf?: (text: string) => Course, limit?: Limit)
     session,
     addSession,
     start: () => backend.mutation(internal.voice.start, { session }),
-    /** Lets time pass, and all that was planned for it happen. */
+    /** Lets time pass, and all that was planned for it happen, files that are being stored included. */
     pass: async (ms: number) => {
       for (let passed = 0; passed <= ms; passed += STEP_MS) {
         await vi.advanceTimersByTimeAsync(Math.min(STEP_MS, ms - passed));
         await new Promise((resolve) => realTimeout(resolve, 0));
+        while (hashing.size > 0) {
+          await Promise.all(hashing);
+          await new Promise((resolve) => realTimeout(resolve, 0));
+        }
       }
     },
     readVoices: async () =>
@@ -110,6 +116,13 @@ beforeEach(() => {
     source: { page: 'https://example.com/pricing', readOn: '2026-12-25' },
   };
   log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  hashing = new Set();
+  const digest = crypto.subtle.digest.bind(crypto.subtle);
+  vi.spyOn(crypto.subtle, 'digest').mockImplementation((...args) => {
+    const hash = digest(...args).finally(() => hashing.delete(hash));
+    hashing.add(hash);
+    return hash;
+  });
 });
 
 afterEach(() => {
