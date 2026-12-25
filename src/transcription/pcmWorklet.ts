@@ -9,6 +9,11 @@ export interface SoundFrame {
   readonly pcm: ArrayBuffer;
   /** How loud it was: the root mean square of the samples, from 0 for silence to 1. */
   readonly level: number;
+  /**
+   * How loud each 10 ms of it was, in order, by the same measure. They tell where in the 50 ms a sound
+   * begins and ends. Absent when it is not known.
+   */
+  readonly fineLevels?: readonly number[];
 }
 
 /** What a browser gives to code that runs on its audio thread. */
@@ -20,6 +25,8 @@ declare function registerProcessor(name: string, processor: new () => AudioWorkl
 
 const PCM_RATE = 16_000;
 const FRAME_SAMPLES = 800;
+/** 10 ms. That is about one wave of the deepest voices, so a level does not swing with each wave. */
+const FINE_SAMPLES = 160;
 const LOUDEST = 32_767;
 /** How many samples of the slower rate the filter reaches to each side. More is sharper. */
 const REACH = 16;
@@ -131,19 +138,26 @@ class PcmProcessor extends AudioWorkletProcessor {
 }
 
 /**
- * Writes samples as PCM and measures how loud they are.
+ * Writes samples as PCM and measures how loud they are, all of them and each 10 ms.
  *
  * @param samples - The samples of one frame.
  */
 function makeFrame(samples: readonly number[]): SoundFrame {
   const pcm = new DataView(new ArrayBuffer(samples.length * 2));
+  const fineSquares: number[] = [];
   let squares = 0;
   for (const [index, sample] of samples.entries()) {
     const kept = Math.max(-1, Math.min(1, sample));
     pcm.setInt16(index * 2, Math.round(kept * LOUDEST), true);
     squares += kept * kept;
+    const part = Math.floor(index / FINE_SAMPLES);
+    fineSquares[part] = (fineSquares[part] ?? 0) + kept * kept;
   }
-  return { pcm: pcm.buffer, level: Math.sqrt(squares / samples.length) };
+  return {
+    pcm: pcm.buffer,
+    level: Math.sqrt(squares / samples.length),
+    fineLevels: fineSquares.map((sum) => Math.sqrt(sum / FINE_SAMPLES)),
+  };
 }
 
 registerProcessor('momus-pcm', PcmProcessor);
