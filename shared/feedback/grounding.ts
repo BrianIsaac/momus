@@ -248,6 +248,12 @@ const ORDINARY = words(`
   whose why with within without won working would wouldn writing yes yet you your yours
 `);
 
+/** Words after which a plain word such as "ship" is a verb. After "a" or "the" it can be a thing. */
+const BEFORE_VERB = words(`
+  i we you they he she it who to can could will would shall should may might must do does did don't
+  doesn't didn't can't couldn't won't wouldn't never always
+`);
+
 /** A piece of a text: a word, a figure, a date in figures, a time of day, or a pair of brackets. */
 export interface Token {
   readonly kind: 'word' | 'figure' | 'date' | 'clock' | 'bracket';
@@ -1059,7 +1065,7 @@ interface Name {
   readonly bare: string;
   /** The one word it is, when that word is also an ordinary one. It is then looked for as it stands. */
   readonly exact: string | null;
-  /** Its stem, when it is one word that opens a sentence. Any form of the word is then enough. */
+  /** The word, when it is one that opens a sentence. Another form of a verb is then enough. */
   readonly opens: string | null;
 }
 
@@ -1112,7 +1118,7 @@ function readNames(tokens: readonly Token[], facts: readonly Fact[]): Name[] {
       gap: isOwner ? GAPS.owner : GAPS.name,
       bare: run.map(({ text }) => bare(text)).join(''),
       exact: run.length === 1 && ORDINARY.has(word.toLowerCase()) ? word : null,
-      opens: run.length === 1 && first.opens ? stem(word) : null,
+      opens: run.length === 1 && first.opens ? word : null,
     });
     at = last;
   }
@@ -1198,7 +1204,7 @@ function holdsName({ tokens }: Source, { bare: wanted, exact, opens }: Name): bo
   if (exact !== null) {
     return tokens.some((token) => !token.opens && withoutOwner(token.text) === exact);
   }
-  if (opens !== null && tokens.some(({ kind, text }) => kind === 'word' && stem(text) === opens)) {
+  if (opens !== null && hasVerb(tokens, opens)) {
     return true;
   }
   return tokens.some((_, from) => {
@@ -1245,14 +1251,51 @@ function withoutOwner(word: string): string {
 }
 
 /**
- * Takes the usual endings from a word, so that "Sorting" is found where "sorted" was said.
+ * Tells whether a word in "ing" or "ed" is a form of a verb that a source has in another form: in
+ * "ing" or "ed" too, or plain right after a word such as "we" or "to". No other form counts, because
+ * "Bolt", "Banks" and "Parker" are names as well.
  *
- * @param word - The word.
+ * @param tokens - The tokens of the source.
+ * @param word - The word, which opens a sentence.
  */
-function stem(word: string): string {
-  return withoutOwner(word)
-    .toLowerCase()
-    .replace(/(?<=\p{L}{3})(?:ings?|ed|es|ers?|ly|s|e)$/u, '');
+function hasVerb(tokens: readonly Token[], word: string): boolean {
+  const wanted = verbsOf(word);
+  return (
+    wanted.length > 0 &&
+    tokens.some(({ kind, low, between }, at) => {
+      if (kind !== 'word') {
+        return false;
+      }
+      const isPlain = BEFORE_VERB.has(tokens[at - 1]?.low ?? '') && CLOSE.test(between);
+      return [...verbsOf(low), ...(isPlain ? [low, singular(low)] : [])].some((verb) =>
+        wanted.includes(verb),
+      );
+    })
+  );
+}
+
+/**
+ * Lists the verbs that a word in "ing" or "ed" can be a form of, as they are spelled: "shipping" is
+ * from "ship", "striping" from "stripe" and not from "strip".
+ *
+ * @param word - Any word.
+ * @returns The verbs, or none when the word has another ending.
+ */
+function verbsOf(word: string): string[] {
+  const low = word.toLowerCase();
+  const [, before = ''] = /^(\p{L}*[aeiouy]\p{L}*)(?:ing|ed)$/u.exec(low) ?? [];
+  if (before === '') {
+    return [];
+  }
+  if (/([^aeiou])\1$/.test(before)) {
+    return [before, before.slice(0, -1)];
+  }
+  if (/^[^aeiou]*[aeiou][^aeiouwxy]$/.test(before)) {
+    return [`${before}e`];
+  }
+  return low.endsWith('ied')
+    ? [`${before}e`, before.replace(/i$/, 'y')]
+    : [before, `${before}e`, before.replace(/y$/, 'ie')];
 }
 
 /** Tells whether a word looks like a plural. */
