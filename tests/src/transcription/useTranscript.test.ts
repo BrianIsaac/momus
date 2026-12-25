@@ -440,6 +440,54 @@ describe('when it was loud', () => {
     }
   });
 
+  /**
+   * Makes 50 ms of a tone of 100 Hz that dips under the level of a voice twice in every wave.
+   *
+   * @param from - When it begins, in milliseconds.
+   * @param to - When it ends.
+   * @param height - How high its samples are at most.
+   * @param around - How high the samples are that are heard before and after it.
+   */
+  function hum(from: number, to: number, height = 700, around = 0) {
+    const samples = new Int16Array(800).fill(around);
+    for (let at = from * 16; at < to * 16; at++) {
+      samples[at] = height * Math.sin((2 * Math.PI * (at - from * 16)) / 160);
+    }
+    const measured = burst();
+    new Int16Array(measured.pcm).set(samples);
+    const levelOf = (some: Int16Array) =>
+      Math.sqrt(some.reduce((sum, sample) => sum + (sample / 32_767) ** 2, 0) / some.length);
+    return {
+      pcm: measured.pcm,
+      level: levelOf(samples),
+      fineLevels: [0, 1, 2, 3, 4].map((part) =>
+        levelOf(samples.subarray(part * 160, (part + 1) * 160)),
+      ),
+    };
+  }
+
+  it.each([
+    ['a faint low tone, which begins and ends in a dip', 700, 0, 45],
+    ['a faint one in noise, which ends at its first dip', 700, 200, 47],
+    ['a loud one, which ends where it is less loud than a voice', 6_000, 0, 45],
+  ])('has the quiet before it, when it is %s', async (_, height, around, quietBefore) => {
+    const page = open();
+    await page.start();
+    await page.act(() => hear(hum(0, 25, height, around), hum(20, 50, height, around)));
+
+    const { loud } = page.now().readLoudness(0);
+    expect(loud).toHaveLength(2);
+    expect(loud[1]).toMatchObject({ quietBefore });
+  });
+
+  it('has the quiet before it from where a loud sound was last as loud as a voice, not from where it died away', async () => {
+    const page = open();
+    await page.start();
+    await page.act(() => hear(burst([0, 23], [23, 32, 200]), burst([20, 50])));
+
+    expect(page.now().readLoudness(0).loud[1]).toMatchObject({ from: 70, quietBefore: 47 });
+  });
+
   it('is said of all of a sound whose 10 ms are not known', async () => {
     const page = open();
     await page.start();
