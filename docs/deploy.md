@@ -362,7 +362,7 @@ alone and not the backend, and later pushes do not go live until it is undone
 - **An address with no dot in it gives the page.** One with a dot is a file, and a missing file is
   not found rather than answered with the page.
 - **Nothing is said about caching.** By Vercel's documented default a browser asks at each load whether
-  a file has changed; that was not seen on a live host. The face engine keeps its file names from one version to the next, so a longer rule could
-  pair an old half with a new one.
+  a file has changed; that was not seen on a live host. The face engine keeps its file names from one
+  version to the next, so a longer rule could pair an old half with a new one.
 - **Encryption** is not named either: Vercel sends `Strict-Transport-Security` by itself
   ([documentation](https://vercel.com/docs/cdn-security/encryption)).
