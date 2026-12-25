@@ -17,7 +17,6 @@ import {
   type FakeSpeech,
   fakeSpeech,
   type Limit,
-  type Sent,
 } from '../fixtures/speech/fakeSpeech';
 import { modules } from './modules';
 
@@ -398,14 +397,6 @@ describe('the voices of an interview under a limit on requests', () => {
   /** What one interview may send with the same key besides: the writing, the nudges and a feedback. */
   const OTHER_CALLS = 2 + JUDGE_CALLS_PER_ANSWER + 1;
 
-  /** Counts the requests with the key in the fullest minute. */
-  function countFullestMinute(sent: readonly Sent[]): number {
-    const times = sent.filter(({ headers }) => headers.has('Authorization')).map(({ at }) => at);
-    return Math.max(
-      ...times.map((from) => times.filter((at) => at >= from && at < from + 60_000).length),
-    );
-  }
-
   it.each(
     LIMITS.flatMap((limit) =>
       [3, 8, 12, 20, 40, 54].map((seconds) => ({ limit, window: limit.window, seconds })),
@@ -447,7 +438,7 @@ describe('the voices of an interview under a limit on requests', () => {
 
       expect(others).toEqual(Array(OTHER_CALLS).fill(true));
       expect(await readVoices()).toEqual(TEXTS.map(() => 'ready'));
-      expect(countFullestMinute(service.sent)).toBe(EXAMPLE_LIMIT.requests - OTHER_CALLS);
+      expect(service.countFullestMinute()).toBe(EXAMPLE_LIMIT.requests - OTHER_CALLS);
     },
   );
 

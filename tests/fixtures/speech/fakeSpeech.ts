@@ -30,11 +30,25 @@ export interface Limit {
   readonly requests: number;
   /** Whether the count begins again with each minute of the clock, or looks back over the last one. */
   readonly window: 'fixed' | 'sliding';
+  /** The seconds that a refused request is told to wait, or null when it is told nothing. */
+  readonly retryAfter: string | null;
 }
 
 /** The limit in an example of Hedra's reference. Whether a real key has it is not known. */
 export const EXAMPLE_LIMIT = { requests: 60, retryAfter: '30' } as const;
 const WINDOW_MS = 60_000;
+
+/** What a request is for. */
+export type Kind = 'submit' | 'status' | 'job' | 'file';
+
+/**
+ * Says what happens to a request in place of the usual: another reply, or the usual one so many
+ * milliseconds late. Nothing changes when it gives undefined.
+ *
+ * @param kind - What the request is for.
+ * @param afterMs - How long ago its job was asked for. For a file it is the latest job.
+ */
+export type Trouble = (kind: Kind, afterMs: number) => Response | number | undefined;
 
 /** A stand-in for Hedra's speech and for the store its files are fetched from. */
 export interface FakeSpeech {
@@ -46,10 +60,11 @@ export interface FakeSpeech {
   /** The texts that were given to be spoken, in order. */
   readonly spoken: () => string[];
   /** Puts something in place of the next replies to one kind of request, one for each. */
-  readonly interrupt: (
-    kind: 'submit' | 'status' | 'job' | 'file',
-    ...replies: (() => Response | Promise<Response>)[]
-  ) => void;
+  readonly interrupt: (kind: Kind, ...replies: (() => Response | Promise<Response>)[]) => void;
+  /** Has a rule look at every request that the limit lets through. */
+  readonly trouble: (rule: Trouble) => void;
+  /** Counts the requests with the key in the fullest minute, the refused ones too. */
+  readonly countFullestMinute: () => number;
 }
 
 const API = 'https://api.hedra.com/v3';
@@ -70,6 +85,7 @@ export function fakeSpeech(
   const jobs: { readonly course: Course; readonly askedAt: number; looks: number }[] = [];
   let counted: number[] = [];
   const waiting = new Map<string, (() => Response | Promise<Response>)[]>();
+  let rule: Trouble = () => undefined;
   const reply = (body: unknown, status = 200): Response =>
     new Response(JSON.stringify(body), { status });
 
@@ -88,7 +104,7 @@ export function fakeSpeech(
     return true;
   };
 
-  const answer = (kind: string, url: string, body: unknown): Response => {
+  const answer = (kind: Kind, url: string, body: unknown): Response => {
     if (kind === 'submit') {
       const text = (body as { input: { text: string } }).input.text;
       jobs.push({ course: courseOf(text), askedAt: Date.now(), looks: 0 });
@@ -138,6 +154,16 @@ export function fakeSpeech(
     interrupt: (kind, ...given) => {
       waiting.set(kind, [...(waiting.get(kind) ?? []), ...given]);
     },
+    trouble: (given) => {
+      rule = given;
+    },
+    countFullestMinute: () => {
+      const times = sent.filter(({ headers }) => headers.has('Authorization')).map(({ at }) => at);
+      return Math.max(
+        0,
+        ...times.map((from) => times.filter((at) => at >= from && at < from + WINDOW_MS).length),
+      );
+    },
     fetch: async (address, init) => {
       const url = String(address);
       const kind = readKind(url);
@@ -152,16 +178,44 @@ export function fakeSpeech(
         isOverLimit,
       });
       if (isOverLimit) {
-        const headers = { 'Retry-After': EXAMPLE_LIMIT.retryAfter };
         return new Response(JSON.stringify({ error: { code: 'RATE_LIMITED' } }), {
           status: 429,
-          headers,
+          ...(limit?.retryAfter && { headers: { 'Retry-After': limit.retryAfter } }),
         });
       }
       const instead = waiting.get(kind)?.shift();
-      return instead ? await instead() : answer(kind, url, body);
+      if (instead) {
+        return await instead();
+      }
+      const job = jobs[Number(/job_(\d+)/.exec(url)?.[1] ?? jobs.length) - 1];
+      const met = rule(kind, kind === 'submit' || !job ? 0 : Date.now() - job.askedAt);
+      if (met instanceof Response) {
+        return met;
+      }
+      const usual = answer(kind, url, body);
+      await arrive(met ?? 0, init?.signal);
+      return usual;
     },
   };
+}
+
+/**
+ * Lets a reply be on its way, unless whoever asked stops waiting for it.
+ *
+ * @param ms - How long it takes, in milliseconds.
+ * @param signal - Says when it is not waited for any more.
+ * @throws Error when it is not.
+ */
+async function arrive(ms: number, signal?: AbortSignal | null): Promise<void> {
+  if (ms > 0) {
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(resolve, ms);
+      signal?.addEventListener('abort', () => {
+        clearTimeout(timer);
+        reject(new Error('Aborted.'));
+      });
+    });
+  }
 }
 
 /**
@@ -169,7 +223,7 @@ export function fakeSpeech(
  *
  * @param url - The address.
  */
-function readKind(url: string): 'submit' | 'status' | 'job' | 'file' {
+function readKind(url: string): Kind {
   if (url === `${API}/models/elevenlabs-v3`) {
     return 'submit';
   }
