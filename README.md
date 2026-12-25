@@ -34,9 +34,6 @@ An interview needs a Convex deployment and keys for the services below.
 4. Set `DAILY_SPEND_CAP_CENTS` there too. Without it, momus makes no paid call.
 5. Run `pnpm dev`.
 
-The screens where a question is asked, answered and reviewed are still being joined up. Until then
-they say that they are not built yet. The sample shows how they will work.
-
 ## What it sends where
 
 | What | Where | Why |

@@ -80,6 +80,10 @@ it('says in the words of the consent screen what goes to the model, and who serv
   expect(README).toContain('\n| The page | Served by Vercel | |\n');
 });
 
+it('says of no screen that it is still to be built', () => {
+  expect(README).not.toMatch(/not built yet|joined up/);
+});
+
 it('holds no path of a computer, no address of mail and no key', () => {
   expect(README).not.toMatch(/\/(?:home|Users|data|tmp)\/|[\w.]+@[\w-]+\.\w|\b(?:sk|pk|fc)-\w/);
   expect(README).not.toMatch(/confiden|\p{Extended_Pictographic}|[\u2013\u2014]/iu);
