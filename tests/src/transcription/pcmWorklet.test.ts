@@ -122,10 +122,9 @@ describe('the worklet', () => {
   it('reports how loud each 10 ms of them was as well, which together are as loud as the 50', () => {
     const frames = play(16_000, 0.3, (time) => (time < 0.12 ? 0 : tone(400, 0.2)(time)));
 
-    // The filter takes in one more millisecond of sound before it can say what the last sample is.
-    expect(frames).toHaveLength(5);
+    expect(frames).toHaveLength(6);
     const fine = frames.flatMap(({ fineLevels = [] }) => fineLevels);
-    expect(fine).toHaveLength(25);
+    expect(fine).toHaveLength(30);
     for (const level of fine.slice(0, 11)) {
       expect(level).toBe(0);
     }
