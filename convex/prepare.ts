@@ -1,5 +1,5 @@
 import { ConvexError, v } from 'convex/values';
-import { type NewQuestion, parseQuestions, UnreadableReply } from '../shared/questions/parse';
+import { parseQuestions, type NewQuestion, UnreadableReply } from '../shared/questions/parse';
 import {
   buildInstructions,
   MAX_POST_LENGTH,
