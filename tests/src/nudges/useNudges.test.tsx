@@ -929,6 +929,24 @@ describe('the known limits of the silence', () => {
     }
   });
 
+  it('are that a voice that begins 1300 ms after the last word, while the judge still thinks, gets a nudge over it', async () => {
+    const { delayMs } = await hearNoises([{ from: 1_300, to: 2_300 }], { takesMs: 1_250 });
+
+    expect(delayMs).toBe(1_850);
+  });
+
+  it('are that a word is a click when all but 100 ms of it are far less loud', async () => {
+    const page = await openPage();
+    await page.start();
+    await page.play({ words: LONG, until: STALL + 900 });
+    for (const level of [0.02, LOUDNESS, LOUDNESS, 0.02]) {
+      await page.hear(level);
+    }
+    await page.play({ words: LONG, until: STALL + 2_500 });
+
+    expect(listShown(page).map(([kind]) => kind)).toEqual(['missing_own_part']);
+  });
+
   it('are that two sounds of 20 ms, 100 ms apart, can be heard as one of 150 ms, which is a voice', async () => {
     const lost: number[] = [];
     for (const start of STARTS) {
@@ -1012,6 +1030,66 @@ describe('a transcriber that is behind', () => {
 
     expect(page.transcript().phase).toBe('reconnecting');
     expect(page.seen()).toBe(OWN_PART);
+  });
+});
+
+describe('a reply that comes while the transcriber is behind', () => {
+  /**
+   * Plays an answer with three long pauses. In the second the judge is asked, and while it thinks the
+   * person speaks on for three seconds without a word of it being written down, so the second reply
+   * comes while the transcriber is behind. The third reply quotes nothing.
+   *
+   * @param first - What the first reply says.
+   * @param isQuoting - Whether the second reply quotes the own part.
+   */
+  async function playBehind(first: 'nothing' | 'a failure', isQuoting: boolean) {
+    const page = await openPage();
+    const behindBy: number[] = [];
+    let calls = 0;
+    backend['nudges:judge'] = async ({ heard }) => {
+      calls++;
+      if (calls !== 2) {
+        await wait(400);
+        if (calls === 1 && first === 'a failure') {
+          throw new Error('No network.');
+        }
+        return NOTHING;
+      }
+      await wait(2_800);
+      behindBy.push(page.transcript().readTiming().unheardMs);
+      const quote = String(heard).split(' ').slice(0, 6).join(' ');
+      return isQuoting ? { ...NOTHING, ownPart: quote } : NOTHING;
+    };
+    await page.start();
+    const words = talk([600, 44_000], [48_000, 70_000], [70_700, 74_000]);
+    const secondAt = words.filter(({ end }) => end <= 70_000).length;
+    const deliveries = planDeliveries(words.slice(0, secondAt));
+    await page.play({
+      words,
+      until: 79_000,
+      deliveries: [...deliveries, { at: 74_100, count: words.length }],
+    });
+
+    expect(behindBy).toHaveLength(1);
+    expect(behindBy[0]).toBeGreaterThan(2_000);
+    expect(page.account().counts).toMatchObject({ quotesNotFound: 0, timeout: 0 });
+    return { kinds: listShown(page).map(([kind]) => kind), calls: page.account().counts.calls };
+  }
+
+  it('is believed: a quote of the own part lets the nudge for an example come, once that for the own part was shown', async () => {
+    expect(await playBehind('nothing', true)).toEqual({
+      kinds: ['missing_own_part', 'missing_specifics'],
+      calls: 3,
+    });
+  });
+
+  it('brings no second nudge when it quotes nothing', async () => {
+    expect(await playBehind('nothing', false)).toEqual({ kinds: ['missing_own_part'], calls: 3 });
+  });
+
+  it('is believed: a quote of the own part silences the nudge for it, which comes without the quote', async () => {
+    expect((await playBehind('a failure', true)).kinds).toEqual(['missing_specifics']);
+    expect((await playBehind('a failure', false)).kinds).toEqual(['missing_own_part']);
   });
 });
 
@@ -1457,6 +1535,80 @@ describe('useNudges without a backend', () => {
     unmount();
     return { nudge, account, judge };
   }
+
+  /**
+   * Hears the long answer and one noise after it, while something is late from 880 to 1,130 ms after it.
+   *
+   * @param from - When the noise begins, from the end of the last word.
+   * @param lasts - How long the noise lasts.
+   * @param late - What is late: the page, which then looks at nothing, or the sounds, which then come
+   *   all at once.
+   * @returns How many nudges were shown.
+   */
+  async function hearLate(
+    from: number,
+    lasts: number,
+    late: 'nothing' | 'the page' | 'the sounds',
+  ) {
+    const startedAt = performance.now();
+    const noise = { from: STALL + from, to: STALL + from + lasts };
+    const loud = [...LONG.map(({ start, end }) => ({ from: start, to: end })), noise];
+    const stopsAt = STALL + 880;
+    const readTiming: HeardAnswer['readTiming'] = () => {
+      const time = performance.now() - startedAt;
+      const isLate = late !== 'nothing' && time >= stopsAt && time < stopsAt + 250;
+      const heardTo = Math.floor((isLate ? stopsAt : time) / SOUND_MS) * SOUND_MS;
+      let voiceTo = heardTo;
+      while (voiceTo > 0 && levelAt(loud, voiceTo - SOUND_MS) < 0.01) {
+        voiceTo -= SOUND_MS;
+      }
+      return {
+        now: isLate && late === 'the page' ? stopsAt : time,
+        level: levelAt(loud, heardTo - SOUND_MS),
+        lastVoiceAt: voiceTo > 0 ? voiceTo : null,
+        delayMs: 0,
+        unheardMs: 0,
+      };
+    };
+    const labels = { words: LONG, said: { ownPart: null, specifics: null, result: null } };
+    const judge: AnswerJudge = {
+      ...scriptedJudge(labels, { takesMs: 300 }),
+      isReady: true,
+      why: null,
+      begin: vi.fn(),
+      end: vi.fn(),
+    };
+    const { result, unmount } = renderHook(() =>
+      useNudges({
+        heard: { phase: 'listening', words: LONG, readTiming },
+        question: { text: 'A question', asks: ALL_PARTS },
+        newJudge: () => judge,
+      }),
+    );
+    await act(() => vi.advanceTimersByTimeAsync(STALL));
+    for (let passed = 0; passed < 2_500; passed += SOUND_MS) {
+      await act(() => vi.advanceTimersByTimeAsync(SOUND_MS));
+    }
+    const { shown } = result.current.account;
+    unmount();
+    return shown.length;
+  }
+
+  it.each([
+    ['nothing', 900, 50, 1],
+    ['nothing', 1_050, 50, 1],
+    ['nothing', 900, 200, 0],
+    ['the page', 900, 50, 1],
+    ['the page', 1_050, 50, 0],
+    ['the page', 900, 200, 0],
+    ['the sounds', 900, 50, 1],
+    ['the sounds', 900, 200, 1],
+  ] as const)(
+    'has a known limit: with %s late for 250 ms, a sound %i ms after the last word that lasts %i ms leaves room for %i nudge',
+    async (late, from, lasts, count) => {
+      expect(await hearLate(from, lasts, late)).toBe(count);
+    },
+  );
 
   it('shows a nudge with a scripted judge, and calls nobody', async () => {
     const { nudge, judge } = await playAlone();
