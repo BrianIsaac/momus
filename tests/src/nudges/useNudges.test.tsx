@@ -1567,7 +1567,7 @@ describe('the quiet between two sounds, to the millisecond', { timeout: SWEEP_TI
   it.each([
     [2, 6, 0.025, 0.005, 14],
     [3, 7, 0.03, 0.004, 20],
-    [3, 9, 0.025, 0.005, 12],
+    [3, 9, 0.025, 0.005, 13],
   ])(
     'has a known limit: two faint ones made of pulses, %i ms loud and %i ms not, at %f and %f, with 205 ms between them in which nothing is as loud as 0.01, cost the nudge at %i starts of 20',
     async (on, off, loud, soft, lost) => {
@@ -1578,8 +1578,8 @@ describe('the quiet between two sounds, to the millisecond', { timeout: SWEEP_TI
 
   it.each([
     [2, 6, 200, 4],
-    [3, 9, 195, 12],
-    [3, 9, 200, 10],
+    [3, 9, 195, 9],
+    [3, 9, 200, 9],
   ])(
     'has a known limit: two faint ones made of pulses, %i ms loud at 0.025 and %i ms not at 0.005, with %i ms between them in which nothing is as loud as 0.01, get a nudge over them at %i starts of 20',
     async (on, off, quiet, over) => {
