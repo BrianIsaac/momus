@@ -1248,10 +1248,11 @@ describe('a reload in the middle', () => {
   }
 
   it.each([
-    ['is asked', async () => {}],
-    ['is being answered', () => startAnswer()],
+    ['is asked', '', async () => {}],
+    ['is being answered', ' No answer to this question is saved.', () => startAnswer()],
     [
       'is reviewed',
+      ' Your answer to this question is saved.',
       async () => {
         await startAnswer();
         await say('I led it.', 2_000);
@@ -1260,7 +1261,7 @@ describe('a reload in the middle', () => {
     ],
   ])(
     'opens nothing while the first question %s, until the person has said yes again',
-    async (_when, go) => {
+    async (_when, standing, go) => {
       await startInterview({ camera: true });
       await press('Go on to the question');
       await go();
@@ -1272,11 +1273,7 @@ describe('a reload in the middle', () => {
 
       expect(readPage()).toContain(TOLD);
       expect(readPage()).toContain('The interview is still here.');
-      expect(readPage()).not.toContain('Your answer to this question is saved.');
-      expect(readPage()).not.toContain('What you had said to this question is lost.');
-      expect(readPage().includes('No answer to this question is saved.')).toBe(
-        _when === 'is being answered',
-      );
+      expect(readStanding()).toBe(`The interview is still here.${standing}`);
       expect(send).not.toHaveBeenCalled();
       expectNothingOpened();
       await press('Go on');
@@ -1479,6 +1476,81 @@ describe('a reload in the middle', () => {
       'The interview is still here. Your answer to this question is saved.',
     );
     expect(await readSaved()).toBe('I led it.');
+  });
+
+  it.each([
+    ['second', 'done'],
+    ['third', 'finished'],
+  ])(
+    'still says what became of the answer when a stop fails at its %s step, and after one more reload',
+    async (_which, refused) => {
+      await startInterview();
+      await sayOnly();
+      await reload();
+      expect(readStanding()).toContain('What you had said to this question is lost.');
+      refuseStep(refused);
+      await press('Stop the interview');
+
+      const none = 'The interview is still here. No answer to this question is saved.';
+      expect(readPage()).toContain('Something went wrong. Try again.');
+      expect(readStanding()).toBe(none);
+      await reload();
+      expect(readStanding()).toBe(none);
+    },
+  );
+
+  it.each(['done', 'finished'])(
+    'says of an answer that is reviewed that it is saved, also when the step "%s" of a stop fails',
+    async (refused) => {
+      const saved = 'The interview is still here. Your answer to this question is saved.';
+      await startInterview();
+      await sayOnly();
+      await finishAnswer();
+      await reload();
+      expect(readStanding()).toBe(saved);
+      refuseStep(refused);
+      await press('Stop the interview');
+
+      expect(readPage()).toContain('Something went wrong. Try again.');
+      expect(readStanding()).toBe(saved);
+      await reload();
+      expect(readStanding()).toBe(saved);
+    },
+  );
+
+  it('says on the review of a question that was passed that no answer is saved', async () => {
+    await startInterview();
+    await startAnswer();
+    await finishAnswer();
+    await press('Go on without an answer');
+    expect(readTitle()).toBe('Review');
+    await reload();
+
+    expect(readStanding()).toBe(
+      'The interview is still here. No answer to this question is saved.',
+    );
+  });
+
+  it('says that no answer is saved once a stop from the question itself has failed', async () => {
+    await startInterview();
+    await reload();
+    expect(readStanding()).toBe('The interview is still here.');
+    refuseStep('reviewing');
+    await press('Stop the interview');
+
+    expect(readStanding()).toBe(
+      'The interview is still here. No answer to this question is saved.',
+    );
+  });
+
+  it('says nothing of the answer before when the next question is only asked', async () => {
+    await startInterview();
+    await sayOnly();
+    await finishAnswer();
+    await press('Next question');
+    await reload();
+
+    expect(readStanding()).toBe('The interview is still here.');
   });
 
   it('says nothing of words that were lost in another interview of the tab', async () => {

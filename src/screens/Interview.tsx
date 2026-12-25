@@ -115,6 +115,8 @@ export function Agreed({
  *
  * A question that is at `answering` as this comes up was being answered when the page was loaded again.
  * If words were heard, they are lost, unless they were saved and only the step after that had failed.
+ * Past the answer it says only whether one is saved. That is read for as long as this asks again, because
+ * a stop that fails on its way leaves the person here with the next screen.
  *
  * @param props.children - Draws the screen, given the secret of the session.
  */
@@ -125,16 +127,17 @@ function Gate({
   const { secret, state } = screen;
   const { answers, isEnding } = useTabRecord(secret);
   const questions = useQuery(api.questions.list, { secret });
-  const [wasAnswering] = useState(state.step === 'answering');
-  const begun = useQuery(
-    api.answers.get,
-    wasAnswering ? { secret, question: state.question } : 'skip',
-  );
-  const [wasSpoken] = useState(readSpoken);
-  const said = begun && (begun.transcript !== '' ? 'saved' : wasSpoken ? 'lost' : 'none');
   const [place, setPlace] = useState<'told' | 'consent' | 'sample' | 'agreed'>(() =>
     readConsent().microphone ? 'agreed' : 'told',
   );
+  const [wasAnswering] = useState(state.step === 'answering');
+  const begun = useQuery(
+    api.answers.get,
+    wasAnswering || place !== 'agreed' ? { secret, question: state.question } : 'skip',
+  );
+  const [wasSpoken] = useState(readSpoken);
+  const isLost = wasAnswering && wasSpoken;
+  const said = begun && (begun.transcript !== '' ? 'saved' : isLost ? 'lost' : 'none');
   useFocusOnHeading(place);
   useEffect(() => {
     if (state.step !== 'answering') {
@@ -209,8 +212,8 @@ function Recall({
  * What a person sees after a reload in the middle of the interview, before anything is opened. A name
  * that is given here is kept until another one is given, also when the box is left empty.
  *
- * @param props.said - What became of an answer that was being given: whether it was saved, and if not,
- *   whether words of it were heard. Null when the question was not at its answer.
+ * @param props.said - What became of the answer to the question in hand: whether it was saved, and if
+ *   not, whether words of it were heard. Null when none has been started.
  * @param props.onGoOn - Called when the person wants to be asked for consent again.
  */
 function AskAgain({
