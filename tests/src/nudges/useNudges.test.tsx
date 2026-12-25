@@ -2081,13 +2081,14 @@ describe('useNudges without a backend', () => {
    *   all at once.
    * @param options.isFine - Whether it is known to 10 ms when it was loud. The sample does not know it.
    * @param options.lateFrom - When something begins to be late, from the end of the last word.
+   * @param options.behindMs - How long after its end every sound comes.
    * @returns How many nudges were shown.
    */
   async function hearLate(
     from: number,
     lasts: number,
     late: 'nothing' | 'the page' | 'the sounds',
-    { isFine = true, lateFrom = 880 } = {},
+    { isFine = true, lateFrom = 880, behindMs = 0 } = {},
   ) {
     const startedAt = performance.now();
     const noise = { from: STALL + from, to: STALL + from + lasts };
@@ -2100,7 +2101,7 @@ describe('useNudges without a backend', () => {
     const look = () => {
       const time = performance.now() - startedAt;
       const isLate = late !== 'nothing' && time >= stopsAt && time < stopsAt + 250;
-      const heardTo = Math.floor((isLate ? stopsAt : time) / SOUND_MS) * SOUND_MS;
+      const heardTo = Math.floor(((isLate ? stopsAt : time) - behindMs) / SOUND_MS) * SOUND_MS;
       return { time, isLate, heardTo };
     };
     const readLoudness = (since: number) => {
@@ -2177,6 +2178,18 @@ describe('useNudges without a backend', () => {
     expect(await hearLate(1_110, 200, 'the sounds', { lateFrom: 1_080 })).toBe(0);
     expect(await hearLate(1_110, 50, 'the sounds', { lateFrom: 1_080 })).toBe(1);
   });
+
+  it.each([
+    [10, 50, 1],
+    [30, 50, 1],
+    [10, 200, 0],
+    [30, 200, 0],
+  ])(
+    'hears every sound that comes %i ms after its end also when it is told of no 10 ms: one that lasts %i ms leaves room for %i nudge',
+    async (behindMs, lasts, count) => {
+      expect(await hearLate(900, lasts, 'nothing', { isFine: false, behindMs })).toBe(count);
+    },
+  );
 
   it.each([
     ['nothing', 900, 50, 1],
