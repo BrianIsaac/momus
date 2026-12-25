@@ -340,7 +340,7 @@ const BEFORE_VERB = words(`
 const ORDINARY_VERBS = words('back clear let like please start');
 /** Words that can stand where a verb does, as in "to hard code" and "painted it brown", and are none. */
 const NO_VERBS = words(`
-  him big black blue bold brave brief bright broad brown cheap cold dark deep fair fast full gold great
+  him home big black blue bold brave brief bright broad brown cheap cold dark deep fair fast full gold great
   green grey hard harsh high hot huge keen kind large late long loud low mad mild new nice odd old pale
   pink plain poor proud pure purple quick rare raw real red rich sad safe sharp short sick silver small
   soft sole sour strange strong sweet swift tall thick tight tiny tough vast weak white wide wild wise
@@ -1488,7 +1488,7 @@ function withoutOwner(word: string): string {
 
 /**
  * Tells whether a word in "ing" or "ed" is a form of a verb that a source has in another form: in
- * "ing" or "ed" too, or plain where `isPlainVerb` takes it for one. No other form counts, because
+ * "ing" or "ed" too, or plain where `plainVerbsAt` takes it for one. No other form counts, because
  * "Bolt", "Banks" and "Parker" are names as well.
  *
  * @param tokens - The tokens of the source.
@@ -1502,36 +1502,39 @@ function hasVerb(tokens: readonly Token[], word: string): boolean {
       if (kind !== 'word') {
         return false;
       }
-      const plain = isPlainVerb(tokens, at) ? [low, singular(low)] : [];
-      return [...verbsOf(low), ...plain].some((verb) => wanted.includes(verb));
+      return [...verbsOf(low), ...plainVerbsAt(tokens, at)].some((verb) => wanted.includes(verb));
     })
   );
 }
 
 /**
- * Tells whether a word of a source stands where a verb does and can be one: in small letters, right
- * after a word such as "we" or "to", with no hyphen after it, and not on a list of words that are none.
+ * Lists the verbs that a word of a source can be in its plain form. It has to stand where a verb does:
+ * in small letters, right after a word such as "we" or "to", with no hyphen after it. An "s" is taken
+ * from it only where a verb has one, as in "she ships" and not in "to clients".
  *
  * @param tokens - The tokens of the source.
  * @param at - The place of the word.
+ * @returns The verbs, or none when it stands elsewhere or is on a list of words that are no verbs.
  */
-function isPlainVerb(tokens: readonly Token[], at: number): boolean {
+function plainVerbsAt(tokens: readonly Token[], at: number): string[] {
   const [earlier, before, word, next] = [at - 2, at - 1, at, at + 1].map((place) => tokens[place]);
   if (!before || !word || !BEFORE_VERB.has(before.low) || !CLOSE.test(word.between)) {
-    return false;
+    return [];
   }
   const isDoer =
     !/^(?:it|you)$/.test(before.low) ||
     !CLOSE.test(before.between) ||
     !earlier ||
     BEFORE_DOER.has(earlier.low);
-  const isNone = [word.low, singular(word.low)].some(
-    (low) =>
-      NO_VERBS.has(low) || BEFORE_VERB.has(low) || (ORDINARY.has(low) && !ORDINARY_VERBS.has(low)),
-  );
-  return (
-    isDoer && !isNone && !/\p{Lu}/u.test(word.text) && !/^[-\u2010\u2011]/.test(next?.between ?? '')
-  );
+  const { low } = word;
+  const isNone =
+    [NO_VERBS, BEFORE_VERB, UNITS, TENS].some((list) => list.has(low)) ||
+    (ORDINARY.has(low) && !ORDINARY_VERBS.has(low));
+  const isWritten = !/\p{Lu}/u.test(word.text) && !/^[-\u2010\u2011]/.test(next?.between ?? '');
+  if (!isDoer || isNone || !isWritten) {
+    return [];
+  }
+  return /^(?:he|she|it|who)$/.test(before.low) ? [low, singular(low)] : [low];
 }
 
 /**
