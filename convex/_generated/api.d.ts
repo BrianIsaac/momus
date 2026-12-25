@@ -23,6 +23,7 @@ import type * as lib_owner from "../lib/owner.js";
 import type * as lib_paidCall from "../lib/paidCall.js";
 import type * as lib_redacted from "../lib/redacted.js";
 import type * as lib_report from "../lib/report.js";
+import type * as nudges from "../nudges.js";
 import type * as prepare from "../prepare.js";
 import type * as questions from "../questions.js";
 import type * as retention from "../retention.js";
@@ -49,6 +50,7 @@ declare const fullApi: ApiFromModules<{
   "lib/paidCall": typeof lib_paidCall;
   "lib/redacted": typeof lib_redacted;
   "lib/report": typeof lib_report;
+  nudges: typeof nudges;
   prepare: typeof prepare;
   questions: typeof questions;
   retention: typeof retention;

@@ -119,6 +119,34 @@ describe('the worklet', () => {
     expect(levels[3]).toBeCloseTo(0.2 / Math.SQRT2, 2);
   });
 
+  it('reports how loud each 10 ms of them was as well, which together are as loud as the 50', () => {
+    const frames = play(16_000, 0.3, (time) => (time < 0.12 ? 0 : tone(400, 0.2)(time)));
+
+    expect(frames).toHaveLength(6);
+    const fine = frames.flatMap(({ fineLevels = [] }) => fineLevels);
+    expect(fine).toHaveLength(30);
+    for (const level of fine.slice(0, 11)) {
+      expect(level).toBe(0);
+    }
+    for (const level of fine.slice(13)) {
+      expect(level).toBeCloseTo(0.2 / Math.SQRT2, 2);
+    }
+    for (const { level, fineLevels = [] } of frames) {
+      const squares = fineLevels.reduce((sum, part) => sum + part * part, 0);
+      expect(Math.sqrt(squares / 5)).toBeCloseTo(level, 10);
+    }
+  });
+
+  it.each([16_000, 44_100, 48_000, 96_000])(
+    'reports 20 times and 100 levels of 10 ms in a second, at %i samples a second',
+    (rate) => {
+      const frames = play(rate, 10.01, tone(440, 0.5));
+
+      expect(frames).toHaveLength(200);
+      expect(frames.flatMap(({ fineLevels = [] }) => fineLevels)).toHaveLength(1_000);
+    },
+  );
+
   it('keeps to the range of PCM when the sound is too loud', () => {
     const samples = samplesOf(play(16_000, 0.2, (time) => (time < 0.1 ? 3 : -3)));
 
