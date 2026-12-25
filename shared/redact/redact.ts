@@ -120,24 +120,42 @@ const BEFORE_ACCENT = new RegExp(
 const BLANK = /[\p{Zs}\u2800]/gu;
 /** Stands for a character that is not drawn while the copies of a text are made. */
 const PARTER = '\u2060';
-/** The first and the last of such characters inside a stretch without blanks. */
+/** One with something drawn on either side of it. Any other says no more than the blank beside it. */
+const BETWEEN = new RegExp(`(?<=[^\\s${PARTER}])${PARTER}+(?=[^\\s${PARTER}])`, 'gu');
+/** One that parts an address of mail that is complete from a sentence that starts right after it. */
+const AFTER_ADDRESS = new RegExp(
+  `(?<=\\.\\p{Ll}{2,24})${PARTER}+(?=\\p{Lu})(?!\\S{0,64}(?:[@/]|\\.\\p{L}))`,
+  'gu',
+);
+/** The first and the last of them inside a stretch without blanks. */
 const FIRST_PARTER = `(?<=(?<!\\S)${PARTER}*[^\\s${PARTER}]+)${PARTER}+(?=[^\\s${PARTER}])`;
 const LAST_PARTER = `(?<=[^\\s${PARTER}])${PARTER}+(?=[^\\s${PARTER}]+${PARTER}*(?!\\S))`;
+const ENDS: readonly RegExp[] = [FIRST_PARTER, LAST_PARTER, `${FIRST_PARTER}|${LAST_PARTER}`].map(
+  (parting) => new RegExp(parting, 'gu'),
+);
+/** For how many of such characters in a row every choice between a blank and nothing is read. */
+const NEIGHBOURS = 4;
+/** How far apart two of them are at most that are read as blanks, with all between them as nothing. */
+const FARTHEST = 6;
 /**
- * Which of such characters part what is beside them, and are read as blanks. All others are read as
- * nothing, so that a number they stand in is one number. No one way is right for every text, so what
- * is found in any of them is taken.
+ * Which of such characters are read as blanks, by their place among them. All others are read as
+ * nothing, so that a number they stand in is one number.
+ *
+ * A detail needs the right choice for the few that stand in it and beside it, whatever is chosen for
+ * those further off. So each choice for a few neighbours is made again and again along the text, and
+ * what is found in any of the copies is taken. There are as many copies for a text with thousands of
+ * them as for one with ten.
  */
-const READINGS: readonly RegExp[] = [
-  // An address of mail that is complete, and a sentence that starts right after it.
-  String.raw`(?<=\.\p{L}{2,24})${PARTER}+(?=\p{Lu})(?!\S{0,64}(?:[@/]|\.\p{L}))`,
-  // A word and a number, a number and a word, and a word and a name.
-  String.raw`(?<=\p{L})${PARTER}+(?=[\d(+])|(?<=\d)${PARTER}+(?=\p{L})|(?<=\p{Ll})${PARTER}+(?=\p{Lu})`,
-  FIRST_PARTER,
-  LAST_PARTER,
-  `${FIRST_PARTER}|${LAST_PARTER}`,
-  `${PARTER}+`,
-].map((parting) => new RegExp(parting, 'gu'));
+const CHOICES: readonly ((place: number) => boolean)[] = [
+  ...Array.from(
+    { length: 2 ** NEIGHBOURS },
+    (_, choice) => (place: number) => ((choice >> (place % NEIGHBOURS)) & 1) === 1,
+  ),
+  ...Array.from({ length: FARTHEST - NEIGHBOURS }, (_, more) => NEIGHBOURS + 1 + more).flatMap(
+    (apart) =>
+      Array.from({ length: apart }, (_, first) => (place: number) => place % apart === first),
+  ),
+];
 
 /** A few spaces. Never a line break, because a name does not run on to the next line. */
 const S = '[ \\t\\u00a0]{1,5}';
@@ -199,8 +217,14 @@ function withAccents(letter: string): string {
   return accented === undefined ? letter : `[${plain}${accented}]`;
 }
 
+/** The words of a list by their letters: each letter leads to what may follow it. */
+interface Letters extends Map<string, Letters> {}
+
 /**
- * Turns a list of words into a pattern that matches one of them.
+ * Turns a list of words into a pattern that matches one of them, for as long as no letter follows.
+ *
+ * The words are put together letter by letter, so that a word that none of them begins like is given
+ * up at its first letter and not compared with every one of them.
  *
  * @param list - Words with white space between them, in small letters.
  * @param form - `capital` for a capital first letter only, `either` for that or small letters. Words
@@ -212,16 +236,24 @@ function oneOf(
   form: 'capital' | 'either',
   spell = (letter: string): string => letter,
 ): string {
-  const words = list.trim().split(/\s+/);
-  return `(?:${words
-    .map((word) => {
-      const [first = '', ...rest] = word;
-      const capital = spell(first.toUpperCase());
-      return (
-        (form === 'capital' ? capital : `(?:${spell(first)}|${capital})`) + rest.map(spell).join('')
-      );
-    })
-    .join('|')})`;
+  const words: Letters = new Map();
+  for (const word of list.trim().split(/\s+/)) {
+    let place = words;
+    for (const letter of `${word} `) {
+      const next: Letters = place.get(letter) ?? new Map();
+      place.set(letter, next);
+      place = next;
+    }
+  }
+  const spellRest = (letters: Letters): string =>
+    letters.size === 1 && letters.has(' ')
+      ? ''
+      : `(?:${Array.from(letters, ([letter, rest]) => (letter === ' ' ? '' : spell(letter) + spellRest(rest))).join('|')})`;
+  const start = form === 'capital' ? '(?=\\p{Lu})' : '';
+  return `${start}(?:${Array.from(words, ([first, rest]) => {
+    const capital = spell(first.toUpperCase());
+    return (form === 'capital' ? capital : `(?:${spell(first)}|${capital})`) + spellRest(rest);
+  }).join('|')})`;
 }
 
 /** A word with a capital, or in a script that has none, that could be a name. */
@@ -551,6 +583,8 @@ const COUNTS = new RegExp(
 const PHONE_GROUPS = new Set(
   '3-3-4 1-3-3-4 2-3-3-4 5-5 2-5-5 2-4-4 3-4-4 2-4-3-3 2-4-6'.split(' '),
 );
+/** How many groups the longest of them has. */
+const MOST_GROUPS = 4;
 
 /** One group of digits in a run, with what stands before it in the run. */
 interface Digits {
@@ -734,9 +768,11 @@ export function settle(
 function readingsOf(text: string): readonly Reading[] {
   // Whatever is replaced keeps its length, so that every place stays the same.
   const marked = text.replace(BLANK, ' ').replace(UNSEEN, (unseen) => PARTER.repeat(unseen.length));
-  const copies = marked.includes(PARTER)
-    ? READINGS.map((parting) => marked.replace(parting, (run) => ' '.repeat(run.length)))
-    : [marked];
+  const parted = readAsBlanks(marked, AFTER_ADDRESS);
+  const copies = [
+    ...CHOICES.map((isBlank) => readAsBlanks(parted, BETWEEN, isBlank)),
+    ...ENDS.map((ends) => readAsBlanks(parted, ends)),
+  ];
   return Array.from(new Set(copies), (copy) => {
     const places: number[] = [];
     for (let place = 0; place < copy.length; place += 1) {
@@ -745,6 +781,25 @@ function readingsOf(text: string): readonly Reading[] {
       }
     }
     return { text: copy.replaceAll(PARTER, ''), places };
+  });
+}
+
+/**
+ * Puts blanks in the place of some characters that are not drawn.
+ *
+ * @param text - A copy of the text, with `PARTER` for each of them.
+ * @param which - Which of them are looked at.
+ * @param isBlank - Says for each, by its place among those, whether it is read as a blank.
+ */
+function readAsBlanks(
+  text: string,
+  which: RegExp,
+  isBlank: (place: number) => boolean = () => true,
+): string {
+  let place = -1;
+  return text.replace(which, (run) => {
+    place += 1;
+    return isBlank(place) ? ' '.repeat(run.length) : run;
   });
 }
 
@@ -1062,13 +1117,16 @@ function countSpoken(run: string): number {
  */
 function findNumbers(run: string, at: number, text: string): Cut[] {
   const before = text.slice(Math.max(0, at - 80), at);
-  if (run.replace(/\D/g, '').length < MIN_DIGITS || THING.test(before)) {
+  if (run.replace(/\D/g, '').length < MIN_DIGITS) {
     return [];
   }
   const groups = Array.from(run.matchAll(/(\D*)(\d+)/g), ([, gap = '', digits = '']) => ({
     gap,
     digits,
   }));
+  if (THING.test(before)) {
+    return findAfterThing(groups, at);
+  }
   const marked = readWords(before, text.slice(at + run.length, at + run.length + 80), groups);
   if (isMachine(groups) || (marked !== 'contact' && isThousands(groups))) {
     return [];
@@ -1090,6 +1148,28 @@ function findNumbers(run: string, at: number, text: string): Cut[] {
     start += count;
   }
   return cuts;
+}
+
+/**
+ * Finds a telephone number that stands after the number of a thing, as in "room 5 9123 4567". It has to
+ * be all that is left of the run, because the number of a thing may be in groups as well.
+ *
+ * @param groups - The run, which starts with the number of the thing.
+ * @param at - Where the run starts.
+ */
+function findAfterThing(groups: readonly Digits[], at: number): Cut[] {
+  const [first, second] = groups;
+  if (!first || !second || !/^[ \u00a0]/.test(second.gap)) {
+    return [];
+  }
+  if (countTaken(groups, 1, 'nothing') < groups.length - 1) {
+    return [];
+  }
+  const ended = at + first.gap.length + first.digits.length;
+  const end = groups
+    .slice(1)
+    .reduce((sum, { gap, digits }) => sum + gap.length + digits.length, ended);
+  return [{ start: ended + second.gap.search(/[^ \u00a0]|$/), end, mark: CONTACT_MARK }];
 }
 
 /**
@@ -1135,8 +1215,11 @@ function countTaken(groups: readonly Digits[], start: number, marked: Marked): n
     }
     upToMost += 1;
   }
-  for (let count = upToMost; count > 0; count -= 1) {
+  let left =
+    total > MAX_DIGITS + 2 ? total - (groups[start + upToMost]?.digits.length ?? 0) : total;
+  for (let count = upToMost; count > 0 && left >= MIN_DIGITS; count -= 1) {
     const some = groups.slice(start, start + count);
+    left -= groups[start + count - 1]?.digits.length ?? 0;
     const looksRight =
       marked === 'figure'
         ? hasOwnSign(some)
@@ -1155,16 +1238,29 @@ function joinDigits(groups: readonly Digits[]): string {
   return groups.map(({ digits }) => digits).join('');
 }
 
+/** Writes how many digits each group has, as in "3-3-4", or nothing for more groups than a number has. */
+function sayLengths(groups: readonly Digits[]): string {
+  return groups.length > MOST_GROUPS ? '' : groups.map(({ digits }) => digits.length).join('-');
+}
+
 /** Tells a number written as only a telephone or social security number is, whatever is around it. */
 function hasOwnSign(groups: readonly Digits[]): boolean {
   const [first] = groups;
-  const all = joinDigits(groups);
-  const lengths = groups.map(({ digits }) => digits.length).join('-');
+  if (first?.gap.includes('+') === true) {
+    const { length } = joinDigits(groups);
+    if (length >= 8 && length <= MAX_DIGITS) {
+      return true;
+    }
+  }
+  if (
+    (first?.digits.length ?? 0) > 1 &&
+    /^(?:00[1-9]\d{7,14}|0[1-9]\d{7,9})$/.test(joinDigits(groups))
+  ) {
+    return true;
+  }
   const isPunctuated = groups.slice(1).some(({ gap }) => /[^\s]/.test(gap));
   return (
-    (first?.gap.includes('+') === true && all.length >= 8 && all.length <= MAX_DIGITS) ||
-    ((first?.digits.length ?? 0) > 1 && /^(?:00[1-9]\d{7,14}|0[1-9]\d{7,9})$/.test(all)) ||
-    (/^(?:(?:1-)?3-3-4|3-2-4)$/.test(lengths) && isPunctuated && !looksLikeFigure(groups))
+    /^(?:(?:1-)?3-3-4|3-2-4)$/.test(sayLengths(groups)) && isPunctuated && !looksLikeFigure(groups)
   );
 }
 
@@ -1176,17 +1272,19 @@ function hasOwnSign(groups: readonly Digits[]): boolean {
  *   countdown would be taken.
  */
 function hasPhoneShape(groups: readonly Digits[], isAll: boolean): boolean {
-  const all = joinDigits(groups);
-  const lengths = groups.map(({ digits }) => digits.length).join('-');
-  const isEight = /^[689]\d{7}$/.test(all);
+  const isEight = (): boolean => /^[689]\d{7}$/.test(joinDigits(groups));
   if (groups.length === 1) {
-    return isEight || /^(?:[2-9]\d{9}|[1-9]\d{10}|(?!(?:19|20)\d\d[01])[1-9]\d{11})$/.test(all);
+    return (
+      isEight() ||
+      /^(?:[2-9]\d{9}|[1-9]\d{10}|(?!(?:19|20)\d\d[01])[1-9]\d{11})$/.test(joinDigits(groups))
+    );
   }
   if (groups.every(({ digits }) => digits.length === 1)) {
-    return isAll && (isEight || (all.length >= 10 && all.length <= 12));
+    return isAll && (isEight() || (groups.length >= 10 && groups.length <= 12));
   }
+  const lengths = sayLengths(groups);
   return (
-    (lengths === '4-4' && isEight) ||
+    (lengths === '4-4' && isEight()) ||
     (lengths === '3-4' && HAS_DASH.test(groups[1]?.gap ?? '')) ||
     PHONE_GROUPS.has(lengths)
   );
