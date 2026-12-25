@@ -1,0 +1,56 @@
+{
+  "made": "Written by hand. No model wrote the reply. Everything in it is in the answer.",
+  "answer": "10-good-then-wanders-off",
+  "notes": "",
+  "reply": {
+    "comments": [
+      {
+        "about": "worked",
+        "text": "You said what you saw before you built anything.",
+        "quote": "nearly all the time went on swaps, not on the first plan"
+      },
+      {
+        "about": "worked",
+        "text": "This says what changed, before and after.",
+        "quote": "Swaps went from about three days to under an hour"
+      },
+      {
+        "about": "missing",
+        "text": "This part is about the building and not about what you built.",
+        "quote": "The roof leaks, though"
+      }
+    ],
+    "betterAnswer": [
+      {
+        "text": "I built a timetable tool for a community theatre with forty volunteers.",
+        "source": "answer"
+      },
+      {
+        "text": "One very tired person ran it all from a spreadsheet, so I spent an evening watching that person work.",
+        "source": "answer"
+      },
+      {
+        "text": "Nearly all the time went on swaps, so I built only the swaps.",
+        "source": "answer"
+      },
+      {
+        "text": "You text the tool, it finds someone who is free, and it asks them.",
+        "source": "answer"
+      },
+      {
+        "text": "Swaps went from about three days to under an hour, and that person got their evenings back.",
+        "source": "answer"
+      },
+      {
+        "text": "[how long did it take you to build?]",
+        "source": "gap"
+      },
+      {
+        "text": "It is still running, and they still use it for every show.",
+        "source": "answer"
+      }
+    ]
+  },
+  "planted": [],
+  "shown": "all"
+}

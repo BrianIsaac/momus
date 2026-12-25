@@ -91,6 +91,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -211,6 +212,70 @@ describe('prepare.writeQuestions', () => {
 
     expect(sentToHedra()[0]?.[1]).toBe('Fernhollow [contact]');
     expect(sentToHedra()[0]?.[2]).toMatch(/\nRing \[contact\] or \[contact\]\.$/);
+  });
+
+  it('finds a contact detail that only such a character parts from a word', async () => {
+    const { write } = await startSession();
+
+    await write({
+      company: 'Fernhollow on\u200b91234567',
+      post: `${FIXTURE.post}\nRing us on\u200b91234567 or +44 20 7946\u200b 0958\u200bfor more.`,
+    });
+
+    expect(sentToHedra()[0]?.[1]).toBe('Fernhollow on[contact]');
+    expect(sentToHedra()[0]?.[2]).toMatch(/\nRing us on\[contact\] or \[contact\]for more\.$/);
+  });
+
+  it.each([
+    'john.smith@acme\u2011labs.com',
+    'kwabena.tan@my_company.co.uk',
+    'kwabena.tan@acme\u2013labs.com',
+  ])(
+    'sends and keeps nothing of an address of mail with a mark in its domain: %j',
+    async (mail) => {
+      const { write, readSession } = await startSession();
+
+      await write({
+        company: `Fernhollow, ${mail}`,
+        post: `${FIXTURE.post}\nWrite to ${mail}.`,
+        notes: `I wrote to ${mail}.`,
+      });
+
+      expect(sentToHedra()[0]?.[1]).toBe('Fernhollow, [contact]');
+      expect(sentToHedra()[0]?.[2]).toMatch(/\nWrite to \[contact\]\.$/);
+      expect(await readSession()).toMatchObject({
+        company: 'Fernhollow, [contact]',
+        jobPost: expect.stringMatching(/\nWrite to \[contact\]\.$/),
+        facts: 'I wrote to [contact].',
+      });
+    },
+  );
+
+  it('sends and keeps U+034F, U+FE0F and U+3164, which are not of class Cf', async () => {
+    const { write, readSession } = await startSession();
+    const line = 'No\u034f \ufe0fagen\u3164cies.';
+
+    await write({ company: 'Fern\u034fhollow', post: `${FIXTURE.post}\n${line}` });
+
+    expect(sentToHedra()[0]?.[1]).toBe('Fern\u034fhollow');
+    expect(sentToHedra()[0]?.[2]?.endsWith(`\n${line}`)).toBe(true);
+    expect((await readSession())?.jobPost?.endsWith(`\n${line}`)).toBe(true);
+  });
+
+  it('sends and keeps a post and a company without characters of class Cf', async () => {
+    const { write, readSession } = await startSession();
+
+    await write({
+      company: 'Fern\u00adhollow',
+      post: `${FIXTURE.post}\nNo\u200b \u{e0041}agencies.`,
+    });
+
+    expect(sentToHedra()[0]?.[1]).toBe('Fernhollow');
+    expect(sentToHedra()[0]?.[2]).toMatch(/\nNo agencies\.$/);
+    expect(await readSession()).toMatchObject({
+      company: 'Fernhollow',
+      jobPost: expect.stringMatching(/\nNo agencies\.$/),
+    });
   });
 
   it('keeps redacted text only', async () => {
@@ -338,7 +403,6 @@ describe('prepare.writeQuestions', () => {
   });
 
   it.each([
-    ['DAILY_SPEND_CAP_CENTS', ''],
     ['HEDRA_API_KEY', ''],
     ['HEDRA_TEXT_MODEL', ''],
   ])('makes no call and names %s when it is not set', async (name, value) => {
@@ -346,6 +410,17 @@ describe('prepare.writeQuestions', () => {
     const { write } = await startSession();
 
     await expect(write()).rejects.toThrow(`${name} is not set`);
+
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('makes no call and says so when no cap is set', async () => {
+    vi.stubEnv('DAILY_SPEND_CAP_CENTS', '');
+    const { write } = await startSession();
+
+    await expect(write()).rejects.toThrow(
+      'momus cannot use its paid services, because the most it may spend in a day has not been set.',
+    );
 
     expect(send).not.toHaveBeenCalled();
   });
@@ -384,6 +459,60 @@ describe('prepare.writeQuestions', () => {
       ...(await ctx.db.query('spendHolds').collect()),
     ]);
     expect(left).toEqual([]);
+  });
+});
+
+describe('the voices of the questions', () => {
+  /** Reads what is planned, by the name of each function and what it is given. */
+  const readPlanned = async ({ backend }: Awaited<ReturnType<typeof startSession>>) =>
+    (await backend.run((ctx) => ctx.db.system.query('_scheduled_functions').collect())).map(
+      ({ name, args }) => ({ name, args }),
+    );
+
+  it('are started once the questions are written, by the id of the session alone', async () => {
+    const started = await startSession();
+    await started.write();
+
+    const session = (await started.readSession())?._id;
+    expect(await readPlanned(started)).toEqual([{ name: 'voice:start', args: [{ session }] }]);
+  });
+
+  it('are one job for each question that was written', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('HEDRA_VOICE_ID', 'a-voice');
+    const started = await startSession();
+    await started.write();
+    const questions = await started.backend.run((ctx) => ctx.db.query('questions').collect());
+
+    await vi.advanceTimersByTimeAsync(10);
+    await started.backend.finishInProgressScheduledFunctions();
+
+    const jobs = (await readPlanned(started)).filter(({ name }) => name === 'voice:make');
+    expect(questions).toHaveLength(6);
+    expect(jobs.map(({ args }) => args)).toEqual(
+      questions.map(({ _id: question, session }) => [{ session, question }]),
+    );
+  });
+
+  it.each([
+    ['no question is left', '{"questions":[]}'],
+    ['the reply cannot be read', 'Here are your questions!'],
+  ])('are not started when %s', async (_, text) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    replyWith(text);
+    const started = await startSession();
+    await expect(started.write()).rejects.toThrow();
+
+    expect(await readPlanned(started)).toEqual([]);
+  });
+
+  it('are not started again by a second writing, which is refused', async () => {
+    const started = await startSession();
+    await started.write();
+    await expect(started.write()).rejects.toThrow('are written already');
+
+    expect(await readPlanned(started)).toHaveLength(1);
   });
 });
 
@@ -538,6 +667,16 @@ describe('prepare.readLink', () => {
     expect(text).toContain('Write to [contact] or call [name].');
     expect(await readSession()).toEqual(before);
     expect(sentToHedra()).toEqual([]);
+  });
+
+  it('gives the page back without an address of mail that has a mark in its domain', async () => {
+    openPage({ text: `${FIXTURE.post}\n\nWrite to kwabena.tan@acme\u2011labs.com today.` });
+    const { backend, secret } = await startSession();
+
+    const text = await backend.action(api.prepare.readLink, { secret, link: LINK });
+
+    expect(text).toContain('Write to [contact] today.');
+    expect(text).not.toMatch(/kwabena|labs/);
   });
 
   it('says after a link was read that the one try is used', async () => {

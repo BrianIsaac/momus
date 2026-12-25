@@ -1,5 +1,7 @@
 import { ConvexError } from 'convex/values';
+import { UnreadableFeedback } from '../../shared/feedback/parse';
 import { type ChatRequest, completeChat, HedraError } from '../../shared/hedra/chat';
+import { UnreadableReply } from '../../shared/questions/parse';
 import { mostTokens } from '../../shared/spend/estimate';
 import type { Id } from '../_generated/dataModel';
 import type { ActionCtx } from '../_generated/server';
@@ -41,7 +43,7 @@ const REASONS: Readonly<Record<TextFailureKind, string>> = {
 };
 
 /**
- * A call that gave no text. Its message is one of our own sentences: what Hedra says in a refusal
+ * A call that gave no text, or none that can be used. Its message is one of our own sentences: what Hedra says in a refusal
  * can repeat what it was sent, so that is left behind here.
  */
 export class TextFailure extends Error {
@@ -52,9 +54,14 @@ export class TextFailure extends Error {
   /**
    * @param kind - What went wrong.
    * @param status - The HTTP status, if there was one.
+   * @param message - One of our own sentences, where another says it better.
    */
-  constructor(kind: TextFailureKind, status: number | null) {
-    super(`${REASONS[kind]}${status === null ? '.' : ` (${status}).`}`);
+  constructor(
+    kind: TextFailureKind,
+    status: number | null,
+    message = `${REASONS[kind]}${status === null ? '.' : ` (${status}).`}`,
+  ) {
+    super(message);
     this.name = 'TextFailure';
     this.kind = kind;
     this.status = status;
@@ -93,17 +100,30 @@ export function textOrder(
  *
  * @param ctx - The action that is running.
  * @param request - What to ask, and for whom.
- * @returns The text of the reply, which has not been checked against the shape.
+ * @param read - Makes of the text what the caller needs. It runs inside the call, so that a reply it
+ *   finds unreadable is a call that failed and is reported as one.
+ * @returns What `read` gives. Without it, the text of the reply, which has not been checked against
+ *   the shape.
  * @throws {TextFailure} When there is no reply to use.
  * @throws ConvexError when a setting is missing, or there is no room or no call left.
  */
 export async function hedraText(
   ctx: Pick<ActionCtx, 'runMutation'>,
   request: TextRequest,
-): Promise<string> {
+): Promise<string>;
+export async function hedraText<T>(
+  ctx: Pick<ActionCtx, 'runMutation'>,
+  request: TextRequest,
+  read: (text: string) => T,
+): Promise<T>;
+export async function hedraText(
+  ctx: Pick<ActionCtx, 'runMutation'>,
+  request: TextRequest,
+  read: (text: string) => unknown = (text) => text,
+): Promise<unknown> {
   const apiKey = readSetting('HEDRA_API_KEY');
   const model = readSetting('HEDRA_TEXT_MODEL');
-  const call: Call<string> = async (spent) => {
+  const call: Call<unknown> = async (spent) => {
     const deadline = new AbortController();
     const timer = setTimeout(() => deadline.abort(), request.waitMs);
     try {
@@ -122,8 +142,11 @@ export async function hedraText(
       if (usage) {
         spent({ inputToken: usage.inputTokens, outputToken: usage.outputTokens });
       }
-      return text;
+      return read(text);
     } catch (error) {
+      if (error instanceof UnreadableFeedback || error instanceof UnreadableReply) {
+        throw new TextFailure('unreadable', null, error.message);
+      }
       if (deadline.signal.aborted) {
         throw new TextFailure('timeout', null);
       }

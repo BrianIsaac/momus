@@ -1,0 +1,13 @@
+.finished-again {
+  margin-top: 1rem;
+}
+
+.finished > p:not(.lead) {
+  margin: 1.5rem 0 0;
+}
+
+.finished-leave {
+  margin-top: 2.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--rule);
+}

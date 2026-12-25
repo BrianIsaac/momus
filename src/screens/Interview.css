@@ -1,0 +1,114 @@
+/* The question, the nudge and "Done" have to be in sight together, so this screen starts higher up. */
+.page.interview {
+  padding-top: clamp(1.5rem, 5vh, 3rem);
+}
+
+.page.interview h1 {
+  font-size: clamp(2rem, 6vw, 2.75rem);
+}
+
+.interview .progress {
+  margin-top: 0.5rem;
+}
+
+.interview .question {
+  margin-top: 1.5rem;
+}
+
+.interview .actions {
+  margin-top: 1.5rem;
+}
+
+.interview-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  justify-content: space-between;
+  margin-top: 1rem;
+}
+
+.interview-line p {
+  margin: 0;
+}
+
+.interview-time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Three lines high, with the newest words in sight. */
+.interview-words {
+  display: flex;
+  flex-direction: column-reverse;
+  height: 4.5em;
+  margin-top: 0.5rem;
+  overflow: hidden;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.interview-words p {
+  margin: 0;
+}
+
+.interview-said {
+  margin: 1.5rem 0 0;
+}
+
+.interview-field {
+  padding-top: 1.5rem;
+}
+
+.interview-field label {
+  display: block;
+  font-weight: 600;
+}
+
+.interview-field :is(input, textarea) {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
+  padding: 0.75rem;
+  border: 1px solid var(--muted);
+  border-radius: 0.5rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  resize: vertical;
+}
+
+.interview-field :is(input, textarea):focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.interview-heard {
+  margin: 0 0 1rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.interview-hint {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+
+.interview .actions + .interview-hint {
+  margin-top: 1rem;
+}
+
+.interview .nudge-switch {
+  margin-top: 0.75rem;
+}
+
+/* Kept apart from "Done", so that nobody ends the interview by mistake. */
+.interview-stop {
+  margin-top: 2.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+}
+
+.interview-stop button {
+  border-color: var(--rule);
+}

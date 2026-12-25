@@ -383,7 +383,11 @@ async function keepHold(
 async function takeRoom(ctx: MutationCtx, micros: number): Promise<string> {
   const cap = readCap(process.env.DAILY_SPEND_CAP_CENTS);
   if (cap === null) {
-    throw new ConvexError('DAILY_SPEND_CAP_CENTS is not set to an amount, so nothing is paid for.');
+    // The person reads a sentence without the name of a setting. Whoever can set it reads the log.
+    console.error('DAILY_SPEND_CAP_CENTS is not set to an amount, so nothing is paid for.');
+    throw new ConvexError(
+      'momus cannot use its paid services, because the most it may spend in a day has not been set.',
+    );
   }
   const today = dayOf(Date.now());
   const committedMicros = ((await findDay(ctx, today))?.committedMicros ?? 0) + micros;
@@ -434,7 +438,8 @@ async function bringToToday(ctx: MutationCtx, hold: Doc<'spendHolds'>): Promise<
 function findPrice({ service: name, model }: Order): Price {
   const price = PRICES[name];
   if (!price || price.model !== model) {
-    throw new ConvexError(`${name} has no price, so it cannot be called.`);
+    console.error(`${name} has no price, so it cannot be called.`);
+    throw new ConvexError('momus cannot use one of its services, because it has no price for it.');
   }
   return price;
 }
