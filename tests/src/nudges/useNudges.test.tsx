@@ -245,8 +245,11 @@ function samplesAt(loud: readonly Noise[], from: number): ArrayBuffer {
 
 /** The steady noise of a room, which is heard for as long as an answer is played. */
 interface Room {
-  /** What is in it: a rumble under about 100 Hz, a hum under about 500 Hz, or every pitch alike. */
-  readonly sounds: 'below 100 Hz' | 'below 500 Hz' | 'white';
+  /**
+   * What is in it: a rumble under about 100 Hz, a hum under about 500 Hz, every pitch alike, or a hum of
+   * one pitch with a little of every other.
+   */
+  readonly sounds: 'below 100 Hz' | 'below 500 Hz' | 'white' | 'a hum of 60 Hz' | 'a hum of 30 Hz';
   /** How loud it is, in the measure of `SoundFrame.level`. */
   readonly level: number;
   /** Rooms with different numbers sound alike and are not the same. */
@@ -255,6 +258,7 @@ interface Room {
 
 /** How much of each sample of a room goes on into the next, at 16,000 samples a second. */
 const ROOMS = { 'below 100 Hz': 0.961, 'below 500 Hz': 0.822, white: 0 };
+const HUMS = { 'a hum of 60 Hz': 60, 'a hum of 30 Hz': 30 };
 
 /**
  * Makes a source of numbers from 0 to 1 that gives the same ones for the same seed.
@@ -279,9 +283,17 @@ function seeded(seed: number): () => number {
  */
 function enter({ sounds, level, seed }: Room): () => number {
   const random = seeded(seed);
-  const kept = ROOMS[sounds];
   const draw = (): number =>
     Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+  if (sounds === 'a hum of 60 Hz' || sounds === 'a hum of 30 Hz') {
+    const turn = (2 * Math.PI * HUMS[sounds]) / 16_000;
+    let angle = 2 * Math.PI * random();
+    return () => {
+      angle += turn;
+      return level * (0.995 * Math.SQRT2 * Math.sin(angle) + 0.1 * draw());
+    };
+  }
+  const kept = ROOMS[sounds];
   let sample = draw();
   return () => {
     sample = kept * sample + Math.sqrt(1 - kept * kept) * draw();
@@ -1580,6 +1592,22 @@ describe('a room with steady noise', { timeout: 4 * SWEEP_TIMEOUT_MS }, () => {
       expect(await countLostToClicks(40, room, 400, quiet)).toBe(lost);
     },
   );
+
+  it.each([
+    ['a hum of 60 Hz', 0.009, 60, null, 0],
+    ['a hum of 60 Hz', 0.0095, 60, null, 62],
+    ['a hum of 60 Hz', 0.0095, 40, 210, 64],
+    ['a hum of 60 Hz', 0.0095, 40, 300, 26],
+    ['a hum of 30 Hz', 0.0085, 60, null, 55],
+    ['a hum of 30 Hz', 0.0085, 40, 210, 77],
+    ['a hum of 30 Hz', 0.0085, 40, 300, 28],
+    ['white', 0.0095, 40, 210, 3],
+  ] as const)(
+    'has a known limit in a hum just under 0.01: in %s at %f, clicks of %i ms with %j ms of quiet between two, or one alone, cost %i nudges of 100',
+    async (sounds, level, lasts, quiet, lost) => {
+      expect(await countLostToClicks(lasts, { sounds, level }, 400, quiet)).toBe(lost);
+    },
+  );
 });
 
 describe('the call to the judge, wherever in 50 ms of the microphone a click begins', {
@@ -2000,6 +2028,8 @@ describe('the known limits of the silence', () => {
     ['twoSmooth', 224, 0.015, [0, 25, 30]],
     ['twoSmooth', 236, 0.015, [45]],
     ['twoSmooth', 250, 0.015, []],
+    ['twoSines', 300, 0.012, [20, 30]],
+    ['twoSmooth', 400, 0.012, [5, 45]],
   ] as const)(
     'are that a faint word of which little more than 80 ms are as loud as 0.01 can get a nudge over it: %s, %i ms long and up to %f loud, at some starts: %j',
     async (shape, lasts, loudness, starts) => {

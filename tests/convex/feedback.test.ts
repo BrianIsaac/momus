@@ -463,6 +463,8 @@ describe('what is sent for a text with characters nobody sees', () => {
     ],
     ['a tab is in it', 'Ring 9123\t4567.', 'Ring 9123\t4567.'],
     ['a character that is drawn is in it', 'Ring 9123\ufffc4567.', 'Ring 9123\ufffc4567.'],
+    ['a line ends in it', 'Ring 9123\n4567.', 'Ring 9123\n4567.'],
+    ['an accent stands in it', 'Ring 9123\u03014567.', 'Ring 9123\u03014567.'],
     [
       'each figure is drawn as a key',
       `Ring ${[...'91234567'].map((figure) => `${figure}\ufe0f\u20e3`).join('')}.`,
