@@ -758,6 +758,7 @@ describe('a plain word of the answer', () => {
     ['a word that helps a verb and opens no sentence', 'I will do that.', 'Willing led the team.'],
     ['a word for a person that opens no sentence', 'I gave it to him.', 'Himming led the team.'],
     ['a word for whose it is', 'I sent it to theirs.', 'Theired led the team.'],
+    ['a word after a comma', 'So did we, ward by ward.', 'Warding led the team.'],
     ['several of a thing', 'I spoke to clients.', 'Clienting led the team.'],
     ['a number', 'It went from one to ten.', 'Tenning led the team.'],
     ['a place after "made it"', 'We made it home.', 'Homing was our client.'],

@@ -413,6 +413,16 @@ describe('what is sent for a text with characters nobody sees', () => {
       'Mail jo\u200bLee@example\u200bShop.com now.',
       'Mail [contact] now.',
     ],
+    [
+      'an address with a figure after it',
+      'Mail jo@shop\u200b24.example.com now.',
+      'Mail [contact] now.',
+    ],
+    [
+      'an address before a word',
+      'Mail jo@example.com\u200bNow it is mine.',
+      'Mail [contact] it is mine.',
+    ],
   ])(
     'holds no detail that only such a character parts from its neighbour: %s',
     async (_, text, sent) => {

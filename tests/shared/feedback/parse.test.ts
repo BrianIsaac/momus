@@ -331,6 +331,7 @@ describe('a quotation with other marks in it', () => {
     ],
     ['a mark of another quotation', 'You said \'we "kept\' all loved it"'],
     ['room inside its marks', "You said ' everybody loved it ' there."],
+    ['the ending of a word at its start', "You said 's all loved the users' there."],
     ['no room before it', "You said'everybody loved it' there."],
   ])('is read to its end when it has %s: %s', (_, text) => {
     expect(isKept(text)).toBe(false);
