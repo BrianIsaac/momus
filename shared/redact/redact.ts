@@ -105,6 +105,35 @@ const NOT_ADDRESSES = new Set([
 /** Parts of a program and files of settings, such as `java.io` and `config.dev`. */
 const CODE = /^(?:java|system|config|settings|env|messages|locale|application|appsettings)\./i;
 
+/**
+ * Characters that are not drawn: Unicode's class Cf, those it says to ignore by default, and control
+ * characters that end no line and are no tab. Inside a number, an address or a name they would hide
+ * it from the rules.
+ */
+const UNSEEN = /(?:[\p{Cf}\p{Default_Ignorable_Code_Point}]|(?![\s\u0085])\p{Cc})+/gu;
+/** A blank of any width, for which the rules read a plain space. */
+const BLANK = /[\p{Zs}\u2800]/gu;
+/** Stands for a character that is not drawn while the copies of a text are made. */
+const PARTER = '\u2060';
+/** The first and the last of such characters inside a stretch without blanks. */
+const FIRST_PARTER = `(?<=(?<!\\S)${PARTER}*[^\\s${PARTER}]+)${PARTER}+(?=[^\\s${PARTER}])`;
+const LAST_PARTER = `(?<=[^\\s${PARTER}])${PARTER}+(?=[^\\s${PARTER}]+${PARTER}*(?!\\S))`;
+/**
+ * Which of such characters part what is beside them, and are read as blanks. All others are read as
+ * nothing, so that a number they stand in is one number. No one way is right for every text, so what
+ * is found in any of them is taken.
+ */
+const READINGS: readonly RegExp[] = [
+  // An address of mail that is complete, and a sentence that starts right after it.
+  String.raw`(?<=\.\p{L}{2,24})${PARTER}+(?=\p{Lu})(?!\S{0,64}(?:[@/]|\.\p{L}))`,
+  // A word and a number, a number and a word, and a word and a name.
+  String.raw`(?<=\p{L})${PARTER}+(?=[\d(+])|(?<=\d)${PARTER}+(?=\p{L})|(?<=\p{Ll})${PARTER}+(?=\p{Lu})`,
+  FIRST_PARTER,
+  LAST_PARTER,
+  `${FIRST_PARTER}|${LAST_PARTER}`,
+  `${PARTER}+`,
+].map((parting) => new RegExp(parting, 'gu'));
+
 /** A few spaces. Never a line break, because a name does not run on to the next line. */
 const S = '[ \\t\\u00a0]{1,5}';
 /** The same, or nothing. */
@@ -543,6 +572,30 @@ const JOINED_NAME = new RegExp(
   'gu',
 );
 
+/** A stretch of a text that is replaced. */
+interface Cut {
+  readonly start: number;
+  readonly end: number;
+  readonly mark: string;
+}
+
+/** A stretch that was replaced: where its mark stands now, and where the stretch stood before. */
+interface Taken extends Cut {
+  readonly at: number;
+}
+
+/** A text on its way through the rules, and what they have taken from it, in order. */
+interface Work {
+  readonly text: string;
+  readonly taken: readonly Taken[];
+}
+
+/** A text as the rules read it, and for each of its characters the place in the text it is made of. */
+interface Reading {
+  readonly text: string;
+  readonly places: readonly number[];
+}
+
 /** Several names in a row. The first group is kept, and every name in the second is replaced. */
 interface NameList {
   readonly list: RegExp;
@@ -625,6 +678,9 @@ const NAMES: readonly Rule[] = [
  * changes nothing more, so the page and the backend can both do it and hold the same words. A long
  * text made of links that are found one at a time is given up, and only `[contact]` is left of it.
  *
+ * Characters that are not drawn hide nothing from it: it looks at copies of the text without them,
+ * and takes what it finds there from the text itself. All that is not taken stays as it was written.
+ *
  * @param text - What was said or typed.
  * @param options - What else is known.
  * @returns The text with `[name]` and `[contact]` in place of what was found.
@@ -651,11 +707,13 @@ export function settle(
   let before = text.normalize('NFC');
   let read = 0;
   for (let passes = 1; ; passes += 1) {
-    const after = applyAll(before, own);
+    const readings = readingsOf(before);
+    const found = readings.flatMap((reading) => findIn(reading, own));
+    const after = cutOut(before, joinCuts(found));
     if (after === before) {
       return { text: after, passes };
     }
-    read += before.length;
+    read += before.length * readings.length;
     if (passes >= MAX_PASSES && read >= MAX_READ) {
       return { text: CONTACT_MARK, passes };
     }
@@ -664,98 +722,297 @@ export function settle(
 }
 
 /**
+ * Makes the copies of a text that the rules read. There is one when every character of it is drawn.
+ *
+ * @param text - The text.
+ */
+function readingsOf(text: string): readonly Reading[] {
+  // Whatever is replaced keeps its length, so that every place stays the same.
+  const marked = text.replace(BLANK, ' ').replace(UNSEEN, (unseen) => PARTER.repeat(unseen.length));
+  const copies = marked.includes(PARTER)
+    ? READINGS.map((parting) => marked.replace(parting, (run) => ' '.repeat(run.length)))
+    : [marked];
+  return Array.from(new Set(copies), (copy) => {
+    const places: number[] = [];
+    for (let place = 0; place < copy.length; place += 1) {
+      if (copy[place] !== PARTER) {
+        places.push(place);
+      }
+    }
+    return { text: copy.replaceAll(PARTER, ''), places };
+  });
+}
+
+/**
+ * Finds what is to be taken from a text by looking at one copy of it.
+ *
+ * @param reading - The copy.
+ * @param own - The pattern of the person's own name, when it is known.
+ * @returns The stretches of the text itself, in order.
+ */
+function findIn({ text, places }: Reading, own: RegExp | null): Cut[] {
+  return applyAll(text, own).map(({ start, end, mark }) => ({
+    start: places[start] ?? 0,
+    end: (places[end - 1] ?? 0) + 1,
+    mark,
+  }));
+}
+
+/**
+ * Joins stretches that overlap. The longest of them gives the mark.
+ *
+ * @param cuts - The stretches, in any order.
+ * @returns Stretches in order, none of which overlap.
+ */
+function joinCuts(cuts: readonly Cut[]): Cut[] {
+  const joined: Cut[] = [];
+  let longest = 0;
+  for (const cut of [...cuts].sort((one, other) => one.start - other.start)) {
+    const last = joined.at(-1);
+    const length = cut.end - cut.start;
+    if (last && cut.start < last.end) {
+      const mark = length > longest ? cut.mark : last.mark;
+      joined[joined.length - 1] = { ...last, end: Math.max(last.end, cut.end), mark };
+      longest = Math.max(longest, length);
+    } else {
+      joined.push(cut);
+      longest = length;
+    }
+  }
+  return joined;
+}
+
+/**
+ * Replaces stretches of a text.
+ *
+ * @param text - The text.
+ * @param cuts - The stretches, in order.
+ */
+function cutOut(text: string, cuts: readonly Cut[]): string {
+  let left = '';
+  let end = 0;
+  for (const cut of cuts) {
+    left += text.slice(end, cut.start) + cut.mark;
+    end = cut.end;
+  }
+  return left + text.slice(end);
+}
+
+/**
  * Applies every rule once: contacts first, because a name in an address is part of the address.
  *
- * @param text - The text to change.
+ * @param text - The text to look at.
  * @param own - The pattern of the person's own name, when it is known.
+ * @returns What the rules take from it, in order.
  */
-function applyAll(text: string, own: RegExp | null): string {
-  let left = applyRules(text, [...EMAILS, ...HANDLES, ...WEB]);
-  left = left.replace(BARE_ADDRESS, (whole: string, host: string) =>
-    whole === host && (NOT_ADDRESSES.has(host.toLowerCase()) || CODE.test(host))
-      ? whole
-      : CONTACT_MARK,
-  );
+function applyAll(text: string, own: RegExp | null): readonly Taken[] {
+  let left = applyRules({ text, taken: [] }, [...EMAILS, ...HANDLES, ...WEB]);
+  left = take(left, findBareAddresses(left.text));
   left = applyRules(left, ADDRESSES);
-  left = left.replace(/[^.!?\n]+/g, (sentence) =>
-    HOME.test(sentence) ? applyRules(sentence, HOME_PARTS) : sentence,
-  );
+  left = take(left, findHomes(left.text));
   left = applyRules(left, OFFICIAL);
-  left = redactSpoken(left);
-  left = left.replace(DIGIT_RUN, (run: string, at: number, all: string) => redactRun(run, at, all));
+  left = take(left, findLooselySpoken(left.text));
+  left = take(left, findSpoken(left.text));
+  left = take(
+    left,
+    [...left.text.matchAll(DIGIT_RUN)].flatMap(({ 0: run, index, input }) =>
+      findNumbers(run, index, input),
+    ),
+  );
   if (own) {
-    left = left.replace(own, NAME_MARK);
+    left = take(left, findAll(left.text, own, NAME_MARK));
   }
-  left = applyList(left, COLLEAGUES);
+  left = take(left, findListed(left.text, COLLEAGUES));
   left = applyRules(left, NAMES);
-  left = redactJoined(left, 'first names');
-  left = applyList(left, DOUBTFUL_LIST);
-  return redactJoined(left, 'full names');
+  left = take(left, findJoined(left.text, 'first names'));
+  left = take(left, findListed(left.text, DOUBTFUL_LIST));
+  return take(left, findJoined(left.text, 'full names')).taken;
 }
 
 /**
- * Replaces every name of each list.
+ * Replaces stretches of a text on its way, and keeps in mind where they stood at the start. A mark
+ * that a stretch runs into goes with it.
  *
- * @param text - The text to change.
+ * @param work - The text so far.
+ * @param cuts - The stretches of the text so far, in order and apart from one another.
+ */
+function take(work: Work, cuts: readonly Cut[]): Work {
+  if (cuts.length === 0) {
+    return work;
+  }
+  const taken: Taken[] = [];
+  let text = '';
+  /** Where the text so far has been read to, and which mark in it comes next. */
+  let done = 0;
+  let next = 0;
+  /** How far what is read stood from here at the start. */
+  let shift = 0;
+  const readTo = (end: number): void => {
+    for (let mark = work.taken[next]; mark && mark.at < end; mark = work.taken[next]) {
+      taken.push({ ...mark, at: text.length + mark.at - done });
+      shift = mark.end - (mark.at + mark.mark.length);
+      next += 1;
+    }
+    text += work.text.slice(done, end);
+    done = end;
+  };
+  for (const cut of cuts) {
+    readTo(cut.start);
+    const start = cut.start + shift;
+    let end = cut.end;
+    for (let mark = work.taken[next]; mark && mark.at < cut.end; mark = work.taken[next]) {
+      end = Math.max(end, mark.at + mark.mark.length);
+      shift = mark.end - (mark.at + mark.mark.length);
+      next += 1;
+    }
+    taken.push({ at: text.length, start, end: end + shift, mark: cut.mark });
+    text += cut.mark;
+    done = end;
+  }
+  readTo(work.text.length);
+  return { text, taken };
+}
+
+/**
+ * Finds every match of a pattern.
+ *
+ * @param text - The text to look at.
+ * @param pattern - The pattern.
+ * @param mark - What to put in place of a match.
+ */
+function findAll(text: string, pattern: RegExp, mark: string): Cut[] {
+  return Array.from(text.matchAll(pattern), ({ 0: found, index }) => ({
+    start: index,
+    end: index + found.length,
+    mark,
+  }));
+}
+
+/**
+ * Finds web addresses that are written without a scheme.
+ *
+ * @param text - The text to look at.
+ */
+function findBareAddresses(text: string): Cut[] {
+  return [...text.matchAll(BARE_ADDRESS)]
+    .filter(
+      ([whole, host = '']) =>
+        whole !== host || !(NOT_ADDRESSES.has(host.toLowerCase()) || CODE.test(host)),
+    )
+    .map(({ 0: whole, index }) => ({
+      start: index,
+      end: index + whole.length,
+      mark: CONTACT_MARK,
+    }));
+}
+
+/**
+ * Finds the parts of an address in the sentences that are about where somebody lives.
+ *
+ * @param text - The text to look at.
+ */
+function findHomes(text: string): Cut[] {
+  return [...text.matchAll(/[^.!?\n]+/g)]
+    .filter(([sentence]) => HOME.test(sentence))
+    .flatMap(({ 0: sentence, index }) =>
+      moveCuts(applyRules({ text: sentence, taken: [] }, HOME_PARTS).taken, index),
+    );
+}
+
+/**
+ * Tells where stretches of a part of a text stand in the whole of it.
+ *
+ * @param cuts - The stretches.
+ * @param by - Where the part starts.
+ */
+function moveCuts(cuts: readonly Cut[], by: number): Cut[] {
+  return cuts.map(({ start, end, mark }) => ({ start: start + by, end: end + by, mark }));
+}
+
+/**
+ * Finds every name of each list.
+ *
+ * @param text - The text to look at.
  * @param names - What such a list looks like, and a name in it.
  */
-function applyList(text: string, { list, name }: NameList): string {
-  return text.replace(
-    list,
-    (_whole, before: string, found: string) => before + found.replace(name, NAME_MARK),
-  );
+function findListed(text: string, { list, name }: NameList): Cut[] {
+  return Array.from(text.matchAll(list), ({ 1: before = '', 2: found = '', index }) =>
+    moveCuts(findAll(found, name, NAME_MARK), index + before.length),
+  ).flat();
 }
 
 /**
- * Replaces names that are also words and are joined to one another by "and" up to a sure sign. It
- * goes from the last to the first, so that a chain of any length is taken at once.
+ * Finds names that are also words and are joined to one another by "and" up to a sure sign. It goes
+ * from the last to the first, so that a chain of any length is taken at once.
  *
- * @param text - The text to change.
+ * @param text - The text to look at.
  * @param through - Which names a chain may run through. Lists are looked for between the two, because
  *   a name that stands in a list ends where the list says.
  */
-function redactJoined(text: string, through: 'first names' | 'full names'): string {
-  let left = text;
+function findJoined(text: string, through: 'first names' | 'full names'): Cut[] {
+  const cuts: Cut[] = [];
   let sure = -1;
   for (const { 0: found, 1: surnames, 2: and, index } of [
     ...text.matchAll(JOINED_NAME),
   ].reverse()) {
     const end = index + found.length;
     if (and === undefined || end + and.length === sure) {
-      left = left.slice(0, index) + NAME_MARK + left.slice(end);
+      cuts.push({ start: index, end, mark: NAME_MARK });
       sure = through === 'full names' || surnames === '' ? index : -1;
     }
   }
-  return left;
+  return cuts.reverse();
 }
 
 /**
  * Applies rules one after another.
  *
- * @param text - The text to change.
+ * @param work - The text so far.
  * @param rules - The rules, in order.
  */
-function applyRules(text: string, rules: readonly Rule[]): string {
-  return rules.reduce((left, { pattern, mark }) => left.replace(pattern, `$1${mark}`), text);
+function applyRules(work: Work, rules: readonly Rule[]): Work {
+  return rules.reduce(
+    (left, { pattern, mark }) =>
+      take(
+        left,
+        Array.from(left.text.matchAll(pattern), ({ 0: found, 1: before = '', index }) => ({
+          start: index + before.length,
+          end: index + found.length,
+          mark,
+        })),
+      ),
+    work,
+  );
 }
 
 /**
- * Removes telephone numbers whose digits are spoken as words. "Double two" is two digits.
+ * Finds telephone numbers whose digits are spoken as words, with a hesitation or a few written digits
+ * among them, where a number is due. "Double two" is two digits.
  *
- * @param text - The text to change.
+ * @param text - The text to look at.
  */
-function redactSpoken(text: string): string {
-  return text
-    .replace(LOOSE_SPOKEN_RUN, (run: string, at: number, all: string) => {
-      const said = countSpoken(run);
-      const written = run.replace(/\D/g, '').length;
-      return said >= MIN_SPOKEN &&
-        said + written >= MIN_DIGITS &&
-        REACHES.test(all.slice(Math.max(0, at - 80), at))
-        ? CONTACT_MARK
-        : run;
-    })
-    .replace(SPOKEN_RUN, (run) => (countSpoken(run) >= MIN_DIGITS ? CONTACT_MARK : run));
+function findLooselySpoken(text: string): Cut[] {
+  return findAll(text, LOOSE_SPOKEN_RUN, CONTACT_MARK).filter(({ start, end }) => {
+    const run = text.slice(start, end);
+    const said = countSpoken(run);
+    const written = run.replace(/\D/g, '').length;
+    return (
+      said >= MIN_SPOKEN &&
+      said + written >= MIN_DIGITS &&
+      REACHES.test(text.slice(Math.max(0, start - 80), start))
+    );
+  });
+}
+
+/**
+ * Finds telephone numbers whose digits are all spoken as words, wherever they stand.
+ *
+ * @param text - The text to look at.
+ */
+function findSpoken(text: string): Cut[] {
+  return findAll(text, SPOKEN_RUN, CONTACT_MARK).filter(
+    ({ start, end }) => countSpoken(text.slice(start, end)) >= MIN_DIGITS,
+  );
 }
 
 /**
@@ -773,16 +1030,16 @@ function countSpoken(run: string): number {
 }
 
 /**
- * Removes the telephone numbers from a run of digits, by the rule above `GAP`.
+ * Finds the telephone numbers in a run of digits, by the rule above `GAP`.
  *
  * @param run - The digits, with the marks between them.
  * @param at - Where the run starts.
  * @param text - The whole text, for the words around the run.
  */
-function redactRun(run: string, at: number, text: string): string {
+function findNumbers(run: string, at: number, text: string): Cut[] {
   const before = text.slice(Math.max(0, at - 80), at);
   if (run.replace(/\D/g, '').length < MIN_DIGITS || THING.test(before)) {
-    return run;
+    return [];
   }
   const groups = Array.from(run.matchAll(/(\D*)(\d+)/g), ([, gap = '', digits = '']) => ({
     gap,
@@ -790,21 +1047,25 @@ function redactRun(run: string, at: number, text: string): string {
   }));
   const marked = readWords(before, text.slice(at + run.length, at + run.length + 80), groups);
   if (isMachine(groups) || (marked !== 'contact' && isThousands(groups))) {
-    return run;
+    return [];
   }
-  let left = '';
+  const cuts: Cut[] = [];
+  let place = at;
   for (let start = 0; start < groups.length; ) {
     const dated = isDate(groups.slice(start, start + 3)) ? 3 : 0;
     const taken = dated === 0 ? countTaken(groups, start, marked) : 0;
-    const kept = groups.slice(start, start + (dated || 1));
-    // The mark at the front of a run belongs to the number. The one between two is kept.
-    left +=
-      taken > 0
-        ? (start === 0 ? '' : (groups[start]?.gap ?? '')) + CONTACT_MARK
-        : kept.map(({ gap, digits }) => gap + digits).join('');
-    start += taken || kept.length;
+    const count = taken || dated || 1;
+    const read = groups.slice(start, start + count);
+    const end = read.reduce((sum, { gap, digits }) => sum + gap.length + digits.length, place);
+    if (taken > 0) {
+      // The mark at the front of a run belongs to the number. The one between two is kept.
+      const kept = start === 0 ? 0 : (read[0]?.gap.length ?? 0);
+      cuts.push({ start: place + kept, end, mark: CONTACT_MARK });
+    }
+    place = end;
+    start += count;
   }
-  return left;
+  return cuts;
 }
 
 /**
