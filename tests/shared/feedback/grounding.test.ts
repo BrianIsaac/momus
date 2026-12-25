@@ -758,6 +758,9 @@ describe('a plain word of the answer', () => {
     ['a word that helps a verb and opens no sentence', 'I will do that.', 'Willing led the team.'],
     ['a word for a person that opens no sentence', 'I gave it to him.', 'Himming led the team.'],
     ['a word for whose it is', 'I sent it to theirs.', 'Theired led the team.'],
+    ['several of a thing', 'I spoke to clients.', 'Clienting led the team.'],
+    ['a number', 'It went from one to ten.', 'Tenning led the team.'],
+    ['a place after "made it"', 'We made it home.', 'Homing was our client.'],
     ['a word with a hyphen after it', 'We field-tested it.', 'Fielding led the team.'],
     ['a word for how a thing became', 'We painted it brown.', 'Browning led the team.'],
     ['a word after "it" that was acted on', 'We sent it home.', 'Homing was our client.'],
@@ -795,6 +798,7 @@ describe('a plain word of the answer', () => {
   it.each([
     ['a name in small letters', 'I wrote to bill.', 'Billing led the team.'],
     ['a thing after "to"', 'I took it to court.', 'Courting led the team.'],
+    ['a thing after "made it"', 'We made it time and again.', 'Timing led the team.'],
     ['the first half of a verb', 'I had to cross check it.', 'Crossing led the team.'],
   ])('lets a name through, which is a known limit, when it is %s: "%s"', (_, said, told) => {
     expect(tell(said, told)).toBe(told);
