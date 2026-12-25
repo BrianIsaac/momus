@@ -185,6 +185,10 @@ describe.each<[string, ('microphone' | 'camera')[], string[]]>([
   it('is the same while a session is starting', () => {
     const drawn = draw();
     for (const box of boxes) fireEvent.click(drawn[box]);
+    if (boxes.includes('microphone')) {
+      fireEvent.click(drawn.agree);
+      expect(readScreen()).toEqual(OPENING);
+    }
     drawn.start();
 
     expect(drawn.agree).toHaveProperty('disabled', true);
