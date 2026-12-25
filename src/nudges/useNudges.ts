@@ -266,10 +266,9 @@ class AnswerRun {
       this.#engine.hear(words);
     }
     const { lastVoiceAt, delayMs, unheardMs } = readTiming();
-    const since = this.#voice.heardTo;
-    for (const { from, to } of this.#voice.hear(
-      readLoudness?.(since) ?? guessLoudness(lastVoiceAt, since, now),
-    )) {
+    const heard =
+      readLoudness?.(this.#voice.heardTo) ?? guessLoudness(lastVoiceAt, this.#voice, now);
+    for (const { from, to } of this.#voice.hear(heard)) {
       this.#engine.sound(from);
       this.#engine.sound(to);
     }
@@ -411,6 +410,11 @@ class VoiceWatch {
     return this.#heardTo;
   }
 
+  /** When the last sound it knows of ended. */
+  get loudTo(): number {
+    return this.#row?.to ?? 0;
+  }
+
   /**
    * Takes what has been heard since the last time.
    *
@@ -509,14 +513,22 @@ function isVoice(row: Row): boolean {
 
 /**
  * Works out when it was loud from the end of the last loud 50 ms alone. What came before it and was not
- * seen is taken for loud.
+ * looked at is taken for loud.
  *
  * @param lastVoiceAt - When the last loud 50 ms ended, or null when there were none.
- * @param since - From when on.
+ * @param known - Up to when the answer has been looked at, and when the last known sound ended.
  * @param now - The time.
  */
-function guessLoudness(lastVoiceAt: number | null, since: number, now: number): Loudness {
+function guessLoudness(
+  lastVoiceAt: number | null,
+  known: { readonly heardTo: number; readonly loudTo: number },
+  now: number,
+): Loudness {
   const heardTo = Math.floor(now / SOUND_MS) * SOUND_MS;
-  const isLoud = lastVoiceAt !== null && lastVoiceAt > since;
-  return { heardTo, loud: isLoud ? [{ from: since, to: lastVoiceAt }] : [] };
+  if (lastVoiceAt === null || lastVoiceAt <= known.loudTo) {
+    return { heardTo, loud: [] };
+  }
+  // A sound comes a moment after its end, so the clock may have been looked at in between.
+  const from = Math.max(known.loudTo, Math.min(known.heardTo, lastVoiceAt - SOUND_MS));
+  return { heardTo, loud: [{ from, to: lastVoiceAt }] };
 }
