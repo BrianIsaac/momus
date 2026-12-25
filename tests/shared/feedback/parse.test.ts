@@ -350,6 +350,7 @@ describe('a quotation with other marks in it', () => {
     "You named [name]'s part and 'we kept it'.",
     "You waited 'til they said it.",
     "You said nothin' more, and 'we kept it'.",
+    "You liked rock'n'roll and 'we kept it'.",
     'You said "we kept it" and "it didn\'t ship" there.',
     'You said " we kept it " there.',
     'You said \u00ab we kept it \u00bb there.',
@@ -364,6 +365,7 @@ describe('a quotation with other marks in it', () => {
       "You said 'the users' and named your colleagues' part.",
     ],
     ['nothing closes it', 'You said "we kept it'],
+    ['one mark only closes and the next only opens', "You said we kept it' and 'we kept it"],
     ['two have room inside their marks', 'You said " we kept it " and " it didn\'t ship " there.'],
     ['an arrow is taken for a mark', 'You moved the users -> page there.'],
   ])('is dropped, though nothing in it is invented, when %s', (_, text) => {
