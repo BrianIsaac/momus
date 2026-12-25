@@ -550,6 +550,36 @@ describe('a voice in the silence', () => {
   });
 });
 
+describe('the known limits of the silence', () => {
+  it('are that a call is made when a voice began less than 50 ms before it, and is lost', async () => {
+    const page = await playStall({ noises: [{ from: 575, to: 1_000 }] });
+
+    expect(countCalls('nudges:judge')).toBe(1);
+    expect(listShown(page)).toEqual([]);
+  });
+
+  it.each([
+    [700, 1],
+    [850, 0],
+  ])(
+    'are that a voice up to %i ms after the last word leaves room for %i nudge',
+    async (to, count) => {
+      const page = await playStall({ noises: [{ from: 300, to }] });
+
+      expect(listShown(page)).toHaveLength(count);
+    },
+  );
+
+  it('are that somebody who goes on after 1.22 seconds is asked nothing on the screen', async () => {
+    const words = [...LONG, ...talk([STALL + 1_220, STALL + 2_200])];
+    const page = await openPage();
+    await page.start();
+    await page.play({ words, until: STALL + 2_200 });
+
+    expect(listShown(page)).toEqual([]);
+  });
+});
+
 describe('a transcriber that is behind', () => {
   it('gets no call and no nudge when the last words come 2.1 seconds late', async () => {
     const page = await openPage();
