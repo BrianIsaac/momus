@@ -1,5 +1,5 @@
 import { ConvexError, v } from 'convex/values';
-import { type Feedback, parseFeedback, UnreadableFeedback } from '../shared/feedback/parse';
+import { type Feedback, parseFeedback, sayCut, UnreadableFeedback } from '../shared/feedback/parse';
 import { buildInstructions, buildSchema } from '../shared/feedback/prompt';
 import { internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
@@ -153,7 +153,7 @@ async function askForFeedback(
   try {
     const reply = await hedraText(ctx, request);
     try {
-      return parseFeedback(reply, { answer, notes });
+      return sayCut(parseFeedback(reply, { answer, notes }));
     } catch (error) {
       if (error instanceof UnreadableFeedback) {
         // `hedraText` gives the text once its call is settled, so `paidCall` cannot report this.

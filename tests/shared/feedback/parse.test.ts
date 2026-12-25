@@ -340,7 +340,7 @@ describe('the better answer', () => {
 });
 
 describe('a better answer that is longer than two minutes', () => {
-  /** A sentence of 25 words, told apart by a word of its own. */
+  /** A sentence of 23 words, told apart by a word of its own. */
   const plain = (index: number) =>
     `I ${'moved the count and '.repeat(5)}so ${'o'.repeat(index + 1)}.`;
   const PLAIN = Array.from({ length: 12 }, (_, index) => plain(index));
@@ -422,7 +422,7 @@ describe('a better answer that is longer than two minutes', () => {
   it('cuts a text of many sentences at the end of one', () => {
     const [text = ''] = textsOf(cut([PLAIN.join(' ')]));
 
-    expect(text).toBe(PLAIN.slice(0, 9).join(' '));
+    expect(text).toBe(PLAIN.slice(0, 11).join(' '));
   });
 
   it.each([

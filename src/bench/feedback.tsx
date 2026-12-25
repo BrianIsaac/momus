@@ -3,7 +3,7 @@ import { ConvexError } from 'convex/values';
 import { type ReactElement, StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api } from '../../convex/_generated/api';
-import { type Feedback as Review, parseFeedback } from '../../shared/feedback/parse';
+import { type Feedback as Review, parseFeedback, sayCut } from '../../shared/feedback/parse';
 import { redact } from '../../shared/redact/redact';
 import { type PageEnv, readConvexUrl } from '../config';
 import { BetterAnswer } from '../review/BetterAnswer';
@@ -268,7 +268,7 @@ function readReply(
   given: { readonly answer: string; readonly notes: string },
 ): Review | string {
   try {
-    return parseFeedback(reply, given);
+    return sayCut(parseFeedback(reply, given));
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }

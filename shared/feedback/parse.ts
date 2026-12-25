@@ -53,6 +53,9 @@ const JUDGES = new RegExp(
   'giu',
 );
 
+const BRACKETS = /\[[^[\]]*\]/g;
+/** What a person has to fill in. A mark of the redaction is none. */
+const GAPS = /\[(?!(?:name|contact)\])[^[\]]*\]/g;
 /** Marks that open or close a quotation, in the form that `tidy` leaves them in. */
 const DOUBLE_MARKS =
   /(?:["\u201c-\u201f\u00ab\u00bb\u2039\u203a\u300c-\u300f\u301d-\u301f\u275d\u275e\u2033\u2036`]|''|\u2018\u2018|\u2019\u2019|<<|>>)+/g;
@@ -77,6 +80,15 @@ export interface Feedback {
   readonly betterAnswer: GroundedSentence[];
 }
 
+/** What is said about one answer, as it is read from a reply. */
+export interface Reading extends Feedback {
+  /** Whether the better answer was longer than two minutes and lost a part. */
+  readonly isCut?: true;
+}
+
+/** What the page says of a better answer that lost a part. */
+export const CUT_NOTE = 'This was longer than two minutes, so momus left out part of it.';
+
 /** A reply that holds nothing to show. Its message holds nothing of the reply. */
 export class UnreadableFeedback extends Error {
   /** Says so in a fixed sentence. */
@@ -100,7 +112,7 @@ export class UnreadableFeedback extends Error {
 export function parseFeedback(
   reply: string,
   given: { readonly answer: string; readonly notes: string },
-): Feedback {
+): Reading {
   const { comments, betterAnswer } = readReply(reply);
   const sources = readSources(given);
   const sentences = readSentences(given.answer);
@@ -115,7 +127,7 @@ export function parseFeedback(
   }
   const feedback = {
     comments: [...kept.values()].slice(0, MAX_COMMENTS),
-    betterAnswer: fitTime(readAnswer(betterAnswer, sources)),
+    ...fitTime(readAnswer(betterAnswer, sources)),
   };
   if (feedback.comments.length === 0 && feedback.betterAnswer.length === 0) {
     throw new UnreadableFeedback();
@@ -255,17 +267,94 @@ function readAnswer(items: Reply['betterAnswer'], sources: Sources): GroundedSen
 }
 
 /**
- * Leaves the sentences that can be spoken in two minutes, from the first one on.
+ * Makes a better answer fit two minutes. No gap is taken out: the room for the sentences that have
+ * one is set aside first, and the others are kept from the first one on. When the sentences with a
+ * gap are too long by themselves, the later ones are shortened, down to their gaps. The answer runs
+ * over only when the gaps alone do.
  *
  * @param sentences - The better answer.
  */
-function fitTime(sentences: readonly GroundedSentence[]): GroundedSentence[] {
-  let spoken = 0;
-  const end = sentences.findIndex(({ text }) => {
-    spoken += countSpoken(text);
-    return spoken > MAX_SPOKEN_WORDS;
+function fitTime(sentences: readonly GroundedSentence[]): Pick<Reading, 'betterAnswer' | 'isCut'> {
+  const add = (total: number, text: string): number => total + countSpoken(text);
+  const texts = sentences.map(({ text }) => text);
+  if (texts.reduce(add, 0) <= MAX_SPOKEN_WORDS) {
+    return { betterAnswer: [...sentences] };
+  }
+  const hasRoom = texts.filter(hasGap).reduce(add, 0) <= MAX_SPOKEN_WORDS;
+  /** What is set aside for a sentence. */
+  const least = (text: string): number =>
+    !hasGap(text) ? 0 : countSpoken(hasRoom ? text : (text.match(GAPS) ?? []).join(' '));
+  let left = MAX_SPOKEN_WORDS - texts.reduce((total, text) => total + least(text), 0);
+  let isCut = false as boolean;
+  const betterAnswer = sentences.flatMap((sentence): GroundedSentence[] => {
+    const { text } = sentence;
+    const spoken = countSpoken(text);
+    const room = left + least(text);
+    if (spoken <= Math.max(room, least(text)) && (hasGap(text) || !isCut)) {
+      left = room - spoken;
+      return [sentence];
+    }
+    const isTooLong = spoken > MAX_SPOKEN_WORDS && !isCut;
+    isCut = true;
+    const short = hasGap(text) || isTooLong ? shorten(text, room) : '';
+    left = room - countSpoken(short);
+    const isGap = !/[\p{L}\p{N}]/u.test(short.replace(GAPS, ''));
+    return short === '' ? [] : [{ text: short, source: isGap ? 'gap' : sentence.source }];
   });
-  return sentences.slice(0, end === -1 ? undefined : end);
+  return { betterAnswer, ...(isCut && { isCut: true as const }) };
+}
+
+/** Tells whether a text has a gap to fill. */
+function hasGap(text: string): boolean {
+  return text.search(GAPS) !== -1;
+}
+
+/**
+ * Shortens a text to its beginning and every gap of the rest. It ends with a sentence where one ends
+ * in the second half of what fits, and otherwise after a word, with an ellipsis.
+ *
+ * @param text - The text.
+ * @param room - How many words of it can be spoken, with its gaps.
+ */
+function shorten(text: string, room: number): string {
+  const pieces = text.match(/\[[^[\]]*\]|\s+|[^\s[\]]{1,40}/g) ?? [];
+  const isSolid = (at: number): boolean => /^[^\s[]/.test(pieces[at] ?? '');
+  let left = room - countSpoken((text.match(GAPS) ?? []).join(' '));
+  let end = 0;
+  for (const piece of pieces) {
+    left -= hasGap(piece) ? 0 : countSpoken(piece);
+    if (left < 0) {
+      break;
+    }
+    end += 1;
+  }
+  let word = end;
+  while (isSolid(word) && isSolid(word - 1)) {
+    word -= 1;
+  }
+  const fits = pieces.slice(0, word > 0 ? word : end).join('');
+  const plain = fits.replace(BRACKETS, (found) => 'x'.repeat(found.length));
+  const ends = Array.from(plain.matchAll(/\S+/g))
+    .filter(([found]) => isSentenceEnd(found))
+    .map(({ 0: found, index }) => index + found.length);
+  const last = ends.at(-1) ?? 0;
+  const start = last * 2 >= fits.length ? fits.slice(0, last) : fits;
+  const rest = text.slice(start.length).match(GAPS) ?? [];
+  const isOpen = /[\p{L}\p{N}]/u.test(start) && start.length > last;
+  return [start.trim(), ...(isOpen ? ['\u2026'] : []), ...rest].filter(Boolean).join(' ');
+}
+
+/**
+ * Puts the sentence that says that a better answer was cut at the end of it, which is the shape that
+ * is kept and drawn. It is the only sentence with the source `gap` that has no brackets.
+ *
+ * @param reading - What `parseFeedback` gives.
+ */
+export function sayCut({ comments, betterAnswer, isCut }: Reading): Feedback {
+  return {
+    comments,
+    betterAnswer: isCut ? [...betterAnswer, { text: CUT_NOTE, source: 'gap' }] : betterAnswer,
+  };
 }
 
 /**
@@ -305,7 +394,7 @@ function readSentences(answer: string): Word[][] {
     let sentence: Word[] = [];
     for (const text of line.split(/\s+/).filter((word) => word !== '')) {
       sentence.push({ text, start: 0, end: 0 });
-      if (SENTENCE_END.test(text) && !SHORTENED.test(text)) {
+      if (isSentenceEnd(text)) {
         sentences.push(sentence);
         sentence = [];
       }
@@ -313,6 +402,11 @@ function readSentences(answer: string): Word[][] {
     sentences.push(sentence);
   }
   return sentences.filter((sentence) => sentence.length > 0);
+}
+
+/** Tells whether a sentence ends with a word. */
+function isSentenceEnd(word: string): boolean {
+  return SENTENCE_END.test(word) && !SHORTENED.test(word);
 }
 
 /**

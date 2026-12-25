@@ -11,18 +11,24 @@ const SOURCES: Readonly<Record<GroundedSentence['source'], string>> = {
 const BRACKETS = /(\[[^[\]]*\])/;
 const MARK = /^\[(?:name|contact)\]$/;
 
+/** Every gap has brackets, so a gap without them is no sentence to say. `sayCut` puts it there. */
+const isNote = ({ text, source }: GroundedSentence): boolean =>
+  source === 'gap' && !BRACKETS.test(text);
+
 /**
  * A better answer to one question, made of what the person said and noted, with the source of every
  * sentence and a gap for what is missing.
  *
- * @param props.sentences - The sentences, from `feedback.write` or `answers.get`.
+ * @param props.sentences - The sentences, from `feedback.write` or `answers.get`, with the one that
+ *   says that the answer was cut, if it was.
  */
 export function BetterAnswer({
-  sentences,
+  sentences: given,
 }: {
   sentences: readonly GroundedSentence[];
 }): ReactElement {
   const headingId = useId();
+  const sentences = given.filter((sentence) => !isNote(sentence));
   const pieces = sentences.flatMap(({ text }) => text.split(BRACKETS));
   const hasGaps = pieces.some(isGap);
   const hasMarks = pieces.some((piece) => MARK.test(piece));
@@ -37,8 +43,9 @@ export function BetterAnswer({
       ) : (
         <>
           <ol>
-            {sentences.map(({ text, source }) => (
-              <li key={text}>
+            {sentences.map(({ text, source }, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: two shortened sentences can be the same.
+              <li key={index}>
                 <p>
                   <Sentence text={text} />
                 </p>
@@ -46,6 +53,11 @@ export function BetterAnswer({
               </li>
             ))}
           </ol>
+          {given.filter(isNote).map(({ text }) => (
+            <p key={text} className="better-answer-note">
+              {text}
+            </p>
+          ))}
           {(hasGaps || hasMarks) && (
             <p className="better-answer-note">
               {hasGaps && 'Fill in what is in [brackets]. '}
