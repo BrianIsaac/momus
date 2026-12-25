@@ -118,14 +118,14 @@ words quoted from the post (`src/screens/Setup.tsx`, `convex/prepare.ts`). Hedra
 not known yet, so the backend refuses that call and no questions are written
 (`shared/spend/prices.ts`). A link is read through Firecrawl (`convex/lib/firecrawl.ts`).
 The post, the company, the notes and the questions go through the function that removes
-names and contact details, and so does an answer when it is saved (`convex/questions.ts`,
-`convex/answers.ts`). Starting a session takes a stated yes to the microphone, which the
-backend cannot check (`convex/sessions.ts`). Two parts can be tried on bench pages only: live
-transcription through AssemblyAI (`src/transcription/`, `convex/transcription.ts`), and a
-count, made in the browser, of the share of an answer for which the person faced the camera
-(`src/camera/`, `shared/gaze/`). Failures can be reported to Sentry, and a screen that cannot
-be drawn gives way to an error screen (`src/errors/`, `convex/lib/report.ts`). The tests use
-fakes for all four services. Since 25 December 2026 a Convex development deployment exists
-and holds `main` at `a1ddcc3`; there is no production deployment and no public address, and
-no model call has been made from the app. Convex features: queries, mutations, actions,
-realtime query.
+names and contact details where it can find them, and so does an answer when it is saved
+(`convex/questions.ts`, `convex/answers.ts`). Starting a session takes a stated yes to the
+microphone, which the backend cannot check (`convex/sessions.ts`). Two parts can be tried on
+bench pages only: live transcription through AssemblyAI (`src/transcription/`,
+`convex/transcription.ts`), and a count, made in the browser, of the share of an answer for
+which the person faced the camera (`src/camera/`, `shared/gaze/`). Failures can be reported
+to Sentry, and a screen that cannot be drawn gives way to an error screen (`src/errors/`,
+`convex/lib/report.ts`). The tests use fakes for all four services. Since 25 December 2026 a
+Convex development deployment exists and holds `main` at `a1ddcc3`; there is no production
+deployment and no public address, and no model call has been made from the app. Convex
+features: queries, mutations, actions, realtime query.
