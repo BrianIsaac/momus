@@ -171,7 +171,7 @@ const CURRENCIES = listed({
   'norwegian krone': 'nok',
   'danish krone': 'dkk',
   koruna: 'koruna korunas czk',
-  zloty: 'zloty zlotys zł pln',
+  zloty: 'zloty zlotys złoty złotych zł pln',
   forint: 'forint forints huf',
   leu: 'leu lei',
   ringgit: 'ringgit ringgits rm myr',
@@ -423,7 +423,7 @@ const TOKEN = new RegExp(
 );
 /** What stands before the first word of a sentence, of a quotation or of an aside. */
 const OPENING =
-  /[.!?:\u2026\n"\p{Pi}\u201a\u201e\u00bb\u203a\u2033\u300c\u300e\u301d\u275b\u275d`<(]|(?:^|\s)['\u2013\u2014-]\s?/u;
+  /[.!?:\u2026\n"\p{Pi}\u201a\u201e\u00bb\u203a\u2033\u3008\u300a\u300c\u300e\u301d\u27e8\u27ea\u2e42\u275b\u275d`<(]|(?:^|\s)['\u2013\u2014-]\s?/u;
 /** Nothing but room or a hyphen between two words, so that they can belong together. */
 const CLOSE = /^[\s\u2010\u2011-]*$/;
 
@@ -774,7 +774,7 @@ function readMoney(
   }
   const code = tokens[from - 1];
   const unit = CODES.has(code?.low ?? '') ? CURRENCIES.get(code?.low ?? '') : undefined;
-  return code && unit && /^(?:\p{Lu}+|Rs)$/u.test(code.text) && isBesideCode(tokens[from])
+  return code && unit && /^(?:\p{Lu}+|Rs|\p{L}{3})$/u.test(code.text) && isBesideCode(tokens[from])
     ? { units: moneyOf(unit), start: code.start, end }
     : null;
 }

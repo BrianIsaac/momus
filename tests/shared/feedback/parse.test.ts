@@ -236,6 +236,13 @@ describe('a comment', () => {
     'You said \u275deverybody loved it\u275e at the end.',
     'You said \uff02everybody loved it\uff02 at the end.',
     'You said <<everybody loved it>> at the end.',
+    'You said <everybody loved it> at the end.',
+    'You said \u300aeverybody loved it\u300b at the end.',
+    'You said \u27e8everybody loved it\u27e9 at the end.',
+    'You said \u2e42everybody loved it\u2e42 at the end.',
+    'You said \u{1f676}everybody loved it\u{1f677} at the end.',
+    'You said \u02bbeverybody loved it\u02bc at the end.',
+    "You said 'everybody loved it at the end.",
     'You said "everybody loved it at the end.',
   ])('is dropped when it puts words in quotation marks that were not said: %s', (text) => {
     expect(read([{ text }]).comments).toEqual([]);
@@ -281,6 +288,10 @@ describe('a comment that is kept, which is a known limit', () => {
   it.each([
     ['what was said is told without quotation marks', { text: 'You said everybody loved it.' }],
     ['its quote reverses the meaning', {}],
+    [
+      'what was not said stands between marks that are no quotation marks',
+      { text: 'You said *everybody loved it*.' },
+    ],
   ])('when %s', (_, comment) => {
     const { comments } = parseFeedback(
       JSON.stringify({

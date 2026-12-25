@@ -559,6 +559,7 @@ describe('an amount of money', () => {
     ['It cost £1.5 million.', 'It cost 1.5 million ₽.'],
     ['It cost £1.5 million.', 'It cost 1.5 million kr.'],
     ['It cost £1.5 million.', 'It cost JPY 1.5 million.'],
+    ['It cost £1.5 million.', 'It cost usd 1.5 million.'],
     ['It cost £1.5 million.', 'It cost Rs. 1.5 million.'],
     ['It cost £1.5 million.', 'It cost RM1.5 million.'],
     ['It cost £1.5 million.', 'It cost 1.5 million in yen.'],

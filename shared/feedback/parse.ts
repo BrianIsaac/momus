@@ -58,8 +58,8 @@ const BRACKETS = /\[[^[\]]*\]/g;
 const GAPS = /\[(?!(?:name|contact)\])[^[\]]*\]/g;
 /** Marks that open or close a quotation, in the form that `tidy` leaves them in. */
 const DOUBLE_MARKS =
-  /(?:["\u201c-\u201f\u00ab\u00bb\u2039\u203a\u300c-\u300f\u301d-\u301f\u275d\u275e\u2033\u2036`]|''|\u2018\u2018|\u2019\u2019|<<|>>)+/g;
-const SINGLE_MARKS = /[\u2018-\u201b\u275b\u275c\u2032\u2035]/g;
+  /(?:["\u201c-\u201f\u00ab\u00bb\u2039\u203a\u3008-\u300f\u301d-\u301f\u27e8-\u27eb\u275d\u275e\u2e42\u2033\u2036\u{1f676}-\u{1f678}`<>]|''|\u2018\u2018|\u2019\u2019)+/gu;
+const SINGLE_MARKS = /[\u2018-\u201b\u02bb-\u02bd\u02c8\u275b\u275c\u2032\u2035]/g;
 /**
  * Words between quotation marks, all of one form, or from a mark that nothing closes to the end. An
  * apostrophe inside a word opens and closes none.
