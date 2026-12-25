@@ -5,10 +5,8 @@ export const REPLIES = replies;
 
 /** What the made-up service does with the job of one text. */
 export type Course =
-  /** It is under way for so many looks, and then there is a file. */
-  | { readonly ends: 'ready'; readonly looks?: number }
-  /** It is under way for so long after it was asked for, and then there is a file. */
-  | { readonly ends: 'ready'; readonly afterMs: number }
+  /** It is under way for so many looks, or for so long after it was asked for; then there is a file. */
+  | { readonly ends: 'ready'; readonly looks?: number; readonly afterMs?: number }
   | { readonly ends: 'failed'; readonly cost?: number }
   | { readonly ends: 'never' };
 
@@ -110,9 +108,9 @@ export function fakeSpeech(
       const isUnderWay =
         course.ends === 'never' ||
         (course.ends === 'ready' &&
-          ('afterMs' in course
-            ? Date.now() < job.askedAt + course.afterMs
-            : job.looks <= (course.looks ?? 1)));
+          (course.afterMs === undefined
+            ? job.looks <= (course.looks ?? 1)
+            : Date.now() < job.askedAt + course.afterMs));
       const ended = course.ends === 'failed' ? 'FAILED' : 'COMPLETED';
       return reply({
         ...replies.status,
