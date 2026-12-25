@@ -3,6 +3,19 @@
   padding-top: clamp(1.5rem, 6vh, 5rem);
 }
 
+/* The box keeps its height, and the newest words stay in sight at its foot. */
+.sample-words {
+  display: flex;
+  flex-direction: column-reverse;
+  height: 7.5rem;
+  margin-top: 0.5rem;
+  overflow-y: auto;
+}
+
+.sample-words p {
+  margin: 0 0 auto;
+}
+
 .prepared {
   margin-top: 1.5rem;
   overflow-wrap: anywhere;
@@ -47,19 +60,6 @@
   margin-top: 0.5rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
-}
-
-/* The box keeps its height, and the newest words stay in sight at its foot. */
-.sample-words {
-  display: flex;
-  flex-direction: column-reverse;
-  height: 7.5rem;
-  margin-top: 0.5rem;
-  overflow-y: auto;
-}
-
-.sample-words p {
-  margin: 0 0 auto;
 }
 
 .sample .actions {
