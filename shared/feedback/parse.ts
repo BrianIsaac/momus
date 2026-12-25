@@ -60,11 +60,17 @@ const GAPS = /\[(?!(?:name|contact)\])[^[\]]*\]/g;
 const DOUBLE_MARKS =
   /(?:["\u201c-\u201f\u00ab\u00bb\u2039\u203a\u3008-\u300f\u301d-\u301f\u27e8-\u27eb\u275d\u275e\u2e42\u2033\u2036\u{1f676}-\u{1f678}`<>]|''|\u2018\u2018|\u2019\u2019)+/gu;
 const SINGLE_MARKS = /[\u2018-\u201b\u02bb-\u02bd\u02c8\u275b\u275c\u2032\u2035]/g;
-/**
- * Words between quotation marks, all of one form, or from a mark that nothing closes to the end. An
- * apostrophe inside a word opens and closes none.
- */
-const QUOTED = /"([^"]+)(?:"|$)|(?<![\p{L}\p{N}])'(?=\S)(.+?)(?:'(?![\p{L}\p{N}])|$)/gu;
+/** What can stand right before a mark that opens a quotation, besides nothing. */
+const ROOM = /[\s([{\u2010-\u2015-]/;
+const IN_WORD = /[\p{L}\p{M}\p{N}]/u;
+/** What follows an apostrophe inside a word, as in "didn't", "[name]'s" and "rock'n'roll". */
+const ENDINGS = /^(?:s|t|d|m|ll|re|ve|n)(?![\p{L}\p{M}\p{N}])/iu;
+/** Words that can start with an apostrophe, and words that can end with one: "users'" and "doin'". */
+const CLIPPED = /^(?:em|til|cause|tis|twas|round|bout|\d0s)(?![\p{L}\p{M}\p{N}])/iu;
+const HELD_OPEN = /(?:s|in)$/i;
+
+/** What a mark does to the number of open quotations. An apostrophe does nothing to it. */
+type Step = 1 | -1 | 0;
 
 /** One comment on an answer, with the words it is about. */
 export interface Comment {
@@ -220,9 +226,20 @@ function isComment(text: string, sources: Sources, sentences: readonly Word[][])
     text.split(' ').length >= FEWEST_WORDS &&
     findJudgements(text).length === 0 &&
     isGrounded(text, sources) &&
-    readQuotations(text).every((quoted) =>
-      sentences.some((words) => findQuote(words, quoted) !== null),
-    )
+    areSaid(readQuotations(text), sentences)
+  );
+}
+
+/**
+ * Tells whether each of some quotations is in one sentence of the answer.
+ *
+ * @param quotations - The quotations, or null when they could not be read, which gives no.
+ * @param sentences - The answer.
+ */
+function areSaid(quotations: readonly string[] | null, sentences: readonly Word[][]): boolean {
+  return (
+    quotations?.every((quoted) => sentences.some((words) => findQuote(words, quoted) !== null)) ??
+    false
   );
 }
 
@@ -230,10 +247,109 @@ function isComment(text: string, sources: Sources, sentences: readonly Word[][])
  * Lists what a text puts in quotation marks, whichever marks they are.
  *
  * @param text - The text.
+ * @returns Everything that can be a quotation, or null when the marks cannot be paired.
  */
-function readQuotations(text: string): string[] {
+function readQuotations(text: string): string[] | null {
   const plain = text.replace(DOUBLE_MARKS, '"').replace(SINGLE_MARKS, "'");
-  return Array.from(plain.matchAll(QUOTED), ([, double, single]) => double ?? single ?? '');
+  const double = pairMarks(plain, '"');
+  const single = pairMarks(plain, "'");
+  return double && single && [...double, ...single];
+}
+
+/**
+ * Pairs the marks of one form in every way that closes each quotation it opens. An apostrophe at the
+ * end of a word can close one or not, so "'the users' all loved it'" is read to its last mark, and a
+ * text that can be read in two ways gives the quotations of both.
+ *
+ * @param text - The text, with its marks in two forms.
+ * @param mark - The form to pair.
+ * @returns The outermost quotations of all those ways, or null when there is no such way.
+ */
+function pairMarks(text: string, mark: '"' | "'"): string[] | null {
+  const marks = listMarks(text, mark);
+  // How many quotations can be open after each mark, if all of them are closed in the end.
+  const open = [new Set([0])];
+  for (const { steps } of marks.toReversed()) {
+    const after = [...(open[0] ?? [])];
+    open.unshift(
+      new Set(
+        steps.flatMap((step) => after.map((depth) => depth - step)).filter((depth) => depth >= 0),
+      ),
+    );
+  }
+  if (!open[0]?.has(0)) {
+    return null;
+  }
+  const found = new Set<string>();
+  let ways = new Map([['', { depth: 0, from: 0 }]]);
+  for (const [index, { at, steps }] of marks.entries()) {
+    const next: typeof ways = new Map();
+    for (const { depth, from } of ways.values()) {
+      for (const step of steps) {
+        const now = { depth: depth + step, from: depth === 0 ? at + 1 : from };
+        if (open[index + 1]?.has(now.depth)) {
+          next.set(now.depth === 0 ? '' : `${now.depth} ${now.from}`, now);
+          if (step === -1 && now.depth === 0) {
+            found.add(text.slice(from, at));
+          }
+        }
+      }
+    }
+    ways = next;
+  }
+  return [...found];
+}
+
+/**
+ * Finds the marks of one form in a text, each with all that it can do.
+ *
+ * @param text - The text, with its marks in two forms.
+ * @param mark - The form to look for.
+ */
+function listMarks(text: string, mark: '"' | "'"): { at: number; steps: readonly Step[] }[] {
+  return Array.from(text.matchAll(new RegExp(mark, 'g')), ({ index: at }) => {
+    const steps = stepsAt(text, at);
+    return { at, steps: mark === '"' ? steps : withApostrophe(text, at, steps) };
+  });
+}
+
+/**
+ * Tells what a quotation mark can do by what stands beside it. Between two letters, or with room on
+ * both sides, it can open a quotation or close one.
+ *
+ * @param text - The text.
+ * @param at - The place of the mark.
+ */
+function stepsAt(text: string, at: number): readonly Step[] {
+  const before = text[at - 1] ?? ' ';
+  const after = text[at + 1] ?? ' ';
+  if (IN_WORD.test(after)) {
+    return IN_WORD.test(before) ? [1, -1] : [1];
+  }
+  if (!ROOM.test(before)) {
+    return [-1];
+  }
+  return /\s/.test(after) ? [1, -1] : [1];
+}
+
+/**
+ * Adds to what a single mark can do that it can be an apostrophe, or leaves only that.
+ *
+ * @param text - The text.
+ * @param at - The place of the mark.
+ * @param steps - What it can do as a quotation mark.
+ */
+function withApostrophe(text: string, at: number, steps: readonly Step[]): readonly Step[] {
+  const before = text.slice(0, at);
+  const after = text.slice(at + 1);
+  const isIn = IN_WORD.test(after.slice(0, 1));
+  if (isIn && !ROOM.test(before.slice(-1) || ' ') && ENDINGS.test(after)) {
+    return [0];
+  }
+  const canBe = isIn
+    ? IN_WORD.test(before.slice(-1)) || CLIPPED.test(after)
+    : HELD_OPEN.test(before);
+  return canBe ? [...steps, 0] : steps;
 }
 
 /**
