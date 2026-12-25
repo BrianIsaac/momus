@@ -45,12 +45,13 @@ they say that they are not built yet. The sample shows how they will work.
 | A link to a job post | Firecrawl | To read the page |
 | Your words | momus's own backend, on Convex | To run the interview |
 | That something failed, without your words | Sentry, when an address for it is set | To find faults |
+| The name you give in set-up | Nowhere. It stays in the tab | |
 | Your camera picture | Nowhere. It is measured in the browser | |
 
-The consent screen says this before anything is recorded, with what AssemblyAI and Hedra may do with
-what they receive. momus does not find every name or number, so leave out any that you would not want
-to share. The backend deletes a session, with its words, no later than about two and a quarter hours
-after it starts.
+Before anything is recorded, the consent screen says where your voice, your words and your picture go,
+and what AssemblyAI and Hedra may do with what they receive. momus does not find every name or
+number, so leave out any that you would not want to share. The backend deletes a session, with its
+words, no later than about two and a quarter hours after it starts.
 
 ## Test it
 

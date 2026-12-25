@@ -287,6 +287,7 @@ describe('the small replay for a person who asked for less motion', () => {
 
     expect(document.body.innerHTML).toBe(still);
     expect(screen.queryByRole('status')).toBeNull();
+    expect(document.body.textContent).not.toContain(ruleFor('missing_result').sentence);
     expect(screen.getByText(/^This was a new website .* by two$/)).toBeDefined();
     expect(screen.getByText('The person is about to stall.')).toBeDefined();
     expect(screen.getByText('When they do, momus shows a nudge here.')).toBeDefined();

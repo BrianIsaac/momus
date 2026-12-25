@@ -38,11 +38,12 @@ it('gives the Node releases that package.json allows', () => {
   );
 });
 
-it('names every service that gets something, and says that the picture goes nowhere', () => {
+it('names every service that gets something, and says that the picture and the name go nowhere', () => {
   for (const name of ['AssemblyAI', 'Hedra', 'Firecrawl', 'Convex', 'Sentry']) {
     expect(README).toMatch(new RegExp(`^\\|.*${name}.*\\|$`, 'm'));
   }
   expect(README).toMatch(/^\| Your camera picture \| Nowhere\./m);
+  expect(README).toMatch(/^\| The name you give in set-up \| Nowhere\./m);
 });
 
 it('holds no path of a computer, no address of mail and no key', () => {
