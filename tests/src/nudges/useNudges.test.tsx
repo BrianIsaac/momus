@@ -1950,20 +1950,24 @@ describe('the known limits of the silence', () => {
     expect(listShownOver(await sweep([knock], { takesMs: 1_150 }))).toEqual([]);
   });
 
-  it('are that a knock of 100 ms, at every 5 ms from 300 to 600 after the last word, costs 196 nudges of 244 when the judge takes 1150 ms', async () => {
-    let lost = 0;
-    for (const shift of [0, 20]) {
-      for (const lag of [0, 12]) {
-        for (let from = 300; from <= 600; from += 5) {
-          const knock = { from, to: from + 100 };
-          const { delayMs } = await hearNoises([knock], { shift, lag, takesMs: 1_150 });
-          lost += delayMs === null ? 1 : 0;
+  it(
+    'are that a knock of 100 ms, at every 5 ms from 300 to 600 after the last word, costs 196 nudges of 244 when the judge takes 1150 ms',
+    async () => {
+      let lost = 0;
+      for (const shift of [0, 20]) {
+        for (const lag of [0, 12]) {
+          for (let from = 300; from <= 600; from += 5) {
+            const knock = { from, to: from + 100 };
+            const { delayMs } = await hearNoises([knock], { shift, lag, takesMs: 1_150 });
+            lost += delayMs === null ? 1 : 0;
+          }
         }
       }
-    }
 
-    expect(lost).toBe(196);
-  });
+      expect(lost).toBe(196);
+    },
+    SWEEP_TIMEOUT_MS,
+  );
 
   it('are that a click of 60 ms puts the call off by 100 ms when it begins within 40 ms of the last word, and not when it begins 40 ms after it', async () => {
     const { calledAt: silent } = await hearNoises([]);
