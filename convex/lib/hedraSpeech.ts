@@ -11,9 +11,17 @@ declare const process: { readonly env: Readonly<Record<string, string | undefine
 const API = 'https://api.hedra.com/v3';
 /** The price in `shared/spend/prices.ts` has to be the one of this model. */
 const MODEL = 'elevenlabs-v3';
-/** How long a voice may take, from asking for it to having the file, and how often to look. */
+/** How long a voice may take, from asking for it to having the file. */
 export const VOICE_MS = 60_000;
-export const LOOK_MS = 1000;
+/**
+ * When a job is looked at, counted from asking for it. An example in Hedra's reference allows a key 60
+ * requests a minute. Six jobs make 42 at most this way: each is asked for, looked at five times and
+ * read once. That leaves 18 for the text model, which is as many as one interview can need in a
+ * minute: 2 to write the questions, 15 for the nudges of an answer and 1 for its feedback.
+ */
+const LOOKS_AT_MS = [2000, 6000, 14_000, 30_000, 55_000] as const;
+/** How long to wait before a request that failed for now is made again. */
+const RETRY_MS = 1000;
 /** The largest file that is taken, in bytes. A question is about half a minute of sound at most. */
 const MAX_BYTES = 10_000_000;
 const SOUND = /^audio\/[\w.+-]+$/;
@@ -21,6 +29,8 @@ const SOUND = /^audio\/[\w.+-]+$/;
 /** What every look at a job is made with. */
 interface Access {
   readonly apiKey: string;
+  /** When the job was asked for. */
+  readonly askedAt: number;
   /** Ends whatever is being waited for once the time is up. */
   readonly signal: AbortSignal;
 }
@@ -54,7 +64,7 @@ export async function hedraSpeech(
     const free = (): void => spent({ character: 0 });
     const deadline = new AbortController();
     const timer = setTimeout(() => deadline.abort(), VOICE_MS);
-    const access = { apiKey, signal: deadline.signal };
+    const access = { apiKey, askedAt: Date.now(), signal: deadline.signal };
     try {
       const job = await submit(spoken, voice, apiKey).catch((error: unknown) => {
         // A refusal starts no job. After anything else there may be one.
@@ -97,10 +107,35 @@ async function submit(text: string, voice: string, apiKey: string): Promise<stri
 }
 
 /**
- * Looks at a job every second until it has ended.
+ * Looks at a job at the moments of `LOOKS_AT_MS` until it has ended. A moment that went by while
+ * something else was waited for is left out.
  *
  * @param job - The address of the job.
- * @param access - The key, and when to stop.
+ * @param access - The key, when the job was asked for, and when to stop.
+ * @returns The state it ended in, or anything else that is not a state of a job under way.
+ * @throws {ProviderFailure} When it had not ended at the last look, once the time is up.
+ */
+async function waitForEnd(job: string, access: Access): Promise<unknown> {
+  for (const lookAt of LOOKS_AT_MS) {
+    const waitMs = access.askedAt + lookAt - Date.now();
+    if (waitMs < 0) {
+      continue;
+    }
+    await pause(waitMs, access.signal);
+    const state = read(await getJson(`${job}/status`, access), 'status');
+    if (state !== 'IN_QUEUE' && state !== 'IN_PROGRESS') {
+      return state;
+    }
+  }
+  await pause(VOICE_MS, access.signal);
+  throw new ProviderFailure('Hedra', 'timeout', null);
+}
+
+/**
+ * Waits for a job to end, and finds its sound.
+ *
+ * @param job - The address of the job.
+ * @param access - The key, when the job was asked for, and when to stop.
  * @param free - Called when a failed job says that it cost nothing.
  * @returns Where the sound is, and what kind of file it is said to be.
  */
@@ -109,12 +144,7 @@ async function findFile(
   access: Access,
   free: () => void,
 ): Promise<{ readonly url: string; readonly type: string }> {
-  let state: unknown;
-  do {
-    await pause(LOOK_MS, access.signal);
-    state = read(await getJson(`${job}/status`, access), 'status');
-  } while (state === 'IN_QUEUE' || state === 'IN_PROGRESS');
-
+  const state = await waitForEnd(job, access);
   if (state === 'FAILED') {
     if (read(await getJson(job, access).catch(() => null), 'cost') === 0) {
       free();
@@ -163,7 +193,10 @@ async function download(
  * @param url - The address.
  * @param access - The key, and when to stop.
  */
-async function getJson(url: string, { apiKey, signal }: Access): Promise<unknown> {
+async function getJson(
+  url: string,
+  { apiKey, signal }: Pick<Access, 'apiKey' | 'signal'>,
+): Promise<unknown> {
   const init = { signal, headers: { Authorization: `Bearer ${apiKey}` } };
   const text = await request(url, init, (response) => response.text());
   try {
@@ -190,7 +223,7 @@ async function request<T>(
 ): Promise<T> {
   let failure = new ProviderFailure('Hedra', 'timeout', null);
   while (!init.signal.aborted) {
-    let waitMs = LOOK_MS;
+    let waitMs = RETRY_MS;
     try {
       const response = await fetch(url, init);
       if (response.ok) {

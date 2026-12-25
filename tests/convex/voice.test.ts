@@ -39,6 +39,8 @@ vi.mock('../../shared/spend/prices', async (importOriginal) => {
 /** The clock of the machine. What the backend here does between two timers takes some of its time. */
 const realTimeout = globalThis.setTimeout;
 const STEP_MS = 250;
+/** Enough for the second look at a job, 6 seconds after it was asked for, and for keeping its file. */
+const MADE_MS = 8000;
 
 const START = Date.UTC(2026, 11, 25, 9);
 /** Six questions, each the same length. The planted words may be in no scheduled function. */
@@ -123,7 +125,7 @@ describe('voice.start', () => {
 
     await start();
     expect(await readVoices()).toEqual(TEXTS.map(() => 'making'));
-    await pass(5000);
+    await pass(MADE_MS);
 
     expect(service.spoken().toSorted()).toEqual(TEXTS);
     expect(await readVoices()).toEqual(TEXTS.map(() => 'ready'));
@@ -139,7 +141,7 @@ describe('voice.start', () => {
     );
 
     await start();
-    await pass(5000);
+    await pass(MADE_MS);
     expect(await readVoices()).toEqual(['ready', 'failed', 'ready', 'ready', 'making', 'ready']);
 
     await pass(VOICE_MS);
@@ -155,7 +157,7 @@ describe('voice.start', () => {
     const { start, pass, readPlanned, session, readQuestions } = await openInterview();
 
     await start();
-    await pass(5000);
+    await pass(MADE_MS);
 
     const planned = await readPlanned();
     const ids = (await readQuestions()).map(({ _id: question }) => [{ session, question }]);
@@ -171,9 +173,9 @@ describe('voice.start', () => {
     const { start, pass, readHolds, readPlanned, readVoices } = await openInterview();
     await start();
     await start();
-    await pass(5000);
+    await pass(MADE_MS);
     await start();
-    await pass(5000);
+    await pass(MADE_MS);
 
     const started = (await readPlanned()).filter(({ name }) => name === 'voice:make');
     expect(started).toHaveLength(MAX_QUESTIONS);
@@ -185,7 +187,7 @@ describe('voice.start', () => {
   it('gets no seventh job past the cap, even for questions that wait again', async () => {
     const { start, pass, backend, readQuestions, readVoices } = await openInterview();
     await start();
-    await pass(5000);
+    await pass(MADE_MS);
     const questions = await readQuestions();
     await backend.run(async (ctx) => {
       for (const { _id } of questions) {
@@ -194,7 +196,7 @@ describe('voice.start', () => {
     });
 
     await start();
-    await pass(5000);
+    await pass(MADE_MS);
 
     expect(service.spoken()).toHaveLength(MAX_QUESTIONS);
     expect(await readVoices()).toEqual(TEXTS.map(() => 'failed'));
@@ -206,7 +208,7 @@ describe('voice.start', () => {
     const { start, pass, readPlanned, readVoices } = await openInterview();
 
     await start();
-    await pass(5000);
+    await pass(MADE_MS);
 
     expect(service.sent).toEqual([]);
     expect(await readPlanned()).toEqual([]);
@@ -222,7 +224,7 @@ describe('voice.start', () => {
     const { start, pass, readVoices, readHolds } = await openInterview();
 
     await start();
-    await pass(5000);
+    await pass(MADE_MS);
 
     expect(service.sent).toEqual([]);
     expect(await readHolds()).toEqual([]);
@@ -235,7 +237,7 @@ describe('voice.start', () => {
     const { start, pass, readVoices } = await openInterview();
 
     await start();
-    await pass(5000);
+    await pass(MADE_MS);
 
     expect(service.spoken()).toHaveLength(2);
     expect((await readVoices()).toSorted()).toEqual([
@@ -252,7 +254,7 @@ describe('the voice files of a session', () => {
     const other = await addSession();
     await start();
     await backend.mutation(internal.voice.start, { session: other.session });
-    await pass(5000);
+    await pass(MADE_MS);
     expect(await readFiles()).toHaveLength(2 * MAX_QUESTIONS);
 
     await backend.mutation(api.retention.end, { secret });
@@ -265,7 +267,7 @@ describe('the voice files of a session', () => {
   it('go with the sweep once its two hours are up', async () => {
     const { start, pass, backend, readFiles } = await openInterview();
     await start();
-    await pass(5000);
+    await pass(MADE_MS);
     expect(await readFiles()).toHaveLength(MAX_QUESTIONS);
     vi.setSystemTime(START + SESSION_LIFETIME_MS);
 
@@ -299,7 +301,7 @@ describe('the voice files of a session', () => {
     await pass(1);
     // Cut off here: the file is stored, and nothing hands it to its question.
     await backend.run((ctx) => ctx.storage.store(new Blob(['a'], { type: 'audio/mpeg' })));
-    await pass(5000);
+    await pass(MADE_MS);
     expect(await readFiles()).toHaveLength(MAX_QUESTIONS + 1);
 
     await pass(2 * STRAY_MS);
@@ -311,7 +313,7 @@ describe('the voice files of a session', () => {
     const { start, pass, readPlanned, readFiles, readVoices } = await openInterview();
     vi.spyOn(Blob.prototype, 'arrayBuffer').mockRejectedValue(new Error('No storage. Quillon.'));
     await start();
-    await pass(5000);
+    await pass(MADE_MS);
 
     const planned = (await readPlanned()).filter(({ name }) => name === 'voice:clearStrays');
     expect(planned).toHaveLength(MAX_QUESTIONS);
@@ -325,7 +327,7 @@ describe('voice.clearStrays', () => {
   it('leaves files that are held, that are new or that are no sound', async () => {
     const { start, pass, backend, readFiles } = await openInterview();
     await start();
-    await pass(5000);
+    await pass(MADE_MS);
     await backend.run((ctx) => ctx.storage.store(new Blob(['a'], { type: 'image/png' })));
     await pass(STRAY_MS);
     await backend.run((ctx) => ctx.storage.store(new Blob(['a'], { type: 'audio/mpeg' })));

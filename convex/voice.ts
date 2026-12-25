@@ -51,9 +51,9 @@ export const start = internalMutation({
 /**
  * Makes the voice of one question and keeps it with the question.
  *
- * It looks at the job itself, every second, in place of a scheduled function for each look: a paid
- * call is settled and reported by the action that started it. A question without a voice is no
- * failure of the interview, so this never fails; the question is marked and the reason is logged.
+ * It looks at the job itself, in place of a scheduled function for each look: a paid call is settled
+ * and reported by the action that started it. A question without a voice is no failure of the
+ * interview, so this never fails; the question is marked and the reason is logged.
  */
 export const make = internalAction({
   args: place,
