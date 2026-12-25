@@ -541,6 +541,24 @@ describe('the ten labelled answers', () => {
     },
   );
 
+  it('get their nudges as long after the last word as before a sound was heard to 10 ms', async () => {
+    const delays: string[] = [];
+    for (const answer of written) {
+      letJudge(readLabels(answer));
+      const { shown } = await playLabelled(answer);
+      delays.push(...shown.map(({ kind, delayMs }) => `${answer.id}: ${kind} ${delayMs}`));
+    }
+
+    expect(delays).toEqual([
+      '06-stalls-before-the-result: missing_result 1278',
+      '07-ends-without-a-result: missing_result 1254',
+      '08-only-ever-we: missing_own_part 1270',
+      '09-vague-then-rambling: missing_specifics 1250',
+      '09-vague-then-rambling: wrap_up 1280',
+      '10-good-then-wanders-off: wrap_up 1264',
+    ]);
+  });
+
   it('meet every line of the pass mark together, for 23 calls', async () => {
     const replays = [];
     for (const answer of written) {
@@ -1075,7 +1093,7 @@ describe('the call to the judge, wherever in 50 ms of the microphone a click beg
   timeout: SWEEP_TIMEOUT_MS,
 }, () => {
   it.each([400, 1_150, 1_250])(
-    'is put off by 75 ms at most, and a judge that takes %i ms gives the nudge',
+    'is put off by 50 ms at most, and a judge that takes %i ms gives the nudge',
     async (takesMs) => {
       // The second is the worst there is: the last word fills 1 ms of a sound, and the page looks late.
       for (const about of [
@@ -1096,7 +1114,7 @@ describe('the call to the judge, wherever in 50 ms of the microphone a click beg
           expect(listLost(outcomes)).toEqual([]);
           for (const { calledAt } of outcomes) {
             expect(calledAt).toHaveLength(1);
-            expect((calledAt[0] ?? Number.NaN) - silentAt).toBeLessThanOrEqual(75);
+            expect((calledAt[0] ?? Number.NaN) - silentAt).toBeLessThanOrEqual(50);
           }
         }
       }
@@ -1129,7 +1147,7 @@ describe('the call to the judge, wherever in 50 ms of the microphone a click beg
     [50, 1_150],
     [50, 1_300],
   ])(
-    'is put off by 75 ms at most by a click of %i ms at every 5 ms from 300 to 600 after the last word, with a judge that takes %i ms',
+    'is put off by 50 ms at most by a click of %i ms at every 5 ms from 300 to 600 after the last word, with a judge that takes %i ms',
     async (lasts, takesMs) => {
       for (const about of [
         { shift: 0, lag: 0 },
@@ -1145,8 +1163,8 @@ describe('the call to the judge, wherever in 50 ms of the microphone a click beg
 
           expect(calledAt).toHaveLength(1);
           expect((calledAt[0] ?? Number.NaN) - silentAt).toBeGreaterThanOrEqual(0);
-          expect((calledAt[0] ?? Number.NaN) - silentAt).toBeLessThanOrEqual(75);
-          // A reply after 1,300 ms has no 75 ms to spare. What it is too late for counts as late.
+          expect((calledAt[0] ?? Number.NaN) - silentAt).toBeLessThanOrEqual(50);
+          // A reply after 1,300 ms has no 50 ms to spare in every case. What it is too late for counts as late.
           const isLate = takesMs === 1_300 && delayMs === null;
           expect(isLate || (delayMs ?? 0) >= 1_200).toBe(true);
           expect(counts).toEqual({ ...CLEAN, calls: 1, late: isLate ? 1 : 0 });
@@ -1156,7 +1174,7 @@ describe('the call to the judge, wherever in 50 ms of the microphone a click beg
   );
 
   it.each([400, 1_150, 1_300])(
-    'is put off by 75 ms at most by a sound of 100 ms, or made 600 to 675 ms after it, with a judge that takes %i ms',
+    'is put off by 50 ms at most by a sound of 100 ms, or made 600 to 675 ms after it, with a judge that takes %i ms',
     async (takesMs) => {
       for (const about of [
         { shift: 0, lag: 0 },
@@ -1168,7 +1186,7 @@ describe('the call to the judge, wherever in 50 ms of the microphone a click beg
 
           expect(calledAt).toHaveLength(1);
           const [at = Number.NaN] = calledAt;
-          const isBefore = at - silentAt >= 0 && at - silentAt <= 75;
+          const isBefore = at - silentAt >= 0 && at - silentAt <= 50;
           const isAfter = at - from - 100 >= 600 && at - from - 100 <= 675;
           expect([from, isBefore || isAfter]).toEqual([from, true]);
           // It is a voice. Until it has lasted more than 50 ms the call does not wait for it.
@@ -1178,7 +1196,7 @@ describe('the call to the judge, wherever in 50 ms of the microphone a click beg
     },
   );
 
-  it('is put off by 75 ms at most by two sounds of 20 ms, 150 ms apart, also just after the last word', async () => {
+  it('is put off by 50 ms at most by two sounds of 20 ms, 150 ms apart, also just after the last word', async () => {
     const about = { shift: 0, lag: 12 };
     const takesMs = 1_250;
     const [silentAt = Number.NaN] = (await hearNoises([], { takesMs, ...about })).calledAt;
@@ -1188,7 +1206,7 @@ describe('the call to the judge, wherever in 50 ms of the microphone a click beg
 
       expect(listLost(outcomes)).toEqual([]);
       for (const { calledAt } of outcomes) {
-        expect((calledAt[0] ?? Number.NaN) - silentAt).toBeLessThanOrEqual(75);
+        expect((calledAt[0] ?? Number.NaN) - silentAt).toBeLessThanOrEqual(50);
       }
     }
   });
