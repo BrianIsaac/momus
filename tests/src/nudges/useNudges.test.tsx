@@ -119,6 +119,25 @@ interface Noise {
   readonly to: number;
 }
 
+/** How loud the words and the noises are. */
+const LOUDNESS = 0.2;
+
+/**
+ * Works out the level of 50 ms of sound, as the microphone does: the root mean square of all of it, so
+ * a noise that fills a part of it is less loud there.
+ *
+ * @param loud - When there is something to be heard.
+ * @param from - When the 50 ms begin.
+ */
+function levelAt(loud: readonly Noise[], from: number): number {
+  const filled = loud.reduce(
+    (sum, sound) =>
+      sum + Math.max(0, Math.min(sound.to, from + SOUND_MS) - Math.max(sound.from, from)),
+    0,
+  );
+  return LOUDNESS * Math.sqrt(Math.min(1, filled / SOUND_MS));
+}
+
 /** An answer to play, and how the transcriber hears it. */
 interface Play {
   readonly words: readonly Word[];
@@ -204,9 +223,7 @@ async function openPage(asks: readonly Part[] = ALL_PARTS, ownName?: string) {
       const loud = [...words.map(({ start, end }) => ({ from: start, to: end })), ...noises];
       const waiting = deliveries.filter(({ at }) => at > page.clock);
       while (page.clock < until) {
-        const from = page.clock;
-        const isVoice = loud.some((sound) => sound.from < from + SOUND_MS && sound.to > from);
-        await page.hear(isVoice ? 0.2 : 0);
+        await page.hear(levelAt(loud, page.clock));
         let count: number | null = null;
         while (waiting[0] && waiting[0].at <= page.clock) {
           count = waiting.shift()?.count ?? null;
@@ -322,6 +339,62 @@ afterEach(() => {
   withdrawConsent();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+/** Every place in 50 ms of the microphone, five milliseconds apart, where a sound is made to begin. */
+const STARTS = Array.from({ length: 10 }, (_, index) => index * 5);
+
+/**
+ * Plays a tone to the code that runs on the audio thread of a browser.
+ *
+ * @param tone - When it begins and ends.
+ * @param until - How long to listen.
+ * @returns The level of every 50 ms.
+ */
+async function measureTone({ from, to }: Noise, until: number): Promise<number[]> {
+  const rate = 48_000;
+  const block = 128;
+  const levels: number[] = [];
+  type Processor = { process(inputs: readonly (readonly Float32Array[])[]): boolean };
+  const made: Processor[] = [];
+  const port = { postMessage: ({ level }: { level: number }) => levels.push(level) };
+  vi.stubGlobal('sampleRate', rate);
+  vi.stubGlobal(
+    'AudioWorkletProcessor',
+    class {
+      readonly port = port;
+    },
+  );
+  vi.stubGlobal('registerProcessor', (_name: string, Made: new () => Processor) => {
+    made.push(new Made());
+  });
+  vi.resetModules();
+  await import('../../../src/transcription/pcmWorklet');
+  for (let first = 0; first < (until / 1_000) * rate; first += block) {
+    const samples = Float32Array.from({ length: block }, (_, index) => {
+      const at = ((first + index) / rate) * 1_000;
+      const isOn = at >= from && at < to;
+      return isOn ? LOUDNESS * Math.SQRT2 * Math.sin((2 * Math.PI * 440 * at) / 1_000) : 0;
+    });
+    made[0]?.process([[samples]]);
+  }
+  return levels;
+}
+
+describe('the made-up microphone of these tests', () => {
+  it.each(STARTS)(
+    'gives a tone that begins %i ms into a sound the levels that the code of the page measures',
+    async (start) => {
+      const tone = { from: 100 + start, to: 200 + start };
+
+      const levels = await measureTone(tone, 410);
+
+      expect(levels).toHaveLength(8);
+      for (const [index, level] of levels.entries()) {
+        expect(Math.abs(level - levelAt([tone], index * SOUND_MS))).toBeLessThan(0.02);
+      }
+    },
+  );
 });
 
 describe('the ten labelled answers', () => {
