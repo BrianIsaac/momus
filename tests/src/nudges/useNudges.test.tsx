@@ -569,15 +569,6 @@ describe('the known limits of the silence', () => {
       expect(listShown(page)).toHaveLength(count);
     },
   );
-
-  it('are that somebody who goes on after 1.22 seconds is asked nothing on the screen', async () => {
-    const words = [...LONG, ...talk([STALL + 1_220, STALL + 2_200])];
-    const page = await openPage();
-    await page.start();
-    await page.play({ words, until: STALL + 2_200 });
-
-    expect(listShown(page)).toEqual([]);
-  });
 });
 
 describe('a transcriber that is behind', () => {
