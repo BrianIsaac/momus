@@ -152,6 +152,8 @@ export const keep = internalMutation({
       ...(company !== '' && { company }),
       ...(facts !== '' && { facts }),
     });
+    // Planned and not run here, so that a fault in it cannot take the questions back.
+    await ctx.scheduler.runAfter(0, internal.voice.start, { session });
     return null;
   },
 });

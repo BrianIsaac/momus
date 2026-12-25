@@ -91,6 +91,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -384,6 +385,60 @@ describe('prepare.writeQuestions', () => {
       ...(await ctx.db.query('spendHolds').collect()),
     ]);
     expect(left).toEqual([]);
+  });
+});
+
+describe('the voices of the questions', () => {
+  /** Reads what is planned, by the name of each function and what it is given. */
+  const readPlanned = async ({ backend }: Awaited<ReturnType<typeof startSession>>) =>
+    (await backend.run((ctx) => ctx.db.system.query('_scheduled_functions').collect())).map(
+      ({ name, args }) => ({ name, args }),
+    );
+
+  it('are started once the questions are written, by the id of the session alone', async () => {
+    const started = await startSession();
+    await started.write();
+
+    const session = (await started.readSession())?._id;
+    expect(await readPlanned(started)).toEqual([{ name: 'voice:start', args: [{ session }] }]);
+  });
+
+  it('are one job for each question that was written', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('HEDRA_VOICE_ID', 'a-voice');
+    const started = await startSession();
+    await started.write();
+    const questions = await started.backend.run((ctx) => ctx.db.query('questions').collect());
+
+    await vi.advanceTimersByTimeAsync(10);
+    await started.backend.finishInProgressScheduledFunctions();
+
+    const jobs = (await readPlanned(started)).filter(({ name }) => name === 'voice:make');
+    expect(questions).toHaveLength(6);
+    expect(jobs.map(({ args }) => args)).toEqual(
+      questions.map(({ _id: question, session }) => [{ session, question }]),
+    );
+  });
+
+  it.each([
+    ['no question is left', '{"questions":[]}'],
+    ['the reply cannot be read', 'Here are your questions!'],
+  ])('are not started when %s', async (_, text) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    replyWith(text);
+    const started = await startSession();
+    await expect(started.write()).rejects.toThrow();
+
+    expect(await readPlanned(started)).toEqual([]);
+  });
+
+  it('are not started again by a second writing, which is refused', async () => {
+    const started = await startSession();
+    await started.write();
+    await expect(started.write()).rejects.toThrow('are written already');
+
+    expect(await readPlanned(started)).toHaveLength(1);
   });
 });
 

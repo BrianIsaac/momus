@@ -18,6 +18,7 @@ import type * as crons from "../crons.js";
 import type * as errorCheck from "../errorCheck.js";
 import type * as health from "../health.js";
 import type * as lib_firecrawl from "../lib/firecrawl.js";
+import type * as lib_hedraSpeech from "../lib/hedraSpeech.js";
 import type * as lib_hedraText from "../lib/hedraText.js";
 import type * as lib_owner from "../lib/owner.js";
 import type * as lib_paidCall from "../lib/paidCall.js";
@@ -29,6 +30,7 @@ import type * as retention from "../retention.js";
 import type * as sessions from "../sessions.js";
 import type * as spend from "../spend.js";
 import type * as transcription from "../transcription.js";
+import type * as voice from "../voice.js";
 
 /**
  * A utility for referencing Convex functions in your app's API.
@@ -44,6 +46,7 @@ declare const fullApi: ApiFromModules<{
   errorCheck: typeof errorCheck;
   health: typeof health;
   "lib/firecrawl": typeof lib_firecrawl;
+  "lib/hedraSpeech": typeof lib_hedraSpeech;
   "lib/hedraText": typeof lib_hedraText;
   "lib/owner": typeof lib_owner;
   "lib/paidCall": typeof lib_paidCall;
@@ -55,6 +58,7 @@ declare const fullApi: ApiFromModules<{
   sessions: typeof sessions;
   spend: typeof spend;
   transcription: typeof transcription;
+  voice: typeof voice;
 }>;
 export declare const api: FilterApi<
   typeof fullApi,
