@@ -39,7 +39,7 @@ they say that they are not built yet. The sample shows how they will work.
 
 | What | Where | Why |
 |---|---|---|
-| Your voice | AssemblyAI | To turn it into text |
+| Your voice, with any names you say | AssemblyAI | To turn it into text |
 | What you say, type or paste, without the names and contact details momus finds | An AI model hosted by Hedra | To write the questions, find what is missing, and comment |
 | The questions | A voice hosted by Hedra, when one is set | To read them aloud |
 | A link to a job post | Firecrawl | To read the page |
