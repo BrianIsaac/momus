@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 /** Who may use momus. The screen states it, and nothing checks it. */
-const AGE_LINE = 'You need to be 16 or over.';
+const AGE_LINE = 'You need to be 18 or over.';
 
 /**
  * Everything else the consent screen says when it opens, block by block in reading order, as the
