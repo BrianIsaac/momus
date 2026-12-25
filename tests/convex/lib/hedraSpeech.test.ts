@@ -216,7 +216,7 @@ describe('a voice that is made', () => {
   });
 
   const [first, second, third] = LOOKS_AT;
-  const lookedAtAgain = [0, first, first + 1000, second, second, second];
+  const lookedAtAgain = [0, first, second, third, third, third];
   it.each([
     ['a look cannot connect', 'status', () => Promise.reject(new TypeError('No.')), lookedAtAgain],
     ['a look meets a fault of the server', 'status', reply('', 503), lookedAtAgain],
@@ -225,26 +225,29 @@ describe('a voice that is made', () => {
       'the job cannot be read at first',
       'job',
       reply('', 500),
-      [0, first, second, second, second + 1000, second + 1000],
+      [0, first, second, second, third, third],
     ],
     [
       'the download meets a fault',
       'file',
       reply('', 500),
-      [0, first, second, second, second, second + 1000],
+      [0, first, second, second, second, third],
     ],
-  ] as const)('is still made when %s, a second later', async (_, kind, fault, times) => {
-    service.interrupt(kind, fault);
-    const opened = await openBackend();
+  ] as const)(
+    'is still made when %s, at the next moment for a look',
+    async (_, kind, fault, times) => {
+      service.interrupt(kind, fault);
+      const opened = await openBackend();
 
-    const { sound, tookMs } = await speak(opened);
+      const { sound, tookMs } = await speak(opened);
 
-    expect(sound?.text).toBe('the sound');
-    expect(readTimes()).toEqual(times);
-    expect(tookMs).toBe(times.at(-1));
-    expect(await readCost(opened)).toBe(FULL);
-    expect(reports).toEqual([]);
-  });
+      expect(sound?.text).toBe('the sound');
+      expect(readTimes()).toEqual(times);
+      expect(tookMs).toBe(times.at(-1));
+      expect(await readCost(opened)).toBe(FULL);
+      expect(reports).toEqual([]);
+    },
+  );
 
   it('waits as long as it is told to when there are too many requests', async () => {
     service.interrupt(
@@ -481,6 +484,59 @@ describe('a voice that is not made', () => {
     expect((await speak(opened)).tookMs).toBe(VOICE_MS);
 
     expectReport(code);
+  });
+});
+
+describe('a voice whose requests keep failing', () => {
+  const [first] = LOOKS_AT;
+  /** What a job is sent at the most while no request fails: it is asked for, looked at and read. */
+  const MOST_WITH_KEY = 1 + LOOKS_AT.length + 1;
+  const FAULTS = [
+    ['a 500', reply('', 500), 'call_refused'],
+    ['a 503', reply('', 503), 'call_refused'],
+    ['a 504', reply('', 504), 'call_timed_out'],
+    ['a 429 with no Retry-After', reply('', 429), 'call_refused'],
+    [
+      'a 503 with a Retry-After of 1',
+      () => new Response('', { status: 503, headers: { 'Retry-After': '1' } }),
+      'call_refused',
+    ],
+  ] as const;
+
+  it.each(
+    FAULTS.flatMap(([fault, make, code]) =>
+      (
+        [
+          ['every look', 'status', [0, ...LOOKS_AT]],
+          ['every read of the finished job', 'job', [0, first, ...LOOKS_AT]],
+          ['every download', 'file', [0, first, first, ...LOOKS_AT]],
+        ] as const
+      ).map(([what, kind, times]) => ({ what, fault, kind, times, make, code })),
+    ),
+  )(
+    'makes a request at each moment for a look and no more when $what meets $fault',
+    async ({ kind, times, make, code }) => {
+      service = fakeSpeech(() => ({ ends: 'ready', looks: 0 }));
+      service.trouble((asked) => (asked === kind ? make() : undefined));
+      const opened = await openBackend();
+
+      const { sound, tookMs } = await speak(opened);
+
+      expect(sound).toBeNull();
+      expect(readTimes()).toEqual(times);
+      expect(service.countFullestMinute()).toBeLessThanOrEqual(MOST_WITH_KEY);
+      expect(tookMs).toBe(VOICE_MS);
+      expect(await readCost(opened)).toBe(FULL);
+      expectReport(code);
+    },
+  );
+
+  it('sends as many as that when no request fails and its job ends before the last look', async () => {
+    service = fakeSpeech(() => ({ ends: 'ready', afterMs: 54_000 }));
+
+    expect((await speak(await openBackend())).sound?.text).toBe('the sound');
+
+    expect(service.countFullestMinute()).toBe(MOST_WITH_KEY);
   });
 });
 

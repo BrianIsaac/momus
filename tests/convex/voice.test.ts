@@ -17,6 +17,7 @@ import {
   type FakeSpeech,
   fakeSpeech,
   type Limit,
+  type Trouble,
 } from '../fixtures/speech/fakeSpeech';
 import { modules } from './modules';
 
@@ -458,16 +459,20 @@ describe('the voices of an interview under a limit on requests', () => {
     },
   );
 
-  /** A run in which something is lost, because the limit or the time is too short for it. */
-  interface Loss {
+  /** A run in which something goes wrong, or as many requests are made as when nothing does. */
+  interface Run {
     readonly name: string;
     readonly jobsEndAfter: number;
+    /** What is wrong with the service. */
+    readonly trouble?: Trouble;
+    /** How many requests with the key are in the fullest minute. */
+    readonly requests?: number;
     /** What else happens. It gives the calls elsewhere with the same key that were refused. */
-    readonly run: (interview: Awaited<ReturnType<typeof openInterview>>) => Promise<number>;
+    readonly run?: (interview: Awaited<ReturnType<typeof openInterview>>) => Promise<number>;
     /** How many voices of each interview are made. */
     readonly made: readonly number[];
     /** What each voice that was not made is reported as. */
-    readonly code: string;
+    readonly code?: string;
     readonly isPaidFor: boolean;
     readonly refusedElsewhere?: number;
   }
@@ -490,7 +495,7 @@ describe('the voices of an interview under a limit on requests', () => {
 
   /** Starts the voices of an interview, and those of a second one some time later. */
   const startTwo =
-    (apartMs: number): Loss['run'] =>
+    (apartMs: number): NonNullable<Run['run']> =>
     async ({ start, pass, backend, addSession }) => {
       const { session } = await addSession();
       await start();
@@ -499,7 +504,10 @@ describe('the voices of an interview under a limit on requests', () => {
       return 0;
     };
 
-  const LOSSES: readonly Loss[] = [
+  /** Makes the reply of a server that is not there. */
+  const fault = (): Response => new Response('', { status: 503 });
+
+  const RUNS: readonly Run[] = [
     {
       name: 'two interviews are prepared at once and their jobs end after 20 s',
       jobsEndAfter: 20,
@@ -565,32 +573,54 @@ describe('the voices of an interview under a limit on requests', () => {
     {
       name: 'the jobs end after the last look',
       jobsEndAfter: 56,
-      run: async ({ start }) => {
-        await start();
-        return 0;
-      },
       made: [0],
       code: 'call_timed_out',
       isPaidFor: true,
     },
     {
-      name: 'every look meets a fault of the server, which has it made again each second',
+      name: 'no request fails and the jobs end after 54 s',
+      jobsEndAfter: 54,
+      made: [6],
+      isPaidFor: true,
+      requests: 42,
+    },
+    {
+      name: 'every look meets a fault of the server',
       jobsEndAfter: 1,
-      run: async ({ start }) => {
-        const faults = Array.from({ length: 400 }, () => () => new Response('', { status: 503 }));
-        service.interrupt('status', ...faults);
-        await start();
-        return 0;
-      },
+      trouble: (kind) => (kind === 'status' ? fault() : undefined),
       made: [0],
       code: 'call_refused',
       isPaidFor: true,
+      requests: 36,
+    },
+    ...[1, 20, 54].map(
+      (jobsEndAfter): Run => ({
+        name: `every read of a finished job meets a fault of the server and the jobs end after ${jobsEndAfter} s`,
+        jobsEndAfter,
+        trouble: (kind) => (kind === 'job' ? fault() : undefined),
+        made: [0],
+        code: 'call_refused',
+        isPaidFor: true,
+        requests: 42,
+      }),
+    ),
+    {
+      name: 'the looks at 2 and 6 s and the reads at 14 and 30 s meet a fault of the server',
+      jobsEndAfter: 1,
+      trouble: (kind, afterMs) =>
+        (kind === 'status' && afterMs < 10_000) || (kind === 'job' && afterMs < 40_000)
+          ? fault()
+          : undefined,
+      made: [6],
+      isPaidFor: true,
+      requests: 42,
     },
   ];
 
-  it.each(LOSSES.map((loss) => [loss.name, loss] as const))(
+  it.each(RUNS.map((run) => [run.name, run] as const))(
     'are each settled once, and reported once if they are lost, when %s',
-    async (_, { jobsEndAfter, run, made, code, isPaidFor, refusedElsewhere = 0 }) => {
+    async (_, expected) => {
+      const { jobsEndAfter, run, trouble, made, code, isPaidFor, requests } = expected;
       const interview = await openInterview(
         () => ({ ends: 'ready', afterMs: jobsEndAfter * 1000 }),
         { ...EXAMPLE_LIMIT, window: 'sliding' },
@@ -605,7 +635,11 @@ describe('the voices of an interview under a limit on requests', () => {
         return new Response('{}');
       });
 
-      const refused = await run(interview);
+      if (trouble) {
+        service.trouble(trouble);
+      }
+
+      const refused = run ? await run(interview) : await interview.start().then(() => 0);
       await interview.pass(VOICE_MS + MADE_MS);
 
       const states = (await interview.readQuestions()).map(({ voice }) => voice.state);
@@ -619,7 +653,11 @@ describe('the voices of an interview under a limit on requests', () => {
       expect(madeOf).toEqual(made);
       expect(lost).toBe(states.length - madeOf.reduce((sum, count) => sum + count, 0));
       expect(reports).toEqual(Array(lost).fill(code));
-      expect(refused).toBe(refusedElsewhere);
+      expect(refused).toBe(expected.refusedElsewhere ?? 0);
+      if (requests !== undefined) {
+        expect(service.countFullestMinute()).toBe(requests);
+        expect(service.sent.filter(({ isOverLimit }) => isOverLimit)).toEqual([]);
+      }
       const holds = await interview.readHolds();
       expect(holds.map(({ settledMicros, callsOpen }) => [settledMicros, callsOpen])).toEqual(
         states.map(() => [isPaidFor ? TEXT_LENGTH * 10 : 0, []]),
