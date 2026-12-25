@@ -957,18 +957,30 @@ describe('the known limits of the silence', () => {
     expect(listShown(page).map(([kind]) => kind)).toEqual(['missing_own_part']);
   });
 
-  it('are that two sounds of 20 ms, 100 ms apart, can be heard as one of 150 ms, which is a voice', async () => {
-    const lost: number[] = [];
-    for (const start of STARTS) {
-      const from = 1_000 + start;
-      const pair = [from, from + 100].map((at) => ({ from: at, to: at + 20 }));
-      if ((await hearNoises(pair)).delayMs === null) {
-        lost.push(start);
+  it.each([
+    [50, []],
+    [60, [25, 30, 35, 40, 45]],
+    [70, [15, 20, 25, 35, 40, 45]],
+    [80, [5, 10, 15, 35, 40, 45]],
+    [90, [0, 5, 35, 40, 45]],
+    [100, [35, 40, 45]],
+    [110, [35]],
+    [120, []],
+  ])(
+    'are that two sounds of 20 ms, %i ms apart, can be heard as one long one, and cost the nudge when they begin at %j in 50 ms',
+    async (apart, starts) => {
+      const lost: number[] = [];
+      for (const start of STARTS) {
+        const from = 1_000 + start;
+        const pair = [from, from + apart].map((at) => ({ from: at, to: at + 20 }));
+        if ((await hearNoises(pair)).delayMs === null) {
+          lost.push(start);
+        }
       }
-    }
 
-    expect(lost).toEqual([35, 40, 45]);
-  });
+      expect(lost).toEqual(starts);
+    },
+  );
 
   it('are that a call is made when a voice began less than 50 ms before it, and is lost', async () => {
     const page = await playStall({ noises: [{ from: 575, to: 1_000 }] });
