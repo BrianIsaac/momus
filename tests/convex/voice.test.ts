@@ -450,4 +450,187 @@ describe('the voices of an interview under a limit on requests', () => {
       expect(countFullestMinute(service.sent)).toBe(EXAMPLE_LIMIT.requests - OTHER_CALLS);
     },
   );
+
+  it.each(LIMITS)(
+    'are all made when each job ends at another moment and the window is $window',
+    async (limit) => {
+      const ends = [1, 5, 13, 29, 40, 54];
+      const { start, pass, readVoices } = await openInterview(
+        (text) => ({ ends: 'ready', afterMs: (ends[Number(text[0])] ?? 0) * 1000 }),
+        limit,
+      );
+
+      await start();
+      await pass(VOICE_MS);
+
+      expect(await readVoices()).toEqual(TEXTS.map(() => 'ready'));
+    },
+  );
+
+  /** A run in which something is lost, because the limit or the time is too short for it. */
+  interface Loss {
+    readonly name: string;
+    readonly jobsEndAfter: number;
+    /** What else happens. It gives the calls elsewhere with the same key that were refused. */
+    readonly run: (interview: Awaited<ReturnType<typeof openInterview>>) => Promise<number>;
+    /** How many voices of each interview are made. */
+    readonly made: readonly number[];
+    /** What each voice that was not made is reported as. */
+    readonly code: string;
+    readonly isPaidFor: boolean;
+    readonly refusedElsewhere?: number;
+  }
+
+  /** Makes calls elsewhere, so far apart, and counts those that are refused. */
+  async function callElsewhere(
+    calls: number,
+    apartMs: number,
+    pass: (ms: number) => Promise<void>,
+  ): Promise<number> {
+    let refused = 0;
+    for (let call = 0; call < calls; call += 1) {
+      refused += service.callElsewhere() ? 0 : 1;
+      if (apartMs > 0) {
+        await pass(apartMs);
+      }
+    }
+    return refused;
+  }
+
+  /** Starts the voices of an interview, and those of a second one some time later. */
+  const startTwo =
+    (apartMs: number): Loss['run'] =>
+    async ({ start, pass, backend, addSession }) => {
+      const { session } = await addSession();
+      await start();
+      await pass(apartMs);
+      await backend.mutation(internal.voice.start, { session });
+      return 0;
+    };
+
+  const LOSSES: readonly Loss[] = [
+    {
+      name: 'two interviews are prepared at once and their jobs end after 20 s',
+      jobsEndAfter: 20,
+      run: startTwo(0),
+      made: [6, 0],
+      code: 'call_refused',
+      isPaidFor: true,
+    },
+    {
+      name: 'two interviews are prepared at once and their jobs end after 54 s',
+      jobsEndAfter: 54,
+      run: startTwo(0),
+      made: [0, 0],
+      code: 'call_refused',
+      isPaidFor: true,
+    },
+    {
+      name: 'a second interview is prepared 20 s after the first and their jobs end after 54 s',
+      jobsEndAfter: 54,
+      run: startTwo(20_000),
+      made: [0, 6],
+      code: 'call_refused',
+      isPaidFor: true,
+    },
+    {
+      name: 'the limit is used up before the jobs are asked for',
+      jobsEndAfter: 1,
+      run: async ({ start, pass }) => {
+        const refused = await callElsewhere(60, 0, pass);
+        await start();
+        return refused;
+      },
+      made: [0],
+      code: 'call_refused',
+      isPaidFor: false,
+    },
+    {
+      name: '30 other calls are made in the first seconds and the jobs end after 20 s',
+      jobsEndAfter: 20,
+      run: async ({ start, pass }) => {
+        await start();
+        await pass(1000);
+        return await callElsewhere(30, 0, pass);
+      },
+      made: [3],
+      code: 'call_refused',
+      isPaidFor: true,
+    },
+    {
+      name: '30 other calls are spread over the minute and the jobs end after 20 s',
+      jobsEndAfter: 20,
+      run: async ({ start, pass }) => {
+        await start();
+        return await callElsewhere(30, 1750, pass);
+      },
+      made: [6],
+      code: 'call_refused',
+      isPaidFor: true,
+      refusedElsewhere: 6,
+    },
+    {
+      name: 'the jobs end after the last look',
+      jobsEndAfter: 56,
+      run: async ({ start }) => {
+        await start();
+        return 0;
+      },
+      made: [0],
+      code: 'call_timed_out',
+      isPaidFor: true,
+    },
+    {
+      name: 'every look meets a fault of the server, which has it made again each second',
+      jobsEndAfter: 1,
+      run: async ({ start }) => {
+        const faults = Array.from({ length: 400 }, () => () => new Response('', { status: 503 }));
+        service.interrupt('status', ...faults);
+        await start();
+        return 0;
+      },
+      made: [0],
+      code: 'call_refused',
+      isPaidFor: true,
+    },
+  ];
+
+  it.each(LOSSES.map((loss) => [loss.name, loss] as const))(
+    'are each settled once, and reported once if they are lost, when %s',
+    async (_, { jobsEndAfter, run, made, code, isPaidFor, refusedElsewhere = 0 }) => {
+      const interview = await openInterview(
+        () => ({ ends: 'ready', afterMs: jobsEndAfter * 1000 }),
+        { ...EXAMPLE_LIMIT, window: 'sliding' },
+      );
+      const reports: string[] = [];
+      vi.stubEnv('SENTRY_DSN', 'https://abc123@o1.ingest.example.com/42');
+      vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+        if (!url.startsWith('https://o1.ingest.example.com/')) {
+          return await service.fetch(url, init);
+        }
+        reports.push(JSON.parse(String(init?.body).split('\n')[2] ?? '').tags.code);
+        return new Response('{}');
+      });
+
+      const refused = await run(interview);
+      await interview.pass(VOICE_MS + MADE_MS);
+
+      const states = (await interview.readQuestions()).map(({ voice }) => voice.state);
+      const madeOf = made.map(
+        (_, place) =>
+          states
+            .slice(place * MAX_QUESTIONS, (place + 1) * MAX_QUESTIONS)
+            .filter((state) => state === 'ready').length,
+      );
+      const lost = states.filter((state) => state === 'failed').length;
+      expect(madeOf).toEqual(made);
+      expect(lost).toBe(states.length - madeOf.reduce((sum, count) => sum + count, 0));
+      expect(reports).toEqual(Array(lost).fill(code));
+      expect(refused).toBe(refusedElsewhere);
+      const holds = await interview.readHolds();
+      expect(holds.map(({ settledMicros, callsOpen }) => [settledMicros, callsOpen])).toEqual(
+        states.map(() => [isPaidFor ? TEXT_LENGTH * 10 : 0, []]),
+      );
+    },
+  );
 });

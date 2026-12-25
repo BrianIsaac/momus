@@ -15,9 +15,9 @@ const MODEL = 'elevenlabs-v3';
 export const VOICE_MS = 60_000;
 /**
  * When a job is looked at, counted from asking for it. An example in Hedra's reference allows a key 60
- * requests a minute. Six jobs make 42 at most this way: each is asked for, looked at five times and
- * read once. That leaves 18 for the text model, which is as many as one interview can need in a
- * minute: 2 to write the questions, 15 for the nudges of an answer and 1 for its feedback.
+ * requests a minute. The six jobs of an interview make 42 at most while no request fails: each is
+ * asked for, looked at five times and read once. The other 18 are as many as the cap lets the text
+ * model have for writing the questions (2), the nudges of one answer (15) and its feedback (1).
  */
 const LOOKS_AT_MS = [2000, 6000, 14_000, 30_000, 55_000] as const;
 /** How long to wait before a request that failed for now is made again. */
