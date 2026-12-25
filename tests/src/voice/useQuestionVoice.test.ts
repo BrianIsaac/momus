@@ -245,6 +245,55 @@ describe('a question whose file is not there', () => {
   });
 });
 
+describe('a question that the browser cannot say', () => {
+  beforeEach(() => {
+    speaker.voices = [];
+  });
+
+  it('is said by its file as soon as that arrives, because nothing was heard yet', async () => {
+    const { change, state } = await show(QUESTION);
+    await wait(SPEECH_MS);
+    expect(state()).toEqual({ name: 'unable' });
+
+    await change({ question: WITH_FILE });
+    await happen(() => file().sound());
+
+    expect(state()).toEqual({ name: 'speaking', source: 'file' });
+    expect(FakeAudio.made).toHaveLength(1);
+  });
+
+  it('is said by a file that arrived while the browser was still being tried', async () => {
+    const { change } = await show(QUESTION);
+    await change({ question: WITH_FILE });
+    expect(FakeAudio.made).toEqual([]);
+
+    await wait(SPEECH_MS);
+
+    expect(FakeAudio.made).toHaveLength(1);
+  });
+
+  it('is not tried over and over when its file cannot be played either', async () => {
+    const { change, state } = await show(QUESTION);
+    await wait(SPEECH_MS);
+    await change({ question: WITH_FILE });
+
+    await happen(() => file().onerror?.());
+    await wait(10 * SPEECH_MS);
+
+    expect(state()).toEqual({ name: 'unable' });
+    expect(FakeAudio.made).toHaveLength(1);
+  });
+
+  it('stays unsaid when its file arrives while the person answers', async () => {
+    const { change } = await show(QUESTION);
+    await wait(SPEECH_MS);
+
+    await change({ question: WITH_FILE, isAsking: false });
+
+    expect(FakeAudio.made).toEqual([]);
+  });
+});
+
 describe('the voice of the browser', () => {
   const FAR = { localService: false, default: true };
 
@@ -364,9 +413,9 @@ describe('when the voice stops', () => {
   });
 
   it.each([
-    ['is told to', (stop: () => void) => stop()],
+    ['it is told to', (stop: () => void) => stop()],
     ['the page is left', () => window.dispatchEvent(new Event('pagehide'))],
-  ])('ends when it %s, and does not begin again by itself', async (_, end) => {
+  ])('ends when %s, and does not begin again by itself', async (_, end) => {
     const { result, change } = await show(QUESTION);
     await happen(() => speaker.sound());
 

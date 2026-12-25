@@ -42,7 +42,8 @@ const SILENT: VoiceState = { name: 'silent' };
  * Says a question aloud as soon as it is asked, once, and falls silent when it is not asked any more.
  *
  * What says it is settled when the question is shown: the file if it is there, and otherwise the
- * browser's speech at once. A file that arrives later is used only when `play` is called. It stops
+ * browser's speech at once. A file that arrives later is used when `play` is called, or by itself
+ * when the browser could not say the question, so that nothing has been heard. It stops
  * before the browser draws the change, and so before anything a screen does in `useEffect`.
  *
  * It calls no backend.
@@ -54,6 +55,8 @@ export function useQuestionVoice(question: AskedQuestion | null, isAsking: boole
   const [state, setState] = useState<VoiceState>(SILENT);
   const asked = useRef<AskedQuestion | null>(null);
   const release = useRef<(() => void) | null>(null);
+  /** The file that was there when the question was last begun. */
+  const tried = useRef<string | null>(null);
 
   const stop = useCallback((): void => {
     release.current?.();
@@ -63,6 +66,7 @@ export function useQuestionVoice(question: AskedQuestion | null, isAsking: boole
 
   const play = useCallback((): void => {
     release.current?.();
+    tried.current = asked.current?.voiceUrl ?? null;
     release.current = asked.current && sayQuestion(asked.current, setState);
   }, []);
 
@@ -84,6 +88,13 @@ export function useQuestionVoice(question: AskedQuestion | null, isAsking: boole
       stop();
     };
   }, [isAsking, order, text, play, stop]);
+
+  const voiceUrl = question?.voiceUrl ?? null;
+  useLayoutEffect(() => {
+    if (state.name === 'unable' && voiceUrl !== null && voiceUrl !== tried.current) {
+      play();
+    }
+  }, [state, voiceUrl, play]);
 
   return { state, play, stop };
 }
