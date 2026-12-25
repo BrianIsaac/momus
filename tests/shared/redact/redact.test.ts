@@ -163,6 +163,9 @@ const CAUGHT: readonly (readonly [given: string, left: string])[] = [
   ['Nine one two three. Four five six seven.', '[contact].'],
   ['It is +372 5123 456.', 'It is [contact].'],
   ['The 07700 900123 users rang.', 'The [contact] users rang.'],
+  // A telephone number right after the number of a thing.
+  ['We met in room 5 9123 4567 is the desk.', 'We met in room 5 [contact] is the desk.'],
+  ['It was ticket 12345 (020) 7946-0958.', 'It was ticket 12345 [contact].'],
   // Numbers that show who somebody is.
   ['My NRIC is S1234567D.', 'My NRIC is [contact].'],
   ['It says S1234567D on it.', 'It says [contact] on it.'],
@@ -637,17 +640,62 @@ describe('redact, on text with characters nobody sees', { timeout: 30_000 }, () 
     },
   );
 
+  it.each([
+    ['Room 5|(020) 7946-09|58', 'Room 5|[contact]'],
+    ['Room 5|9123 4|567', 'Room 5|[contact]'],
+    ['Flat 12|9123 4|567', 'Flat [contact]'],
+    ['v2|9123 4|567', 'v2|[contact]'],
+    ['nine o|ne two three four five six seven|please', '[contact]|please'],
+    ['Ticket 12345|+65 9123 4|567|now', 'Ticket 12345|[contact]|now'],
+    ['v2|9|1|2|3| |4|5|6|7|x', 'v2|[contact]|x'],
+    ['It is 14|Acacia Ave|nue|now.', 'It is [contact]|now.'],
+    ['I live at|14 Aca|cia Ave|nue|now.', 'I live at|[contact]|now.'],
+    ['It is 14 A|cacia Avenue|now.', 'It is [contact]|now.'],
+    ['At 14 Acacia Avenue, Le|eds LS|1 4A|B|now', 'At [contact]|now'],
+    ['Flat 3|, 22 Old| Mill Ro|ad|Leeds', '[contact]|Leeds'],
+    ['my email is j|o at exam|ple dot com', 'my email is [contact]'],
+    ['my email is|jo at exa|mple dot c|om|ok', 'my email is|[contact]|ok'],
+    ['my em|ail is jo at example d|ot com|ok', 'my em|ail is [contact]|ok'],
+  ])(
+    'reads each of several for itself, as a blank or as nothing, so that %j is %j',
+    (given, left) => {
+      expect(redact(given.replaceAll('|', '\u200b'))).toBe(left.replaceAll('|', '\u200b'));
+    },
+  );
+
+  it.each([
+    ['Then Bron|agh Qu|ill left.', 'Then [name] left.'],
+    ['Then|Bron|agh Quill|left.', 'Then|[name]|left.'],
+    ['Then Bron|agh Q|ui|ll|left.', 'Then [name]|left.'],
+    ['Then|Bronagh|Quill|left.', 'Then|[name]|left.'],
+  ])('takes the own name of the person in two parts whole: %j is %j', (given, left) => {
+    const text = given.replaceAll('|', '\u200b');
+
+    expect(redact(text, { ownName: 'Bronagh Quill' })).toBe(left.replaceAll('|', '\u200b'));
+  });
+
+  it('takes a detail whole with any two in it and one on either side, wherever others stand before', () => {
+    const others = 'A so\u00adft hy\u00adphen he\u00adre, th\u00adere.';
+    const details = ['9123 4567', '(020) 7946-0958', 'jo.smith@example.com', '14 Acacia Avenue'];
+    for (const detail of details) {
+      for (let one = 1; one < detail.length - 1; one += 1) {
+        for (let two = one + 1; two < detail.length; two += 1) {
+          const parts = [detail.slice(0, one), detail.slice(one, two), detail.slice(two)];
+          const before = others.slice(0, 7 * ((one + two) % 5));
+          const given = `${before} See|${parts.join('|')}|now`.replaceAll('|', '\u200b');
+          const left = redact(given).replaceAll('\u200b', '').slice(before.length);
+          expect(left, JSON.stringify(given)).toMatch(/^ ?(?:See)?\[contact\](?:now)?$/);
+        }
+      }
+    }
+  });
+
   it('takes an address whole when one parts a letter in it from its accent', () => {
     expect(redact('Mail jose\u200b\u0301@example.com now.')).toBe('Mail [contact] now.');
     expect(redact('We ate cre\u200b\u0300me.')).toBe('We ate crè\u200bme.');
   });
 
   it.each([
-    [
-      'an address of several words has one in it and one right after it',
-      'It is 14 A\u200bcacia Avenue\u200bnow.',
-      'It is 14 A\u200bcacia Avenue\u200bnow.',
-    ],
     [
       'a number goes on in the next line',
       'Ring +44 20 7946\n0958 now.',

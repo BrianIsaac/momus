@@ -590,6 +590,27 @@ describe('what is sent of an answer and of notes that were kept the way a person
     expect(sent).toEqual([left, left]);
   });
 
+  it.each([
+    ['Room 5|(020) 7946-09|58', 'Room 5|[contact]'],
+    ['Room 5|9123 4|567', 'Room 5|[contact]'],
+    ['Flat 12|9123 4|567', 'Flat [contact]'],
+    ['v2|9123 4|567', 'v2|[contact]'],
+    ['nine o|ne two three four five six seven|please', '[contact]|please'],
+    ['It is 14|Acacia Ave|nue|now', 'It is [contact]|now'],
+    ['my email is|jo at exa|mple dot c|om|ok', 'my email is|[contact]|ok'],
+  ])(
+    'holds no part of a detail with several such characters in it and beside it: %j',
+    async (given, left) => {
+      const text = `Then: ${given}, yes.`.replaceAll('|', '\u200b');
+
+      const { kept, sent } = await takeThrough(text, text);
+
+      const whole = `Then: ${left}, yes.`;
+      expect(kept).toEqual([whole, whole].map((words) => words.replaceAll('|', '\u200b')));
+      expect(sent).toEqual([whole, whole].map((words) => words.replaceAll('|', '')));
+    },
+  );
+
   it('is kept with the characters nobody sees that stand elsewhere in it', async () => {
     const given = 'We won 👩\u200d💻, می\u200cخواهم, on 9123\u200b4567.';
 
