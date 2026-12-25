@@ -394,8 +394,10 @@ interface Row extends Stretch {
  *   follows a voice after 40 ms of quiet begins a new row.
  * - Any other row is one click or two.
  *
- * All of 10 ms counts as loud when any of it is, so a sound can be measured up to 20 ms longer than it
- * is, and never much shorter. Where it cannot be told, a sound is a voice: silence beats a wrong nudge.
+ * A sound seldom begins where 10 ms do, and those at its edges count whole. So one that lasts between 60
+ * and 80 ms can be either, by where it begins. The limit is well below the shortest word, because a word
+ * is softer at its edges and is not heard for as long as it lasts: silence beats a wrong nudge.
+ *
  * The engine is told of voices alone, because it counts silence from the last thing it is told.
  */
 class VoiceWatch {
@@ -448,7 +450,7 @@ class VoiceWatch {
     const isLongEnoughAt = quietFrom + RULES.stallMs;
     if (row && !isVoice(row) && row.to > quietFrom && row.from < isLongEnoughAt) {
       const isGoingOn = row.to === this.#heardTo && row.to - row.soundFrom > SOUND_MS;
-      if (isGoingOn && now < row.to + SOUND_MS + STEP_MS) {
+      if (isGoingOn) {
         return Math.min(now, quietFrom + RULES.askAfterMs - 1);
       }
       if (this.#heardTo <= row.to + LONGEST_QUIET_MS) {

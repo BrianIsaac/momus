@@ -853,6 +853,14 @@ describe('a click in the silence', () => {
   });
 });
 
+it('gives a nudge without waiting for a click that begins after it was due', async () => {
+  const about = { lag: 12 };
+  const { delayMs } = await hearNoises([], about);
+
+  expect((await hearNoises([{ from: 1_205, to: 1_235 }], about)).delayMs).toBe(delayMs);
+  expect((await hearNoises([{ from: 1_190, to: 1_235 }], about)).delayMs).toBeGreaterThan(1_400);
+});
+
 describe('one short sound in the silence, wherever in 50 ms of the microphone it begins', {
   timeout: SWEEP_TIMEOUT_MS,
 }, () => {
@@ -2018,8 +2026,8 @@ it('tells the engine a time that never runs back, whatever is heard', async () =
   const tick = vi.spyOn(NudgeEngine.prototype, 'tick');
   await playStall({
     noises: [
-      { from: 700, to: 800 },
-      { from: 1_100, to: 1_200 },
+      { from: 690, to: 750 },
+      { from: 1_090, to: 1_150 },
     ],
   });
 
@@ -2065,25 +2073,26 @@ describe('useNudges without a backend', () => {
   }
 
   /**
-   * Hears the long answer and one noise after it, while something is late from 880 to 1,130 ms after it.
+   * Hears the long answer and one noise after it, while something is late for 250 ms.
    *
    * @param from - When the noise begins, from the end of the last word.
    * @param lasts - How long the noise lasts.
    * @param late - What is late: the page, which then looks at nothing, or the sounds, which then come
    *   all at once.
-   * @param isFine - Whether it is known to 10 ms when it was loud. The sample does not know it.
+   * @param options.isFine - Whether it is known to 10 ms when it was loud. The sample does not know it.
+   * @param options.lateFrom - When something begins to be late, from the end of the last word.
    * @returns How many nudges were shown.
    */
   async function hearLate(
     from: number,
     lasts: number,
     late: 'nothing' | 'the page' | 'the sounds',
-    isFine = true,
+    { isFine = true, lateFrom = 880 } = {},
   ) {
     const startedAt = performance.now();
     const noise = { from: STALL + from, to: STALL + from + lasts };
     const loud = [...LONG.map(({ start, end }) => ({ from: start, to: end })), noise];
-    const stopsAt = STALL + 880;
+    const stopsAt = STALL + lateFrom;
     const parts = Array.from({ length: Math.ceil((STALL + 3_000) / SOUND_MS) }, (_, index) =>
       partsAt(loud, index * SOUND_MS),
     ).flat();
@@ -2164,6 +2173,11 @@ describe('useNudges without a backend', () => {
     },
   );
 
+  it('waits for sounds that are late when it is due, and does not come over a voice among them', async () => {
+    expect(await hearLate(1_110, 200, 'the sounds', { lateFrom: 1_080 })).toBe(0);
+    expect(await hearLate(1_110, 50, 'the sounds', { lateFrom: 1_080 })).toBe(1);
+  });
+
   it.each([
     ['nothing', 900, 50, 1],
     ['nothing', 900, 200, 0],
@@ -2174,7 +2188,7 @@ describe('useNudges without a backend', () => {
   ] as const)(
     'has a known limit when it is told of no 10 ms, as in the sample: with %s late for 250 ms, a sound %i ms after the last word that lasts %i ms leaves room for %i nudge',
     async (late, from, lasts, count) => {
-      expect(await hearLate(from, lasts, late, false)).toBe(count);
+      expect(await hearLate(from, lasts, late, { isFine: false })).toBe(count);
     },
   );
 
