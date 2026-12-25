@@ -114,11 +114,15 @@ function fill(label: string, value: string): void {
 /** Presses the button that asks for the questions, and waits until all is done. */
 async function submit(): Promise<void> {
   fireEvent.click(screen.getByRole('button', { name: 'Write my questions' }));
-  await vi.waitFor(() => {
-    for (const button of screen.getAllByRole('button')) {
-      expect(button).toHaveProperty('disabled', false);
-    }
-  });
+  // The first time, the files of the backend are loaded within this wait, which can take over a second.
+  await vi.waitFor(
+    () => {
+      for (const button of screen.getAllByRole('button')) {
+        expect(button).toHaveProperty('disabled', false);
+      }
+    },
+    { timeout: 4_000 },
+  );
 }
 
 /**
