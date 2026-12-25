@@ -4,8 +4,10 @@ import { contentPolicy } from '../shared/policy/contentPolicy.ts';
 
 /** How long the whole check may take before it gives up on what has not answered. */
 export const PATIENCE_MS = 20_000;
-/** The most text it reads of one answer. The page itself is about 1,000 characters. */
+/** The most it reads of the page or of the backend's answer. The page is about 1,000 characters. */
 const MOST_BYTES = 1_000_000;
+/** The most it reads of one file of code or styles. The largest that a build names is under 0.5 MB. */
+const MOST_FILE_BYTES = 10_000_000;
 
 const USAGE = `Give the address of the page and the address of the backend, and nothing else:
   node harness/deployCheck.ts https://YOUR-PAGE https://YOUR-BACKEND
@@ -124,41 +126,54 @@ async function checkPage(
   } catch (error) {
     return [{ good: false, text: `The page ${explain(error)}.` }];
   }
-  const loaded = await checkFiles(ask, page, html, explain);
+  const wrong = await checkFiles(ask, page, html, backend, explain);
   return [
-    loaded ?? { good: true, text: `The page loads, after ${secondsSince(startedAt)}.` },
+    wrong ?? {
+      good: true,
+      text: `The page loads, and all the code and styles it names, after ${secondsSince(startedAt)}.`,
+    },
     checkPolicy(html, backend),
     checkHeaders(headers),
   ];
 }
 
 /**
- * Asks for the code and the styles that a page names.
+ * Reads the code and the styles that a page names, each to its end. What that code would load later,
+ * such as the face engine, is not asked for.
+ *
+ * The build writes the address of the backend into the code, so code without it is not this page's.
  *
  * @param ask - How to ask.
  * @param page - The address of the page.
  * @param html - The text of the page.
+ * @param backend - The address of the backend the code should have been built for.
  * @param explain - Says in words why something failed.
- * @returns What is wrong, or null when all of them are there.
+ * @returns What is wrong, or null when all of them came whole.
  */
 async function checkFiles(
   ask: Ask,
   page: string,
   html: string,
+  backend: string,
   explain: (error: unknown) => string,
 ): Promise<Finding | null> {
   const scripts = [...html.matchAll(/<script\b[^>]*\ssrc="([^"]+)"/g)].map(([, src = '']) => src);
-  const styles = [...html.matchAll(/<link\b[^>]*>/g)]
-    .map(([tag]) => tag)
-    .filter((tag) => tag.includes('rel="stylesheet"'))
-    .map((tag) => /\shref="([^"]+)"/.exec(tag)?.[1] ?? '');
+  const listLinks = (kind: string): string[] =>
+    [...html.matchAll(/<link\b[^>]*>/g)]
+      .map(([tag]) => tag)
+      .filter((tag) => tag.includes(`rel="${kind}"`))
+      .map((tag) => /\shref="([^"]+)"/.exec(tag)?.[1] ?? '');
   if (scripts.length === 0) {
     return { good: false, text: 'The page loads no code.' };
   }
   const files = [
-    ...scripts.map((path) => ({ path, type: 'text/javascript' })),
-    ...styles.map((path) => ({ path, type: 'text/css' })),
+    ...[...scripts, ...listLinks('modulepreload')].map((path) => ({
+      path,
+      type: 'text/javascript',
+    })),
+    ...listLinks('stylesheet').map((path) => ({ path, type: 'text/css' })),
   ];
+  let isBuiltForBackend = false;
   const faults = await Promise.all(
     files.map(async ({ path, type }) => {
       if (!/^\/[\w./-]+$/.test(path) || path.startsWith('//')) {
@@ -174,6 +189,11 @@ async function checkFiles(
         if (wrong.length > 0) {
           throw new Fault(`is sent without what vercel.json says of ${wrong.join(', ')}`);
         }
+        const text = await readText(response, MOST_FILE_BYTES);
+        if (text === '') {
+          throw new Fault('is empty');
+        }
+        isBuiltForBackend ||= type === 'text/javascript' && text.includes(backend);
         return null;
       } catch (error) {
         return `The page needs ${path}, which ${explain(error)}.`;
@@ -181,6 +201,12 @@ async function checkFiles(
     }),
   );
   const found = faults.filter((fault) => fault !== null);
+  if (found.length === 0 && !isBuiltForBackend) {
+    return {
+      good: false,
+      text: `The code of the page does not name the backend: ${scripts.join(', ')}.`,
+    };
+  }
   return found.length > 0 ? { good: false, text: found.join(' ') } : null;
 }
 
@@ -348,21 +374,27 @@ function isType(response: Response, type: string): boolean {
 }
 
 /**
- * Reads the text of an answer.
+ * Reads the text of an answer to its end.
  *
  * @param response - The answer.
- * @throws Fault when it goes on for longer than anything momus sends.
+ * @param most - How many bytes to read at most.
+ * @throws Fault when it goes on for longer than that, or is cut off.
  */
-async function readText(response: Response): Promise<string> {
+async function readText(response: Response, most = MOST_BYTES): Promise<string> {
   const decoder = new TextDecoder();
   let text = '';
   let size = 0;
-  for await (const part of response.body ?? []) {
-    size += part.byteLength;
-    if (size > MOST_BYTES) {
-      throw new Fault('sends an answer that is far too long');
+  try {
+    for await (const part of response.body ?? []) {
+      size += part.byteLength;
+      if (size > most) {
+        throw new Fault('sends an answer that is far too long');
+      }
+      text += decoder.decode(part, { stream: true });
     }
-    text += decoder.decode(part, { stream: true });
+  } catch (error) {
+    const isLate = error instanceof Error && error.name === 'TimeoutError';
+    throw error instanceof Fault || isLate ? error : new Fault('is cut off before its end');
   }
   return text + decoder.decode();
 }

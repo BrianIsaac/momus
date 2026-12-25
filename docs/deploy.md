@@ -4,9 +4,17 @@ The backend runs on Convex and the page on Vercel. One command publishes both: V
 every change to the production branch. This page says how to set that up, where each key goes and how
 to check the result.
 
-Every command below is marked. **Run** means it was run on a copy of this repository with no key set.
-**Not run** means it needs an account or reaches a deployment. Its options were checked against the
-command's own help, or against the documentation named beside it.
+**It starts from nothing.** The repository is on no git host, and momus has no hosting account. Both
+are made in part 1. Everything after it, apart from the build on your own machine, needs them.
+
+**Until the redaction work has been read and is on the production branch, give the page's address to
+nobody and leave `DAILY_SPEND_CAP_CENTS` unset.** Part 6 says what you see until then, and where the
+limit is set.
+
+Each step is marked. **Run** means it was run on a copy of this repository with no key set. **Not run**
+means it needs an account or reaches a deployment: what you should see is then taken from the
+command's own source or from the documentation named beside it. The commands are for bash or zsh, one a
+line. Words in capitals, such as YOUR-PAGE, are yours to replace.
 
 ## Where each setting goes
 
@@ -31,71 +39,233 @@ into files that anybody can read.
 
 The page's build reads the three names that start with `VITE_` and no other.
 
-## 1. Try the build on your own machine
+Where the values come from. The page can be deployed and checked with none of the provider settings:
+what needs a missing one then does not work.
 
-**Run.** In a fresh copy with no `.env.local`:
+- **`HEDRA_API_KEY`**: the [developer console](https://www.hedra.com/develop/api-keys) of your Hedra
+  account.
+- **`HEDRA_TEXT_MODEL`**: the `model` of `HEDRA_TEXT` in `shared/spend/prices.ts`, letter for letter. A
+  model without a price there is refused. While `HEDRA_TEXT` is `null`, no price has been filled in, so
+  leave the setting out.
+- **`HEDRA_VOICE_ID`**: the id of one voice in the list that Hedra gives for your key. The end of part 3
+  has the command. While nothing under `convex/` reads the setting, leave it out.
+- **`ASSEMBLYAI_API_KEY`** and **`FIRECRAWL_API_KEY`**: the page of API keys in your account with each.
+- **`SENTRY_DSN`** and **`VITE_SENTRY_DSN`**: the DSN of a Sentry project for the backend and of one for
+  the page. Without them nothing is reported.
+- **`DAILY_SPEND_CAP_CENTS`**: your own choice, in part 6 and not before.
+
+## 1. The git host and the hosting account
+
+**Not run**, apart from the first two commands. These steps are yours, in this order.
+
+1. In the folder that holds `main`, look at what is about to be pushed.
+
+   ```sh
+   git status --short --branch
+   ```
+
+   You should see `## main` and no line below it.
+
+2. Look for env files in all that `main` has ever held, because a push publishes the past as well.
+
+   ```sh
+   git log main --format= --name-only -- '.env*' '*/.env*' | sort -u
+   ```
+
+   You should see `.env.example` and nothing else.
+
+3. On a git host that Vercel can import from ([the list](https://vercel.com/docs/git)), make a **public**
+   repository in your own account, without a README, a licence or a `.gitignore`. You should see an empty
+   repository, marked public, and its address.
+
+4. Tell git that address. Use one with no password or token in it.
+
+   ```sh
+   git remote add origin YOUR-REPOSITORY-ADDRESS
+   ```
+
+   You should see nothing.
+
+   ```sh
+   git remote -v
+   ```
+
+   You should see the address twice, once for `fetch` and once for `push`.
+
+5. Push `main` for the first time. The host may ask you to sign in.
+
+   ```sh
+   git push -u origin main
+   ```
+
+   You should see `[new branch]` and `main -> main`. The page of the repository then shows the files.
+
+6. [Sign in to Vercel](https://vercel.com/login) with your account on that git host, or
+   [make an account](https://vercel.com/signup) with it. You should see a dashboard with no project for
+   momus.
+
+## 2. Try the build on your own machine
+
+**Run.** It needs git, pnpm 9.15.0, and Node `^22.22.2 || ^24.15.0 || ^26.0.0`, as `package.json` says.
+
+```sh
+node --version
+```
+
+You should see `v22.22.2` or a later 22, `v24.15.0` or a later 24, or any 26.
+
+```sh
+git clone . ../momus-build
+```
+
+You should see `Cloning into '../momus-build'` and `done.` This copy has no `.env.local`, so nothing below
+can read a key of yours.
+
+```sh
+cd ../momus-build
+```
+
+You should see nothing. Stay in this folder for the rest of this page.
+
+```sh
+pnpm --version
+```
+
+You should see `9.15.0`. If the command is not found, `npm install --global pnpm@9.15.0` installs it.
 
 ```sh
 pnpm install --frozen-lockfile
+```
+
+You should see `Done in` and a time as the last line.
+
+```sh
 pnpm check
+```
+
+You should see `Test Files` and `Tests` near the end, each with a number `passed` and none `failed`.
+
+```sh
 pnpm build
 ```
 
+You should see a list of files under `dist/`, then `built in` and a time.
+
 Then look for the name of every secret in what was built. The names come from `.env.example` and from
-what the code reads, never from an env file. **Run**, from the root of the repository:
+what the code reads, never from an env file.
 
 ```sh
-names=$(
-  {
-    grep -oE '^[A-Z][A-Z0-9_]+' .env.example
-    grep -rhoE "(env\.|readSetting\(.)[A-Z][A-Z0-9]*_[A-Z0-9_]+" convex harness shared src vite.config.ts |
-      grep -oE '[A-Z][A-Z0-9_]+$'
-  } | grep -v '^VITE_' | sort -u
-)
-test -f dist/index.html && { grep -rlwF -e "$names" dist; test $? -eq 1; } &&
-  echo 'No secret is named in dist/'
+names=$({ grep -oE '^[A-Z][A-Z0-9_]+' .env.example; grep -rhoE "(env\.|readSetting\(.)[A-Z][A-Z0-9]*_[A-Z0-9_]+" convex harness shared src vite.config.ts | grep -oE '[A-Z][A-Z0-9_]+$'; } | grep -v '^VITE_' | sort -u)
 ```
 
-It prints the sentence and exits 0 when none is there. It prints the file and exits 1 when one is, and
-it exits 1 when nothing has been built.
-
-## 2. The backend, on Convex
-
-1. Make a project in the [Convex dashboard](https://dashboard.convex.dev) and open its production
-   deployment.
-2. Under its deployment settings, add the settings that the table gives to Convex. Leave
-   `DAILY_SPEND_CAP_CENTS` out of the first deployment: nothing can then be spent.
-3. In the project's settings, make a **production deploy key** that may deploy
-   (`deployment:deploy`). It goes to Vercel in step 3 and nowhere else.
-
-A setting can also be added from a terminal in which `CONVEX_DEPLOYMENT` names the project. With no
-value on the line the command asks for it, so the value stays out of the shell's history. **Not run**
-(`convex env set --help`, `convex env list --help`):
+You should see nothing.
 
 ```sh
-pnpm exec convex env set HEDRA_API_KEY --prod
-pnpm exec convex env list --names-only --prod
+test -f dist/index.html && { grep -rlwF -e "$names" dist; test $? -eq 1; } && echo 'No secret is named in dist/'
 ```
 
-## 3. The page, on Vercel
+You should see `No secret is named in dist/`. If a file is printed instead, it names a secret. If nothing
+is printed, nothing has been built.
 
-1. [Import the repository](https://vercel.com/new) as a new project. `vercel.json` gives the build
-   command, the output folder, the fallback and the headers, so change none of them in the
-   dashboard.
+## 3. The backend, on Convex
+
+**Not run.**
+
+1. Sign in to the [Convex dashboard](https://dashboard.convex.dev), or make an account there, and make a
+   project. You should see the project and its deployments.
+2. Open its production deployment, and make one if there is none. You should see `Production` beside its
+   name. Its address ends in `.convex.cloud`: that is YOUR-BACKEND in part 5. The name in front of that
+   ending is YOUR-DEPLOYMENT below.
+3. In the settings of that deployment, under Environment Variables, add the settings that the table gives
+   to Convex and that you have. Leave `DAILY_SPEND_CAP_CENTS` out. You should see each name in the list.
+4. In the same settings, under General, make a **production deploy key** that may deploy
+   (`deployment:deploy`)
+   ([documentation](https://docs.convex.dev/production/hosting/vercel#connecting-your-convex-project-to-vercel)).
+   You should see the key. It goes to Vercel in part 4 and nowhere else.
+
+**From a terminal instead of step 3.** It needs the folder of part 2, with its packages installed, and
+that you are signed in:
+
+```sh
+pnpm exec convex login
+```
+
+You should see your browser open, and after you agree `Saved credentials to` and the path of a file in
+your home folder.
+
+Then, for each setting, take its value without showing it. Paste it and press Enter:
+
+```sh
+read -rs VALUE
+```
+
+You should see nothing, not even what you paste.
+
+```sh
+printf '%s' "$VALUE" | pnpm exec convex env set HEDRA_API_KEY --deployment YOUR-DEPLOYMENT
+```
+
+You should see `Successfully set HEDRA_API_KEY` and the name of the production deployment. Without the
+part before the bar, `convex env set` asks for the value and shows it while you type.
+
+```sh
+unset VALUE
+```
+
+You should see nothing. When all are set, look at the names:
+
+```sh
+pnpm exec convex env list --names-only --deployment YOUR-DEPLOYMENT
+```
+
+You should see the name of each setting and no value. Without `--names-only` it prints the values too.
+
+**The voices of your Hedra key**, for `HEDRA_VOICE_ID`
+([documentation](https://www.hedra.com/docs/pages/developer/v3/generate-audio.md)). Paste the key and
+press Enter:
+
+```sh
+read -rs VALUE
+```
+
+You should see nothing.
+
+```sh
+printf 'header = "Authorization: Key %s"\n' "$VALUE" | curl -sS -K - https://api.hedra.com/v3/models/elevenlabs-v3/voices
+```
+
+You should see the voices of your account, each with an id. The key is on no command line.
+
+```sh
+unset VALUE
+```
+
+You should see nothing.
+
+## 4. The page, on Vercel
+
+**Not run.**
+
+1. [Import the repository](https://vercel.com/new) of part 1 as a new project. If it is not in the list,
+   let Vercel see it on the git host. You should see a form for the new project, with Vite as its
+   framework. `vercel.json` gives the build command, the output folder, the fallback and the headers, so
+   change none of them in the dashboard.
 2. Under Environment Variables, add `CONVEX_DEPLOY_KEY` for **Production only** and as a Secret, and
-   `VITE_SENTRY_DSN` for Production.
-3. On the same page, allow access to the system environment variables, so that a report names its
-   release ([documentation](https://vercel.com/docs/environment-variables/system-environment-variables)).
-4. Deploy.
+   `VITE_SENTRY_DSN`, if you have one, for Production. You should see those names and no other.
+3. Deploy. You should see the log of the build, with the build command in it, and at its end that the
+   deployment is ready.
+4. In the project's settings, open Domains. You should see one address for production: that is YOUR-PAGE in
+   part 5. The other addresses, one for each deployment, ask for a Vercel sign-in unless you change that
+   ([documentation](https://vercel.com/docs/deployment-protection)).
+5. Under the project's Environment Variables, allow access to the system environment variables, so that a
+   report names its release
+   ([documentation](https://vercel.com/docs/environment-variables/system-environment-variables)). You
+   should see the box ticked. It counts from the next deployment.
 
-Vercel then runs the build command of `vercel.json`. **Not run** (`convex deploy --help`):
-
-```sh
-pnpm exec convex deploy --cmd 'pnpm build' --cmd-url-env-var-name VITE_CONVEX_URL
-```
-
-It builds the page with the address of the backend, then publishes the backend. If either fails, the
-build fails and Vercel keeps the page it had.
+The build command of `vercel.json` is
+`pnpm exec convex deploy --cmd 'pnpm build' --cmd-url-env-var-name VITE_CONVEX_URL`. You do not type it. It
+builds the page with the address of the backend, then publishes the backend. If either fails, the build
+fails and Vercel keeps the page it had.
 
 **A build of any other branch fails, on purpose.** It has no `CONVEX_DEPLOY_KEY`, and the command stops
 before it builds anything. **Run**, with no key and no network. To try branches out, give Vercel a
@@ -103,37 +273,78 @@ Convex *preview* deploy key for its Preview environment
 ([documentation](https://docs.convex.dev/production/hosting/vercel#preview-deployments)). Never give
 Preview the production key.
 
-## 4. Check it
+## 5. Check it
 
-From a machine that is signed in to nothing. **Not run** on live addresses, **run** against stand-ins
-on one machine:
+**Not run** on live addresses, **run** against stand-ins on one machine. It needs the folder and the Node
+of part 2, and no account or key:
 
 ```sh
 node harness/deployCheck.ts https://YOUR-PAGE https://YOUR-BACKEND
 ```
 
-The backend's address is the one that ends in `.convex.cloud`. The command says whether the page and
-its code load, whether the backend is ready, whether the page was built for that backend and carries
-the policy of `shared/policy/`, and whether the host sends the headers of `vercel.json`. It exits 0
-only when all of that holds, and gives up after 20 seconds in all. It reads no key and sends none.
-After a failure the shell may add "Killed": that is how the command ends when a host name is still being
-looked up.
+You should see four lines that start with `ok`, then `PASSED`. A line that starts with `WRONG` says what is
+wrong, and the last line is then `FAILED`.
 
-Three things it does not look at. **Not run:**
+- **What it tells**: whether the page loads, and the code and styles that its first file names, each read
+  to its end; whether the backend is ready; whether the page was built for that backend and carries the
+  policy of `shared/policy/`; and whether the host sends the headers of `vercel.json`.
+- **What it asks for**: the files that the page's first file names as code or styles, and no others. The
+  face engine, its model and any code that is loaded later are not asked for. It reads the code and does
+  not run it.
+- **What to compare yourself**: it prints the host that the page reports its failures to. Any address under
+  `sentry.io` passes, another project's too, so compare that host with the one in your `VITE_SENTRY_DSN`.
+- It gives up after 20 seconds in all, reads no key and sends none. After a failure the shell may add
+  "Killed": that is how the command ends when a host name is still being looked up.
+
+Three things it does not look at. **Not run.** The large files of the face engine come compressed:
 
 ```sh
-# The large files of the face engine come compressed: look for content-encoding.
 curl -s -o /dev/null -D - -H 'Accept-Encoding: br, gzip' https://YOUR-PAGE/mediapipe/vision_wasm_internal.wasm
-# They are kept by the browser: send back the etag of the first answer, and look for HTTP 304.
+```
+
+You should see `200` in the first line, and a line for `content-encoding` and one for `etag`.
+
+A browser can keep them. Send back that etag, with its quotation marks:
+
+```sh
 curl -s -o /dev/null -D - -H 'If-None-Match: THE-ETAG' https://YOUR-PAGE/mediapipe/vision_wasm_internal.wasm
-# An address that is no file gives the page: look for HTTP 200 and text/html.
+```
+
+You should see `304` in the first line.
+
+An address that is no file gives the page:
+
+```sh
 curl -s -o /dev/null -D - https://YOUR-PAGE/interview
 ```
 
-## 5. Do it again
+You should see `200` in the first line, and `text/html` for `content-type`.
 
-Push to the production branch. Vercel runs the same command, and step 4 checks the result. A changed
-setting on Convex counts from the next call. A changed setting on Vercel needs a new deployment.
+## 6. The spending limit, and who may have the address
+
+**Give the page's address to nobody, and leave `DAILY_SPEND_CAP_CENTS` unset, until the redaction work has
+been read and is on the production branch.** Then set it on the production deployment in the Convex
+dashboard, where the other settings are: an amount in US cents for one day in UTC, such as `12.5`, without
+a sign. It counts from the next call, with no new deployment.
+
+- **While it is unset, every paid call is refused.** The page opens, and consent can be given. On the
+  set-up screen, "Write my questions" with a link to a job post then answers
+  `DAILY_SPEND_CAP_CENTS is not set to an amount, so nothing is paid for.` That is the limit at work and not
+  a fault. If a provider's setting or price is missing too, that may be named first.
+- **The address can be found without you.** GitHub, for one, shows the deployments of a public repository
+  to everybody who can read it
+  ([documentation](https://docs.github.com/en/repositories/viewing-activity-and-data-for-your-repository/viewing-deployment-activity-for-your-repository)).
+  Until the redaction work is there, the unset limit is what keeps a visitor's words from the paid services.
+
+## 7. Do it again, or undo it
+
+Push to the production branch, and Vercel publishes the backend and the page again. Part 5 checks the
+result. A changed setting on Convex counts from the next call. A changed setting on Vercel needs a new
+deployment.
+
+To undo a change, revert it on the production branch and push. Vercel's own rollback puts back the page
+alone and not the backend, and later pushes do not go live until it is undone
+([documentation](https://vercel.com/docs/instant-rollback)).
 
 ## What `vercel.json` says, and why
 
@@ -150,8 +361,8 @@ setting on Convex counts from the next call. A changed setting on Vercel needs a
   the place are switched off.
 - **An address with no dot in it gives the page.** One with a dot is a file, and a missing file is
   not found rather than answered with the page.
-- **Nothing is said about caching.** Vercel's own rule makes a browser ask each time whether a file has
-  changed. The face engine keeps its file names from one version to the next, so a longer rule could
+- **Nothing is said about caching.** By Vercel's documented default a browser asks at each load whether
+  a file has changed; that was not seen on a live host. The face engine keeps its file names from one version to the next, so a longer rule could
   pair an old half with a new one.
 - **Encryption** is not named either: Vercel sends `Strict-Transport-Security` by itself
   ([documentation](https://vercel.com/docs/cdn-security/encryption)).

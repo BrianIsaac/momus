@@ -8,7 +8,7 @@ import { getFunctionName } from 'convex/server';
 import { convexTest } from 'convex-test';
 import { build, type Rolldown } from 'vite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api } from '../../convex/_generated/api';
+import { api, internal } from '../../convex/_generated/api';
 import schema from '../../convex/schema';
 import { main, PATIENCE_MS } from '../../harness/deployCheck.ts';
 import { contentPolicy } from '../../shared/policy/contentPolicy.ts';
@@ -38,6 +38,8 @@ type Answer = (request: IncomingMessage, response: ServerResponse) => void;
 const HOST: HostSettings = JSON.parse(readFileSync('vercel.json', 'utf8'));
 const GUIDE = readFileSync('docs/deploy.md', 'utf8');
 const SENTRY = 'https://o1.ingest.us.sentry.io';
+/** For a case that starts Node afresh, which a busy machine can make slow. */
+const FRESH_NODE_MS = 60_000;
 /** What the check may not print or send, wherever it finds it. */
 const SECRET = 'planted-secret';
 const TYPES: Readonly<Record<string, string>> = {
@@ -113,9 +115,10 @@ async function servePage(
     readonly html?: (html: string) => string;
     readonly headers?: Readonly<Record<string, string | null>>;
     readonly delayMs?: number;
+    readonly answers?: Readonly<Record<string, Answer>>;
   } = {},
 ): Promise<string> {
-  const { files = built, html = (text) => text, headers = {}, delayMs = 0 } = change;
+  const { files = built, html = (text) => text, headers = {}, delayMs = 0, answers = {} } = change;
   return serve(async (request, response) => {
     await new Promise((resolve) => setTimeout(resolve, delayMs));
     const path = request.url === '/' ? '/index.html' : (request.url ?? '');
@@ -125,6 +128,10 @@ async function servePage(
       if (value !== null) {
         response.setHeader(name, value);
       }
+    }
+    if (answers[path]) {
+      answers[path](request, response);
+      return;
     }
     if (!file) {
       response.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found');
@@ -152,6 +159,17 @@ function listHeaders(path: string): [string, string][] {
 /** Gives the headers of a path by their names. */
 function headersOf(path: string): Record<string, string> {
   return Object.fromEntries(listHeaders(path));
+}
+
+/**
+ * Finds a file that the built page names.
+ *
+ * @param type - The end of its name, `js` or `css`.
+ * @returns Its path.
+ */
+function findNamed(type: string): string {
+  const page = String(built.get('/index.html')?.body);
+  return [...built.keys()].find((path) => path.endsWith(`.${type}`) && page.includes(path)) ?? '';
 }
 
 /**
@@ -221,7 +239,15 @@ describe('deployCheck', () => {
 
     expect(output).toContain('PASSED');
     expect(output).toContain('no address to report failures to');
+    expect(output.match(/^ok {5}/gm)).toHaveLength(4);
     expect(code).toBe(0);
+  });
+
+  it('asks for the files that the first file names as code or styles, and for no others', async () => {
+    await check([await servePage(), backend]);
+
+    const asked = requests.filter(({ method }) => method === 'GET').map(({ url }) => url);
+    expect(asked.sort()).toEqual(['/', findNamed('css'), findNamed('js')].sort());
   });
 
   it('asks the backend the question that convex/health.ts answers', async () => {
@@ -316,6 +342,89 @@ describe('deployCheck', () => {
 
     expect(result.output).toContain(code);
     expect(result.code).toBe(1);
+  });
+
+  describe.each(['js', 'css'])('a page whose %s file', (type) => {
+    const sent = { 'Content-Type': TYPES[type] };
+
+    it.each<[string, string, Answer]>([
+      [
+        'sends its headers and never ends',
+        'did not answer in full within 1.5 s',
+        (_request, response) => {
+          response.writeHead(200, sent).write('/* and so on');
+        },
+      ],
+      [
+        'is cut off in the middle of a stated length',
+        'is cut off before its end',
+        (_request, response) => {
+          response.writeHead(200, { ...sent, 'Content-Length': 999 });
+          response.write('ab', () => response.destroy());
+        },
+      ],
+      [
+        'is cut off in the middle of no stated length',
+        'is cut off before its end',
+        (_request, response) => {
+          response.writeHead(200, sent);
+          response.write('ab', () => response.destroy());
+        },
+      ],
+      [
+        'goes on for longer than any build',
+        'far too long',
+        (_request, response) => {
+          response.writeHead(200, sent);
+          const pour = (): void => {
+            while (!response.destroyed && response.write('x'.repeat(65_536))) {}
+          };
+          response.on('drain', pour);
+          pour();
+        },
+      ],
+      ['is empty', 'is empty', (_request, response) => response.writeHead(200, sent).end()],
+    ])('%s is failed, and the file is named', async (_name, reason, answer) => {
+      const path = findNamed(type);
+      const page = await servePage({ answers: { [path]: answer } });
+      const { code, output } = await check([page, backend], 1500);
+
+      expect(path).not.toBe('');
+      expect(output).toMatch(new RegExp(`^WRONG .*${path}, which .*${reason}`, 'm'));
+      expect(output).not.toMatch(/^ok .*The page loads/m);
+      expect(code).toBe(1);
+    });
+  });
+
+  it('passes a page whose code is ten times as long as it is today', async () => {
+    const path = findNamed('js');
+    const code = String(built.get(path)?.body);
+    const body = `${code}/*${'x'.repeat(code.length * 9)}*/`;
+    const files = new Map(built).set(path, { type: TYPES.js ?? '', body });
+    const result = await check([await servePage({ files }), backend], 20_000);
+
+    expect(result.output).toContain('PASSED');
+    expect(result.code).toBe(0);
+  }, 30_000);
+
+  it("fails a page whose code is another site's", async () => {
+    const path = findNamed('js');
+    const files = new Map(built).set(path, { type: TYPES.js ?? '', body: 'alert("shop")' });
+    const { code, output } = await check([await servePage({ files }), backend]);
+
+    expect(output).toContain(`does not name the backend: ${path}`);
+    expect(code).toBe(1);
+  });
+
+  it('fails a page whose code is there and needs a file named beside it that is not', async () => {
+    const page = await servePage({
+      html: (html) =>
+        html.replace('</head>', '<link rel="modulepreload" href="/assets/part.js"></head>'),
+    });
+    const { code, output } = await check([page, backend]);
+
+    expect(output).toContain('/assets/part.js, which answers with HTTP 404');
+    expect(code).toBe(1);
   });
 
   it('fails a page that loads no code', async () => {
@@ -431,7 +540,7 @@ describe('deployCheck', () => {
     const { code, output } = await check([page, backend]);
 
     // The page is asked for first and its files after it, so it takes twice the delay.
-    expect(output).toMatch(/page loads, after (0\.[89]|[1-4]\.\d) s/);
+    expect(output).toMatch(/page loads, .* after (0\.[89]|[1-4]\.\d) s/);
     expect(output).toMatch(/ready, after (0\.[7-9]|[1-4]\.\d) s/);
     expect(code).toBe(0);
   });
@@ -498,62 +607,82 @@ describe('deployCheck', () => {
     expect(code).toBe(1);
   });
 
-  it('runs as a command, and neither prints nor sends a key it could read', async () => {
-    const page = await servePage();
-    const env = { ...process.env, CONVEX_DEPLOY_KEY: SECRET, HEDRA_API_KEY: SECRET };
-    const run = (args: readonly string[]) =>
-      new Promise<{ status: number | null; output: string }>((resolve) => {
-        const child = execFile(
-          process.execPath,
-          ['harness/deployCheck.ts', ...args],
-          { env },
-          (_error, stdout, stderr) => resolve({ status: child.exitCode, output: stdout + stderr }),
+  it(
+    'runs as a command, and neither prints nor sends a key it could read',
+    async () => {
+      const page = await servePage();
+      const env = { ...process.env, CONVEX_DEPLOY_KEY: SECRET, HEDRA_API_KEY: SECRET };
+      const run = (args: readonly string[]) =>
+        new Promise<{ status: number | null; output: string }>((resolve) => {
+          const child = execFile(
+            process.execPath,
+            ['harness/deployCheck.ts', ...args],
+            { env },
+            (_error, stdout, stderr) =>
+              resolve({ status: child.exitCode, output: stdout + stderr }),
+          );
+        });
+
+      const good = await run([page, backend]);
+      expect(good).toMatchObject({ status: 0, output: expect.stringContaining('PASSED') });
+      expect(await run(['http://127.0.0.1:1', backend])).toMatchObject({
+        status: 1,
+        output: expect.stringContaining('FAILED'),
+      });
+      expect(good.output).not.toContain(SECRET);
+      expect(requests.length).toBeGreaterThan(2);
+      expect(JSON.stringify(requests)).not.toContain(SECRET);
+      expect(JSON.stringify(requests)).not.toMatch(/authorization|cookie/i);
+    },
+    FRESH_NODE_MS,
+  );
+
+  it(
+    'ends as a command although an address goes on sending',
+    async () => {
+      const page = await serve((_request, response) => {
+        response.writeHead(500, { 'Content-Type': 'text/html' });
+        const timer = setInterval(() => response.write('<!-- wait -->'), 50);
+        response.on('close', () => clearInterval(timer));
+      });
+      const startedAt = performance.now();
+      const status = await new Promise<number | null>((resolve) => {
+        const child = execFile(process.execPath, ['harness/deployCheck.ts', page, backend], () =>
+          resolve(child.exitCode),
         );
       });
 
-    const good = await run([page, backend]);
-    expect(good).toMatchObject({ status: 0, output: expect.stringContaining('PASSED') });
-    expect(await run(['http://127.0.0.1:1', backend])).toMatchObject({
-      status: 1,
-      output: expect.stringContaining('FAILED'),
-    });
-    expect(good.output).not.toContain(SECRET);
-    expect(requests.length).toBeGreaterThan(2);
-    expect(JSON.stringify(requests)).not.toContain(SECRET);
-    expect(JSON.stringify(requests)).not.toMatch(/authorization|cookie/i);
-  });
+      expect(status).toBe(1);
+      // An address that is not let go holds the command until its patience runs out.
+      expect(performance.now() - startedAt).toBeLessThan(PATIENCE_MS * 0.75);
+    },
+    FRESH_NODE_MS,
+  );
 
-  it('ends as a command although an address goes on sending', async () => {
-    const page = await serve((_request, response) => {
-      response.writeHead(500, { 'Content-Type': 'text/html' });
-      const timer = setInterval(() => response.write('<!-- wait -->'), 50);
-      response.on('close', () => clearInterval(timer));
-    });
-    const startedAt = performance.now();
-    const status = await new Promise<number | null>((resolve) => {
-      const child = execFile(process.execPath, ['harness/deployCheck.ts', page, backend], () =>
-        resolve(child.exitCode),
+  it(
+    'ends as a command although Node still waits for work that cannot be called off',
+    async () => {
+      // Stands in for a host name whose look-up hangs: both hold Node back in the same way.
+      const busy = `data:text/javascript,${encodeURIComponent(
+        "import { pbkdf2 } from 'node:crypto'; pbkdf2('a', 'b', 2 ** 31 - 1, 64, 'sha512', () => {});",
+      )}`;
+      // That work takes many minutes, so a command that ends within this limit did not wait for it.
+      const { output, signal } = await new Promise<{ output: string; signal: unknown }>(
+        (resolve) => {
+          const args = ['--import', busy, 'harness/deployCheck.ts', 'http://127.0.0.1:1', backend];
+          const options = { timeout: FRESH_NODE_MS / 2, killSignal: 'SIGTERM' } as const;
+          execFile(process.execPath, args, options, (error, stdout) =>
+            resolve({ output: stdout, signal: error?.signal }),
+          );
+        },
       );
-    });
 
-    expect(status).toBe(1);
-    expect(performance.now() - startedAt).toBeLessThan(PATIENCE_MS / 2);
-  });
-
-  it('ends as a command although Node still waits for work that cannot be called off', async () => {
-    // Stands in for a host name whose look-up hangs: both hold Node back in the same way.
-    const busy = `data:text/javascript,${encodeURIComponent(
-      "import { pbkdf2 } from 'node:crypto'; pbkdf2('a', 'b', 1e8, 64, 'sha512', () => {});",
-    )}`;
-    const startedAt = performance.now();
-    const output = await new Promise<string>((resolve) => {
-      const args = ['--import', busy, 'harness/deployCheck.ts', 'http://127.0.0.1:1', backend];
-      execFile(process.execPath, args, (error, stdout) => resolve(error ? stdout : 'exited 0'));
-    });
-
-    expect(output).toContain('FAILED');
-    expect(performance.now() - startedAt).toBeLessThan(5000);
-  });
+      expect(output).toContain('FAILED');
+      // Ended by itself, and not by the limit, which sends another signal.
+      expect(signal).toBe('SIGKILL');
+    },
+    FRESH_NODE_MS,
+  );
 
   it('gives up after the time that docs/deploy.md states', () => {
     expect(GUIDE).toContain(`gives up after ${PATIENCE_MS / 1000} seconds`);
@@ -648,9 +777,10 @@ describe('vercel.json', () => {
 });
 
 describe('docs/deploy.md', () => {
-  const search = [...GUIDE.matchAll(/```sh\n([\s\S]*?)```/g)]
-    .map(([, command = '']) => command)
-    .filter((command) => command.includes('test -f dist/index.html'));
+  const commands = [...GUIDE.matchAll(/^ *```sh\n([\s\S]*?)^ *```$/gm)].map(([, text = '']) =>
+    text.trim(),
+  );
+  const search = commands.filter((command) => /^names=|^test -f dist\/index\.html/.test(command));
   let root: string;
 
   beforeEach(() => {
@@ -674,7 +804,7 @@ describe('docs/deploy.md', () => {
    */
   function searchFor(code: string): { status: number | null; stdout: string } {
     writeFileSync(join(root, 'dist/assets/index.js'), code);
-    return spawnSync('sh', ['-c', search[0] ?? 'exit 99'], { cwd: root, encoding: 'utf8' });
+    return spawnSync('sh', ['-c', search.join('\n') || 'exit 99'], { cwd: root, encoding: 'utf8' });
   }
 
   /** Lists the names in `.env.example` that are not public. */
@@ -683,6 +813,101 @@ describe('docs/deploy.md', () => {
       (name) => !name.startsWith('VITE_'),
     );
   }
+
+  /** The guide with each line break as a space, because a sentence may run over two lines. */
+  const said = GUIDE.replace(/\s+/g, ' ');
+
+  /**
+   * Finds where the guide says something.
+   *
+   * @param text - What it says.
+   * @returns The place in the guide. It fails the test when the guide does not say it.
+   */
+  function placeOf(text: string): number {
+    const place = said.indexOf(text);
+    expect(place, text).toBeGreaterThanOrEqual(0);
+    return place;
+  }
+
+  it('says before its first step that no repository and no account is there yet, and then makes them', () => {
+    const places = [
+      'on no git host, and momus has no hosting account',
+      '## 1. ',
+      'make a **public**',
+      'git remote add origin ',
+      'git push -u origin main',
+      'Sign in to Vercel',
+      '## 2. ',
+      'https://vercel.com/new',
+    ].map(placeOf);
+
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+  });
+
+  it('keeps the address and the spending limit back before its first step, and sets the limit in part 6', () => {
+    const rule = /until the redaction work has been read and is on the production branch/gi;
+    const places = [...said.matchAll(rule)].map(({ index }) => index);
+
+    expect(places).toHaveLength(2);
+    expect(places[0]).toBeLessThan(placeOf('## 1. '));
+    expect(places[1]).toBeGreaterThan(placeOf('## 6. '));
+    expect(placeOf('Then set it on the production deployment')).toBeGreaterThan(places[1] ?? 0);
+    expect(commands.filter((command) => command.includes('DAILY_SPEND_CAP_CENTS'))).toEqual([]);
+  });
+
+  it('repeats what a refused call says while no limit is set', async () => {
+    vi.stubEnv('DAILY_SPEND_CAP_CENTS', '');
+    const refusal = 'DAILY_SPEND_CAP_CENTS is not set to an amount, so nothing is paid for.';
+    const call = convexTest(schema, modules).mutation(internal.spend.startCall, {
+      service: 'nothing',
+      worst: {},
+    });
+
+    await expect(call).rejects.toThrow(refusal);
+    placeOf(refusal);
+  });
+
+  it('gives each command on one line, and what you should see after it', () => {
+    const after = GUIDE.match(/^ *```sh\n[^\n]+\n *```\n\n *You should see /gm) ?? [];
+
+    expect(commands.length).toBeGreaterThan(15);
+    expect(after).toHaveLength(commands.length);
+  });
+
+  it('puts no value of a key on a command line, and prints none', () => {
+    const setting = commands.filter((command) => /\bconvex env\b/.test(command));
+
+    expect(setting).toHaveLength(2);
+    for (const command of setting) {
+      expect(command).toMatch(
+        /^printf '%s' "\$VALUE" \| pnpm exec convex env set [A-Z_]+ --deployment YOUR-DEPLOYMENT$|^pnpm exec convex env list --names-only /,
+      );
+    }
+    expect(commands.filter((command) => /\benv get\b|\becho "?\$VALUE/.test(command))).toEqual([]);
+    const taken = commands.filter((command) => command === 'read -rs VALUE');
+    expect(commands.filter((command) => command === 'unset VALUE')).toHaveLength(taken.length);
+    const withKey = commands.filter((command) => command.includes('$VALUE'));
+    expect(withKey.filter((command) => !command.startsWith('printf '))).toEqual([]);
+  });
+
+  it('names the versions of Node and pnpm that package.json asks for', () => {
+    const { engines, packageManager } = JSON.parse(readFileSync('package.json', 'utf8'));
+
+    placeOf(`Node \`${engines.node}\``);
+    placeOf(`${packageManager.replace('@', ' ')}, and Node`);
+  });
+
+  it('says where the name of the text model is to be found', () => {
+    placeOf('the `model` of `HEDRA_TEXT` in `shared/spend/prices.ts`');
+    expect(readFileSync('shared/spend/prices.ts', 'utf8')).toMatch(/^const HEDRA_TEXT\b/m);
+  });
+
+  it('names no address of a deployment, no repository and no folder of a machine', () => {
+    expect(GUIDE).not.toMatch(
+      /[\w-]\.(convex\.cloud|convex\.site|vercel\.app)|(?<!docs\.)\bgithub\.com|\/(home|data|Users)\//,
+    );
+    expect(GUIDE).not.toMatch(/[\w.]+@[\w-]+\.[a-z]/);
+  });
 
   it('says where every setting of .env.example goes, once', () => {
     const rows = [...GUIDE.matchAll(/^\| `([A-Z][A-Z0-9_]+)` \|/gm)].map(([, name]) => name);
@@ -696,7 +921,7 @@ describe('docs/deploy.md', () => {
   it('gives one search, which passes a page that names only public settings', () => {
     const { status, stdout } = searchFor('e.VITE_SENTRY_DSN,e.VITE_CONVEX_URL');
 
-    expect(search).toHaveLength(1);
+    expect(search).toHaveLength(2);
     expect(stdout).toContain('No secret is named');
     expect(status).toBe(0);
   });
