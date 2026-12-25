@@ -534,6 +534,15 @@ describe('the end of an answer', () => {
     expect(readPage()).toContain('I would listen first.');
   });
 
+  it('keeps the focus on the page when the button that was pressed goes away', async () => {
+    await startInterview();
+    for (const work of [() => startAnswer(), finishAnswer, () => startAnswer('Answer again')]) {
+      screen.getAllByRole('button')[0]?.focus();
+      await work();
+      expect(document.activeElement?.textContent).toBe('Interview');
+    }
+  });
+
   it('goes on without an answer, and then no review is asked for', async () => {
     await startInterview();
     await startAnswer();

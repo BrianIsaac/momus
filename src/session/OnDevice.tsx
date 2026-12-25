@@ -133,7 +133,12 @@ export function SaveSummary({
         Save the summary
       </button>
       <p role="status">
-        {isSaved ? `Your browser has the file. It is called ${FILE_NAME}.` : null}
+        {isSaved ? (
+          <>
+            Your browser has the file. It is called{' '}
+            <span className="save-summary-name">{FILE_NAME}</span>.
+          </>
+        ) : null}
       </p>
     </div>
   );

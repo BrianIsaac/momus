@@ -279,7 +279,10 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
     }),
   });
   useLayoutEffect(() => setOn(wantsNudges), [setOn, wantsNudges]);
-  useFocusOnHeading(needsCheck ? 'check' : 'question');
+  // The button that was pressed goes away with each of these, and the focus would be lost with it.
+  useFocusOnHeading(
+    needsCheck ? 'check' : needsTyping ? 'typing' : phase === 'idle' ? 'question' : 'answer',
+  );
 
   useEffect(() => {
     isHere.current = true;
