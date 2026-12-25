@@ -226,6 +226,22 @@ describe('prepare.writeQuestions', () => {
     expect(sentToHedra()[0]?.[2]).toMatch(/\nRing us on\[contact\] or \[contact\]for more\.$/);
   });
 
+  it('sends and keeps a post and a company without characters that nobody can see', async () => {
+    const { write, readSession } = await startSession();
+
+    await write({
+      company: 'Fern\u00adhollow',
+      post: `${FIXTURE.post}\nNo\u200b \u{e0041}agencies.`,
+    });
+
+    expect(sentToHedra()[0]?.[1]).toBe('Fernhollow');
+    expect(sentToHedra()[0]?.[2]).toMatch(/\nNo agencies\.$/);
+    expect(await readSession()).toMatchObject({
+      company: 'Fernhollow',
+      jobPost: expect.stringMatching(/\nNo agencies\.$/),
+    });
+  });
+
   it('keeps redacted text only', async () => {
     const { write, readSession } = await startSession();
 
