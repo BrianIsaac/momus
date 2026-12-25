@@ -388,10 +388,11 @@ interface Row extends Stretch {
 /**
  * Tells a voice from a click, by when it was loud, which the transcript knows to 10 ms.
  *
- * - A sound is one for as long as it is not quiet for 40 ms. Sounds with no more than 200 ms of quiet
- *   between them are in one row.
- * - A row is a voice once its sounds have lasted 80 ms together, or once it has three of them.
- * - Any other row is a click, or two.
+ * - A sound goes on until it has been quiet for 40 ms. Sounds with no more than 200 ms of quiet between
+ *   them are in one row.
+ * - A row is a voice once its sounds have lasted 80 ms together, or once it has three of them. What
+ *   follows a voice after 40 ms of quiet begins a new row.
+ * - Any other row is one click or two.
  *
  * All of 10 ms counts as loud when any of it is, so a sound can be measured up to 20 ms longer than it
  * is, and never much shorter. Where it cannot be told, a sound is a voice: silence beats a wrong nudge.
