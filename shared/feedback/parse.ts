@@ -23,10 +23,11 @@ const SHORTENED = /^\W*(?:e\.g|i\.e|vs|approx|mr|mrs|ms|dr|prof)\.$/i;
 /**
  * Words of a mark, of a comparison with other people, and of how somebody feels or comes across. A
  * comment with one of them is dropped, whatever it means by it. A sentence of the better answer is
- * dropped unless the person used the word.
+ * dropped unless the person used the whole word. A word that is joined to others by a hyphen is read
+ * with them, so that "five-star" is not "star".
  */
 const JUDGES = new RegExp(
-  `(?<![\\p{L}\\p{N}/])(?:${[
+  `(?<![\\p{L}\\p{N}/])(?:[\\p{L}\\p{N}]+-){0,3}(?:${[
     'scor(?:e[sd]?|ing)',
     'rat(?:ed|ings?)',
     'grad(?:e[sd]?|ing)',
@@ -48,7 +49,7 @@ const JUDGES = new RegExp(
     'emotion\\p{L}*',
     'mood',
     'attitude',
-  ].join('|')})(?![\\p{L}\\p{N}])`,
+  ].join('|')})(?:-[\\p{L}\\p{N}]+){0,3}(?![\\p{L}\\p{N}])`,
   'giu',
 );
 
@@ -224,12 +225,12 @@ function findJudgements(text: string): string[] {
  */
 function readAnswer(items: Reply['betterAnswer'], sources: Sources): GroundedSentence[] {
   const kept = new Map<string, GroundedSentence>();
+  const said = new Set([sources.answer, sources.notes].flatMap(({ text }) => findJudgements(text)));
   for (const { text, source } of items) {
     const line = text.replace(/\s+/g, ' ');
     const sentence =
       source === 'gap' ? groundGap(line, sources) : groundSentence(line, source, sources);
-    const said = `${sources.answer.text} ${sources.notes.text}`.toLowerCase();
-    const isTheirs = findJudgements(sentence?.text ?? '').every((word) => said.includes(word));
+    const isTheirs = findJudgements(sentence?.text ?? '').every((word) => said.has(word));
     if (sentence && isTheirs) {
       kept.set(sentence.text, sentence);
     }
