@@ -534,10 +534,12 @@ describe('the voices of an interview under a limit on requests', () => {
       isPaidFor: true,
     },
     {
-      name: 'the limit is used up before the jobs are asked for',
+      name: 'the limit was used up 35 s before the jobs are asked for, in another minute of the clock',
       jobsEndAfter: 1,
       run: async ({ start, pass }) => {
+        await pass(30_000);
         const refused = await callElsewhere(60, 0, pass);
+        await pass(35_000);
         await start();
         return refused;
       },
