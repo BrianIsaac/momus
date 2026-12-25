@@ -476,6 +476,96 @@ async function playStall({ lasts = 4_000, noises = [] as Noise[] } = {}): Promis
   return page;
 }
 
+/** What came of one silence with noises in it. */
+interface Outcome {
+  /** How long after the last word the nudge was in the page, or null when none came. */
+  readonly delayMs: number | null;
+  /** How long after the last word each call to the judge was made. */
+  readonly calledAt: readonly number[];
+  readonly counts: Counts;
+}
+
+/**
+ * Plays the long answer and a silence with noises in it, and tells what came of it.
+ *
+ * @param noises - What is heard in the silence, from the end of the last word.
+ * @param options.shift - How far into 50 ms of the microphone the last word ends.
+ * @param options.takesMs - How long the judge takes.
+ */
+async function hearNoises(
+  noises: readonly Noise[],
+  { shift = 0, takesMs = 400 } = {},
+): Promise<Outcome> {
+  letJudge(() => NOTHING, takesMs);
+  const words = LONG.map(({ text, start, end }) => ({
+    text,
+    start: start + shift,
+    end: end + shift,
+  }));
+  const endsAt = STALL + shift;
+  const page = await openPage();
+  asked = [];
+  await page.start();
+  const startedAt = performance.now();
+  await page.play({
+    words,
+    until: endsAt + 2_500,
+    noises: noises.map(({ from, to }) => ({ from: endsAt + from, to: endsAt + to })),
+  });
+  const { shown, counts } = page.account();
+  page.unmount();
+  const calls = asked.filter(({ name }) => name === 'nudges:judge');
+  return {
+    delayMs: shown[0]?.delayMs ?? null,
+    calledAt: calls.map(({ at }) => at - startedAt - endsAt),
+    counts,
+  };
+}
+
+/**
+ * Plays noises at each of the ten places in 50 ms of the microphone where they can begin, after a last
+ * word that ends on an edge of those 50 ms and after one that does not.
+ *
+ * @param noises - The noises, from the end of the last word, for the first of these places.
+ * @param options.takesMs - How long the judge takes.
+ */
+async function sweep(
+  noises: readonly Noise[],
+  options: { takesMs?: number } = {},
+): Promise<(Outcome & { readonly place: string })[]> {
+  const outcomes: (Outcome & { readonly place: string })[] = [];
+  for (const shift of [0, 20]) {
+    for (const start of STARTS) {
+      const moved = noises.map(({ from, to }) => ({ from: from + start, to: to + start }));
+      const place = `${moved.map(({ from }) => from).join(' and ')} ms after a word that ends at ${shift}`;
+      outcomes.push({ place, ...(await hearNoises(moved, { shift, ...options })) });
+    }
+  }
+  return outcomes;
+}
+
+/**
+ * Lists where noises lost the nudge, or had it come outside the times it may.
+ *
+ * @param outcomes - What came of them.
+ */
+function listLost(outcomes: readonly (Outcome & { readonly place: string })[]): string[] {
+  return outcomes
+    .filter(({ delayMs }) => delayMs === null || delayMs < 1_200 || delayMs > 2_000)
+    .map(({ place, delayMs }) => `${place}: ${delayMs}`);
+}
+
+/**
+ * Lists where a nudge came all the same.
+ *
+ * @param outcomes - What came of the noises.
+ */
+function listShownOver(outcomes: readonly (Outcome & { readonly place: string })[]): string[] {
+  return outcomes
+    .filter(({ delayMs }) => delayMs !== null)
+    .map(({ place, delayMs }) => `${place}: ${delayMs}`);
+}
+
 describe('a nudge', () => {
   it('comes when the silence has lasted 1.2 seconds, and stays for six', async () => {
     const page = await openPage();
@@ -585,6 +675,61 @@ describe('a click in the silence', () => {
 
     expect(listShown(page).map(([kind]) => kind)).toEqual(['missing_own_part']);
   });
+});
+
+describe('one short sound in the silence, wherever in 50 ms of the microphone it begins', () => {
+  it.each(Array.from({ length: 10 }, (_, index) => 10 + index * 10))(
+    'costs no nudge when it lasts %i ms',
+    async (lasts) => {
+      for (const from of [300, 600, 800, 1_000, 1_100]) {
+        const outcomes = await sweep([{ from, to: from + lasts }]);
+
+        expect(listLost(outcomes)).toEqual([]);
+      }
+    },
+  );
+
+  it.each([310, 610, 810, 910, 1_010, 1_060])(
+    'costs no nudge when it lasts 100 ms and begins %i ms after the last word',
+    async (from) => {
+      const { delayMs, counts } = await hearNoises([{ from, to: from + 100 }]);
+
+      expect(delayMs).toBeGreaterThanOrEqual(1_200);
+      expect(delayMs).toBeLessThanOrEqual(1_550);
+      expect(counts).toEqual({ ...CLEAN, calls: 1 });
+    },
+  );
+
+  it.each(Array.from({ length: 20 }, (_, index) => 110 + index * 10))(
+    'is a voice when it lasts %i ms, and no nudge comes over it',
+    async (lasts) => {
+      for (const from of [850, 1_000, 1_150]) {
+        const outcomes = await sweep([{ from, to: from + lasts }]);
+
+        expect(listShownOver(outcomes)).toEqual([]);
+      }
+    },
+  );
+
+  it.each([
+    [100, 'a click', true],
+    [150, 'a voice', false],
+  ])(
+    'of %i ms is %s also by the levels that the code of the page measures',
+    async (lasts, _, comes) => {
+      for (const start of STARTS) {
+        const from = 900 + start;
+        const levels = await measureTone({ from, to: from + lasts }, 2_600);
+        const page = await playStall({ lasts: 0 });
+        for (const level of levels) {
+          await page.hear(level);
+        }
+
+        expect([start, page.account().shown.length]).toEqual([start, comes ? 1 : 0]);
+        page.unmount();
+      }
+    },
+  );
 });
 
 describe('a voice in the silence', () => {
