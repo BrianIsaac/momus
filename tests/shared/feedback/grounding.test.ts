@@ -538,3 +538,70 @@ describe('a word that opens a sentence', () => {
     expect(tell(said, told)).toBe(told);
   });
 });
+
+describe('an amount of money', () => {
+  it.each([
+    ['It cost £1.5 million.', 'It cost ¥1.5 million.'],
+    ['It cost £1.5 million.', 'It cost ₩1.5 million.'],
+    ['It cost £1.5 million.', 'It cost ₹1.5 million.'],
+    ['It cost £1.5 million.', 'It cost ₺1.5 million.'],
+    ['It cost £1.5 million.', 'It cost ₾ 1.5 million.'],
+    ['It cost £1.5 million.', 'It cost ₿1.5m.'],
+    ['It cost £1.5 million.', 'It cost US$1.5 million.'],
+    ['It cost £1.5 million.', 'It cost 1.5 million yen.'],
+    ['It cost £1.5 million.', 'It cost 1.5 million yuan.'],
+    ['It cost £1.5 million.', 'It cost 1.5 million baht.'],
+    ['It cost £1.5 million.', 'It cost 1.5 million won.'],
+    ['It cost £1.5 million.', 'It cost 1.5 million rupees.'],
+    ['It cost £1.5 million.', 'It cost 1.5 million ringgit.'],
+    ['It cost £1.5 million.', 'It cost 1.5 million rand.'],
+    ['It cost £1.5 million.', 'It cost 1.5 million Swiss francs.'],
+    ['It cost £1.5 million.', 'It cost 1.5 million ₽.'],
+    ['It cost £1.5 million.', 'It cost JPY 1.5 million.'],
+    ['It cost £1.5 million.', 'It cost Rs. 1.5 million.'],
+    ['It cost £1.5 million.', 'It cost RM1.5 million.'],
+    ['It cost £1.5 million.', 'It cost 1.5 million in yen.'],
+    ['It cost $40,000.', 'It cost ₹40,000.'],
+    ['It cost $40,000.', 'It cost A$40,000.'],
+    ['It cost $40,000.', 'It cost 40,000 canadian dollars.'],
+    ['It cost $40,000.', 'It cost 40,000 New Zealand dollars.'],
+    ['It cost $40,000.', 'It cost SGD 40,000.'],
+    ['It cost S$40,000.', 'It cost US$40,000.'],
+    ['It cost 40,000 yuan.', 'It cost 40,000 yen.'],
+    ['It cost 40,000 dirhams.', 'It cost 40,000 riyals.'],
+    ['It cost 1.5 million.', 'It cost ¥1.5 million.'],
+  ])('changes no currency: after "%s" there is a gap in "%s"', (said, told) => {
+    expect(tell(said, told)).toBe('It cost [how much?].');
+  });
+
+  it.each([
+    ['It cost ¥1.5 million.', 'It cost 1.5 million yen.'],
+    ['It cost ¥1.5 million.', 'It cost 1.5 million yuan.'],
+    ['It cost 1.5 million yen.', 'It cost ¥1.5 million.'],
+    ['It cost ₹40,000.', 'It cost 40,000 rupees.'],
+    ['It cost Rs. 40,000.', 'It cost ₹40,000.'],
+    ['It cost Rs40,000.', 'It cost Rs 40,000.'],
+    ['It cost ₩40,000.', 'It cost 40,000 won.'],
+    ['It cost 40,000 francs.', 'It cost CHF 40,000.'],
+    ['It cost S$40,000.', 'It cost 40,000 Singapore dollars.'],
+    ['It cost S$40,000.', 'It cost SGD 40,000.'],
+    ['It cost S$40,000.', 'It cost $40,000.'],
+    ['It cost forty thousand US dollars.', 'It cost US$40,000.'],
+    ['It cost RM40,000.', 'It cost 40,000 ringgit.'],
+    ['It cost £40,000.', 'It cost 40,000 pounds sterling.'],
+    ['It cost ¥5 to ¥7.', 'It cost 5 to 7 yen.'],
+  ])('keeps its currency in another form: "%s" as "%s"', (said, told) => {
+    expect(tell(said, told)).toBe(told);
+  });
+
+  it.each([
+    ['It saved £40,000.', 'It saved millions of yen.', 'It saved [how many?] [which currency?].'],
+    ['It saved £40,000.', 'I was paid in dollars.', 'I was paid in [which currency?].'],
+    ['It saved £40,000.', 'It cost £40,000 yen.', 'It cost £40,000 [which currency?].'],
+    ['It saved £40,000.', 'I kept the pounds.', 'I kept the pounds.'],
+    ['It took 12 weeks.', 'We won the contract.', 'We won the contract.'],
+    ['We entered 12 and won 3.', 'Of the 12 entered, 3 won.', 'Of the 12 entered, 3 won.'],
+  ])('has a currency that was said, also apart from it: after "%s", "%s"', (said, told, shown) => {
+    expect(tell(said, told)).toBe(shown);
+  });
+});

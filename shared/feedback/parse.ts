@@ -27,7 +27,7 @@ const SHORTENED = /^\W*(?:e\.g|i\.e|vs|approx|mr|mrs|ms|dr|prof)\.$/i;
  * with them, so that "five-star" is not "star".
  */
 const JUDGES = new RegExp(
-  `(?<![\\p{L}\\p{N}/])(?:[\\p{L}\\p{N}]+-){0,3}(?:${[
+  `(?<![\\p{L}\\p{N}/])(?:[\\p{L}\\p{N}]+[-\u2010]){0,3}(?:${[
     'scor(?:e[sd]?|ing)',
     'rat(?:ed|ings?)',
     'grad(?:e[sd]?|ing)',
@@ -49,7 +49,7 @@ const JUDGES = new RegExp(
     'emotion\\p{L}*',
     'mood',
     'attitude',
-  ].join('|')})(?:-[\\p{L}\\p{N}]+){0,3}(?![\\p{L}\\p{N}])`,
+  ].join('|')})(?:[-\u2010][\\p{L}\\p{N}]+){0,3}(?![\\p{L}\\p{N}])`,
   'giu',
 );
 
