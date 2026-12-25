@@ -22,7 +22,7 @@ vi.mock('../../shared/spend/prices', async (importOriginal) => {
       get: (known, name: Service) =>
         name === 'hedra_feedback'
           ? prices.feedback
-          : name === 'hedra_questions'
+          : name === 'hedra_questions' || name === 'hedra_judge'
             ? prices.questions
             : Reflect.get(known, name),
     }),
@@ -68,7 +68,10 @@ async function startReview({
   });
   await backend.mutation(internal.questions.write, {
     session,
-    questions: [{ text: question, asks: [...asks], because: '' }],
+    questions: [
+      { text: question, asks: [...asks], because: '' },
+      { text: 'And another?', asks: ['ownPart'], because: '' },
+    ],
   });
   const move = (step: 'asking' | 'answering' | 'reviewing' | 'done') =>
     backend.mutation(api.sessions.move, { secret, to: { stage: 'live', question: 0, step } });
@@ -517,6 +520,47 @@ describe('what is sent for a text with characters nobody sees', () => {
   });
 });
 
+/** Addresses of mail with a mark in the domain: a hyphen that does not break, an underscore, a dash. */
+const MARKED = [
+  ...['john.smith@acme\u2011labs.com', 'kwabena.tan@my_company.co.uk'],
+  ...['kwabena.tan@acme\u2013labs.com', 'kwabena.tan@mail.my_company.com'],
+];
+
+describe('an address of mail with a mark in its domain', () => {
+  it.each(MARKED)('is kept in no question, and sent with none: %j', async (address) => {
+    const { backend, write } = await startReview({ question: `Who is ${address}, then?` });
+
+    await write();
+
+    const row = await backend.run((ctx) => ctx.db.query('questions').first());
+    expect(row?.text).toBe('Who is [contact], then?');
+    expect(sentToHedra()[0]?.[1]).toBe('Who is [contact], then?');
+  });
+
+  it.each(MARKED)('is not sent while the answer is given: %j', async (address) => {
+    const { backend, secret, move } = await startReview();
+    await move('done');
+    await backend.mutation(api.sessions.move, {
+      ...{ secret, to: { stage: 'live', question: 1, step: 'asking' } },
+    });
+    await backend.mutation(api.sessions.move, {
+      ...{ secret, to: { stage: 'live', question: 1, step: 'answering' } },
+    });
+    await backend.mutation(api.nudges.open, { secret, question: 1 });
+    replyWith(JSON.stringify({ ownPart: null, specifics: null, result: null }));
+
+    await backend.action(api.nudges.judge, {
+      secret,
+      question: 1,
+      heard: `I wrote to ${address}.`,
+    });
+
+    const sent = sentToHedra()[0]?.join() ?? '';
+    expect(sent).toContain('I wrote to [contact].');
+    expect(sent).not.toMatch(/smith|kwabena|tan@|labs|company/);
+  });
+});
+
 /**
  * Takes an interview the whole way a person does, from the post and the notes to the review, and
  * gives the answer and the notes as they are kept and as the model is sent them.
@@ -610,6 +654,14 @@ describe('what is sent of an answer and of notes that were kept the way a person
       expect(sent).toEqual([whole, whole].map((words) => words.replaceAll('|', '')));
     },
   );
+
+  it.each(MARKED)('holds nothing of %j on either side of its "@"', async (address) => {
+    const { kept, sent } = await takeThrough(`Then: ${address}, yes.`, `Note: ${address}, yes.`);
+
+    const left = ['Then: [contact], yes.', 'Note: [contact], yes.'];
+    expect(kept).toEqual(left);
+    expect(sent).toEqual(left);
+  });
 
   it('is kept with the characters nobody sees that stand elsewhere in it', async () => {
     const given = 'We won 👩\u200d💻, می\u200cخواهم, on 9123\u200b4567.';

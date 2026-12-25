@@ -259,6 +259,15 @@ describe('the redacted text', () => {
     expect(redact).toHaveBeenCalledTimes(2);
   });
 
+  it('holds nothing of an address of mail with a mark in its domain', async () => {
+    const page = open();
+    await page.start();
+
+    await page.act(() => page.now().type('Write to kwabena.tan@acme\u2011labs.com today.'));
+
+    expect(page.now().readRedacted()).toBe('Write to [contact] today.');
+  });
+
   it("takes out the person's own name when the page knows it", async () => {
     const page = open();
     await page.act(() => page.now().type('Then Quill left.'));

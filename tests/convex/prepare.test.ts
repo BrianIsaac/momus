@@ -226,6 +226,31 @@ describe('prepare.writeQuestions', () => {
     expect(sentToHedra()[0]?.[2]).toMatch(/\nRing us on\[contact\] or \[contact\]for more\.$/);
   });
 
+  it.each([
+    'john.smith@acme\u2011labs.com',
+    'kwabena.tan@my_company.co.uk',
+    'kwabena.tan@acme\u2013labs.com',
+  ])(
+    'sends and keeps nothing of an address of mail with a mark in its domain: %j',
+    async (mail) => {
+      const { write, readSession } = await startSession();
+
+      await write({
+        company: `Fernhollow, ${mail}`,
+        post: `${FIXTURE.post}\nWrite to ${mail}.`,
+        notes: `I wrote to ${mail}.`,
+      });
+
+      expect(sentToHedra()[0]?.[1]).toBe('Fernhollow, [contact]');
+      expect(sentToHedra()[0]?.[2]).toMatch(/\nWrite to \[contact\]\.$/);
+      expect(await readSession()).toMatchObject({
+        company: 'Fernhollow, [contact]',
+        jobPost: expect.stringMatching(/\nWrite to \[contact\]\.$/),
+        facts: 'I wrote to [contact].',
+      });
+    },
+  );
+
   it('sends and keeps a post and a company without characters that nobody can see', async () => {
     const { write, readSession } = await startSession();
 
@@ -631,6 +656,16 @@ describe('prepare.readLink', () => {
     expect(text).toContain('Write to [contact] or call [name].');
     expect(await readSession()).toEqual(before);
     expect(sentToHedra()).toEqual([]);
+  });
+
+  it('gives the page back without an address of mail that has a mark in its domain', async () => {
+    openPage({ text: `${FIXTURE.post}\n\nWrite to kwabena.tan@acme\u2011labs.com today.` });
+    const { backend, secret } = await startSession();
+
+    const text = await backend.action(api.prepare.readLink, { secret, link: LINK });
+
+    expect(text).toContain('Write to [contact] today.');
+    expect(text).not.toMatch(/kwabena|labs/);
   });
 
   it('says after a link was read that the one try is used', async () => {
