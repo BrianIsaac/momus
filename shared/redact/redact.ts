@@ -759,24 +759,19 @@ function findIn({ text, places }: Reading, own: RegExp | null): Cut[] {
 }
 
 /**
- * Joins stretches that overlap. The longest of them gives the mark.
+ * Joins stretches that overlap. The first of them gives the mark.
  *
  * @param cuts - The stretches, in any order.
  * @returns Stretches in order, none of which overlap.
  */
 function joinCuts(cuts: readonly Cut[]): Cut[] {
   const joined: Cut[] = [];
-  let longest = 0;
   for (const cut of [...cuts].sort((one, other) => one.start - other.start)) {
     const last = joined.at(-1);
-    const length = cut.end - cut.start;
     if (last && cut.start < last.end) {
-      const mark = length > longest ? cut.mark : last.mark;
-      joined[joined.length - 1] = { ...last, end: Math.max(last.end, cut.end), mark };
-      longest = Math.max(longest, length);
+      joined[joined.length - 1] = { ...last, end: Math.max(last.end, cut.end) };
     } else {
       joined.push(cut);
-      longest = length;
     }
   }
   return joined;

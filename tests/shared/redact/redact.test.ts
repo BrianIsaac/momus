@@ -596,6 +596,11 @@ describe('redact, on text with characters nobody sees', () => {
 
   it.each([
     ['said', 'Ring nine one two three four five six\u200bseven now.', 'Ring [contact] now.'],
+    [
+      'said in one stretch',
+      'nine\u200bone\u200btwo\u200bthree\u200bfour\u200bfive\u200bsix',
+      '[contact]',
+    ],
     ['of a street', 'It is 14\u200bAcacia Avenue now.', 'It is [contact] now.'],
     ['after a figure', 'Unit 12\u200b020794609\u200b58 now.', 'Unit [contact] now.'],
   ])('takes a number %s whole when one stands where a space would', (_, given, left) => {
@@ -608,6 +613,8 @@ describe('redact, on text with characters nobody sees', () => {
     ['14 Acacia Ave\u200bnue\u200b now', '[contact]\u200b now'],
     ['12\u200b+44 20 \u200b7946 0958\u200bis', '12\u200b[contact]\u200bis'],
     ['on\u200bj\u200bo@example.co\u200bm', '[contact]'],
+    ['+4\u200b4 20 7946 0958\u200bis', '[contact]\u200bis'],
+    ['ON\u200bS123\u200b4567D\u200b是', 'ON\u200b[contact]\u200b是'],
     ['jo@exam\u200bple.com\u200band', '[contact]'],
   ])(
     'takes a detail whole that has such characters both in it and beside it: %j',
