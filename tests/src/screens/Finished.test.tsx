@@ -4,7 +4,7 @@ import { StrictMode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Finished } from '../../../src/screens/Finished';
 import { agreeTo, readConsent, withdrawConsent } from '../../../src/session/consent';
-import { forgetTab, keepAnswer, useTabRecord } from '../../../src/session/tabRecord';
+import { forgetTab, keepAnswer, noteSpoken, useTabRecord } from '../../../src/session/tabRecord';
 
 const backend = vi.hoisted(() => ({
   calls: vi.fn<(name: string, args: unknown) => Promise<unknown>>(),
@@ -66,6 +66,13 @@ it('deletes the session, says so, and takes every yes back', async () => {
   expect(backend.calls).toHaveBeenCalledWith('retention:end', { secret: 'the secret' });
   expect(screen.getByText("The interview is deleted from momus's server.")).toBeDefined();
   expect(readConsent()).toEqual({ microphone: false, camera: false });
+});
+
+it('takes the note away that words were heard, which outlasts a reload', async () => {
+  noteSpoken(true);
+  await show();
+
+  expect(sessionStorage).toHaveLength(0);
 });
 
 it('says that it is deleting the interview until the backend has done it', async () => {

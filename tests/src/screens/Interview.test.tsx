@@ -1460,6 +1460,24 @@ describe('a reload in the middle', () => {
     );
   });
 
+  it('says of an answer that was saved that it is, and nothing of a later one that was not', async () => {
+    await startInterview();
+    await sayOnly();
+    refuseStep('reviewing');
+    await finishAnswer();
+    fake.instead = {};
+    await reload();
+    await comeBack();
+    await startAnswer('Answer again');
+    await say('I would listen first.', 2_000);
+    await reload();
+
+    expect(readStanding()).toBe(
+      'The interview is still here. Your answer to this question is saved.',
+    );
+    expect(await readSaved()).toBe('I led it.');
+  });
+
   it('says nothing of words that were lost in another interview of the tab', async () => {
     await startInterview();
     await sayOnly();
