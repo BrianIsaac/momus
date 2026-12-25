@@ -23,6 +23,8 @@ import {
   keepAnswer,
   keepFeedback,
   noteInTab,
+  noteSpoken,
+  readSpoken,
   useTabRecord,
 } from '../session/tabRecord';
 import type { SessionHandle } from '../session/useSession';
@@ -112,7 +114,7 @@ export function Agreed({
  * The part of `Agreed` that has an open session.
  *
  * A question that is at `answering` as this comes up was being answered when the page was loaded again.
- * Its words are lost, unless they were saved and only the step after that had failed.
+ * If words were heard, they are lost, unless they were saved and only the step after that had failed.
  *
  * @param props.children - Draws the screen, given the secret of the session.
  */
@@ -128,11 +130,17 @@ function Gate({
     api.answers.get,
     wasAnswering ? { secret, question: state.question } : 'skip',
   );
-  const said = begun && (begun.transcript === '' ? 'lost' : 'saved');
+  const [wasSpoken] = useState(readSpoken);
+  const said = begun && (begun.transcript !== '' ? 'saved' : wasSpoken ? 'lost' : 'none');
   const [place, setPlace] = useState<'told' | 'consent' | 'sample' | 'agreed'>(() =>
     readConsent().microphone ? 'agreed' : 'told',
   );
   useFocusOnHeading(place);
+  useEffect(() => {
+    if (state.step !== 'answering') {
+      noteSpoken(false);
+    }
+  }, [state.step]);
 
   const isGiven = !isEnding && (isAnswered(state) || said === 'saved');
   const given = (questions ?? [])
@@ -201,7 +209,8 @@ function Recall({
  * What a person sees after a reload in the middle of the interview, before anything is opened. A name
  * that is given here is kept until another one is given, also when the box is left empty.
  *
- * @param props.said - What became of an answer that was being given, or null when there was none.
+ * @param props.said - What became of an answer that was being given: whether it was saved, and if not,
+ *   whether words of it were heard. Null when the question was not at its answer.
  * @param props.onGoOn - Called when the person wants to be asked for consent again.
  */
 function AskAgain({
@@ -212,7 +221,7 @@ function AskAgain({
   said,
   onGoOn,
 }: OpenScreen & {
-  readonly said: 'lost' | 'saved' | null;
+  readonly said: 'lost' | 'saved' | 'none' | null;
   readonly onGoOn: () => void;
 }): ReactElement {
   const end = useEnding({ secret, state, session });
@@ -247,6 +256,7 @@ function AskAgain({
         The interview is still here.
         {said === 'lost' && ' What you had said to this question is lost.'}
         {said === 'saved' && ' Your answer to this question is saved.'}
+        {said === 'none' && ' No answer to this question is saved.'}
       </p>
       <form onSubmit={goOn}>
         <div className="interview-field">
@@ -317,6 +327,7 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
   const isHeard = phase === 'listening' || phase === 'reconnecting';
   const hasWords = words.length > 0;
   const needsTyping = isOver && (problem !== null || !hasWords);
+  const hasAnswer = hasWords || typed.trim() !== '';
   /** Whether an answer to this question was saved before the page was loaded again. */
   const wasSaved = isBefore && answers.some((each) => each.question === order);
 
@@ -344,9 +355,16 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
     };
   }, []);
 
+  useEffect(() => {
+    if (hasWords) {
+      noteSpoken(true);
+    }
+  }, [hasWords]);
+
   const begin = async (): Promise<void> => {
     // The question is not asked any more, so the voice stops before anything below is done.
     setHasBegun(true);
+    noteSpoken(false);
     ending.current = GOING_ON;
     setStuck(null);
     setStartedAt(null);
@@ -495,7 +513,11 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
       {isOver && (
         <p className="interview-said" role="status">
           {isTimeUp && `${TIME_UP} `}
-          {needsTyping ? (problem ?? NOTHING_HEARD) : stuck ? STUCK[stuck] : PHASES.over}
+          {stuck && hasAnswer
+            ? STUCK[stuck]
+            : needsTyping
+              ? (problem ?? NOTHING_HEARD)
+              : PHASES.over}
         </p>
       )}
       {needsTyping && (
@@ -546,7 +568,7 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
           )}
           {(needsTyping || (isOver && stuck)) && (
             <button type="button" disabled={session.busy} onClick={submit}>
-              {hasWords || typed.trim() !== '' ? 'Go on to the review' : 'Go on without an answer'}
+              {hasAnswer ? 'Go on to the review' : 'Go on without an answer'}
             </button>
           )}
           {needsTyping && !hasWords && (

@@ -47,6 +47,9 @@ const NOTHING: TabRecord = {
   answers: [],
 };
 
+/** Stands in the storage of the tab while words were heard that may not be saved. It is none of them. */
+const SPOKEN_KEY = 'momus.spoken';
+
 /** Kept in memory alone, so a reload forgets it and it goes with the tab. */
 let record = NOTHING;
 const followers = new Set<() => void>();
@@ -109,7 +112,34 @@ export function keepFeedback(secret: string, question: number, feedback: Feedbac
   });
 }
 
-/** Forgets everything. */
+/**
+ * Notes whether words of the answer in hand were heard. This alone outlasts a reload, so that the page
+ * says that words are lost only when there were some.
+ *
+ * @param isSpoken - Whether there were any. Without, the note is taken away.
+ */
+export function noteSpoken(isSpoken: boolean): void {
+  try {
+    if (isSpoken) {
+      sessionStorage.setItem(SPOKEN_KEY, 'yes');
+    } else {
+      sessionStorage.removeItem(SPOKEN_KEY);
+    }
+  } catch {
+    // Without storage the session is not found again after a reload either.
+  }
+}
+
+/** Says whether words of the answer in hand were heard, also before a reload. */
+export function readSpoken(): boolean {
+  try {
+    return sessionStorage.getItem(SPOKEN_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** Forgets everything that is in memory. */
 export function forgetTab(): void {
   tell({ ...NOTHING, interview: record.interview });
 }

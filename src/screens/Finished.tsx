@@ -4,7 +4,7 @@ import { api } from '../../convex/_generated/api';
 import { writeAnswer } from '../report/buildReport';
 import { withdrawConsent } from '../session/consent';
 import { SaveSummary } from '../session/OnDevice';
-import { forgetTab, useTabRecord } from '../session/tabRecord';
+import { forgetTab, noteSpoken, useTabRecord } from '../session/tabRecord';
 import { useSession } from '../session/useSession';
 import './Finished.css';
 
@@ -46,6 +46,7 @@ export function Finished({ onLeave }: { onLeave: () => void }): ReactElement {
   useEffect(() => {
     // The interview is over, and so is every yes that was given for it.
     withdrawConsent();
+    noteSpoken(false);
     void remove();
   }, []);
 
