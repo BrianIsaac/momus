@@ -322,6 +322,7 @@ const UNTOUCHED: readonly string[] = [
   'I closed ticket 91234567.',
   'The code is 91234567.',
   'My order number is 91234567.',
+  'My order number is 12-9123-4567.',
   'The tracking number is 1234 5678 9012 3456, ISBN 978 0 306 40615 7.',
   'We made about 12 345 678 901 of them.',
   'The ticket was #91234567.',
@@ -692,6 +693,13 @@ describe('redact, on text with characters nobody sees', { timeout: 30_000 }, () 
     },
   );
 
+  it('does not count those that stand beside a blank, whatever is read for them', () => {
+    const given = 'So| it| is| v2|9123| 4|567|x| and| so| on.'.replaceAll('|', '\u200b');
+    const left = 'So| it| is| v2|[contact]|x| and| so| on.'.replaceAll('|', '\u200b');
+
+    expect(redact(given)).toBe(left);
+  });
+
   it.each([
     ['Then Bron|agh Qu|ill left.', 'Then [name] left.'],
     ['Then|Bron|agh Quill|left.', 'Then|[name]|left.'],
@@ -731,6 +739,16 @@ describe('redact, on text with characters nobody sees', { timeout: 30_000 }, () 
       'Ring [contact]\n0958 now.',
     ],
     ['a rare name has one in it', 'Then Bron\u200bagh left.', 'Then Bron\u200bagh left.'],
+    [
+      'a street has six in it and beside it, of which one stands where a space would',
+      'See v2\u200b14\u200bAc\u200bac\u200bia A\u200bvenue\u200bx now.',
+      'See v2\u200b14\u200bAc\u200bac\u200bia A\u200bvenue\u200bx now.',
+    ],
+    [
+      'a number that is said has six in it and beside it, of which one stands where a space would',
+      'See v2\u200bnine o\u200bne two th\u200bree\u200bfour five si\u200bx seven\u200bx now.',
+      'See v2\u200bnine o\u200bne two th\u200bree\u200bfour five si\u200bx seven\u200bx now.',
+    ],
   ])('leaves all or part of a detail, which is a known limit, when %s', (_, given, left) => {
     expect(redact(given)).toBe(left);
   });
@@ -739,6 +757,17 @@ describe('redact, on text with characters nobody sees', { timeout: 30_000 }, () 
     ['a word right after an address', 'Mail jo@a.com\u200band go.', 'Mail [contact] go.'],
     ['a word right before an address', 'See\u200bwww.example.com now.', '[contact] now.'],
     ['the start of a word', 'I told Mark\u200beting so.', 'I told [name]\u200beting so.'],
+    [
+      'a word right after the full stop that ends an address',
+      'Mail jo@example.com.\u200bThen we shipped.',
+      'Mail [contact] we shipped.',
+    ],
+    [
+      'a figure right after a number',
+      'Ring 9123 4567\u200b2019 was good.',
+      'Ring [contact] was good.',
+    ],
+    ['a figure right before a number', 'Flat 12\u200b9123 4567 is it.', 'Flat [contact] is it.'],
   ])('takes %s by mistake, where only such a character parts the two', (_, given, left) => {
     expect(redact(given)).toBe(left);
   });
