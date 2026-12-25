@@ -36,13 +36,16 @@ const fake = vi.hoisted(() => ({
   /** What a function does in place of running, by its name. */
   instead: {} as Record<string, () => unknown>,
   running: 0,
+  /** The name of a function that takes long, which `pass` does not wait for. */
+  slow: '',
   followers: new Set<() => Promise<void>>(),
 }));
 
 vi.mock('convex/react', () => {
   const run = async (kind: 'query' | 'mutation' | 'action', of: never, args: never) => {
     const name = getFunctionName(of);
-    fake.running += 1;
+    const weight = name === fake.slow ? 0 : 1;
+    fake.running += weight;
     try {
       if (kind !== 'query') {
         fake.asked.push(name);
@@ -51,7 +54,7 @@ vi.mock('convex/react', () => {
         ? fake.instead[name]()
         : (backend()[kind] as (of: never, args: never) => Promise<unknown>)(of, args));
     } finally {
-      fake.running -= 1;
+      fake.running -= weight;
     }
   };
   const call = (kind: 'mutation' | 'action', of: never) => async (args: never) => {
@@ -376,6 +379,7 @@ beforeEach(() => {
   fake.asked.length = 0;
   fake.instead = {};
   fake.running = 0;
+  fake.slow = '';
   fake.backend = convexTest(schema, modules);
   vi.stubEnv('DAILY_SPEND_CAP_CENTS', '1000');
   vi.stubEnv('HEDRA_API_KEY', 'YOUR_KEY_HERE');
@@ -495,6 +499,46 @@ describe('a whole interview', () => {
     }
   });
 
+  it.each([
+    ['is in the summary when it comes after the next question has begun', true],
+    ['is lost when the interview is finished before it comes, and nothing is left behind', false],
+  ])('has a review that takes long, which %s', async (_what, goesOn) => {
+    let write: () => void = () => {};
+    const written = new Promise<void>((resolve) => {
+      write = resolve;
+    });
+    send.mockImplementation(async (url, init) => {
+      if (String(url).startsWith('https://token.assemblyai.com/')) {
+        return new Response('{"token":"a token"}');
+      }
+      await written;
+      return new Response(hedraBody(readJob(init) === 'review' ? REVIEW.reply : '{}'));
+    });
+    await startInterview();
+    await startAnswer();
+    await say(REVIEW.transcript, 20_000);
+    fake.slow = 'feedback:write';
+    await finishAnswer();
+    expect(readPage()).toContain('momus is writing the review.');
+
+    await press(goesOn ? 'Next question' : 'Finish');
+    write();
+    await pass(100);
+    if (goesOn) {
+      await press('Stop the interview');
+    }
+    await pass(5_000);
+
+    const readFile = catchFile();
+    await press('Save the summary');
+    expect(await readFile()).toContain(
+      goesOn
+        ? 'You stopped before saying how it ended for the builder.'
+        : 'There is no review of this answer.',
+    );
+    expect(await countKept()).toEqual(NOTHING_KEPT);
+  });
+
   it('keeps the switch for nudges where the person put it, from one question to the next', async () => {
     await startInterview();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Show nudges while I answer' }));
@@ -532,6 +576,23 @@ describe('the end of an answer', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Review' })).toBeDefined();
     expect(readPage()).toContain('I would listen first.');
+  });
+
+  it('leaves an answer that is given again without nudges and without a connection in reserve', async () => {
+    await startInterview();
+    await startAnswer();
+    await hear(1_000, 0);
+    await finishAnswer();
+    await startAnswer('Answer again');
+    await say(REVIEW.transcript, 45_000);
+    await hear(1_500, 0);
+    expect(screen.queryByText('Say what you did yourself.')).toBeNull();
+
+    act(() => FakeSocket.made.at(-1)?.drop());
+    await pass();
+
+    expect(FakeSocket.made).toHaveLength(2);
+    expect(readPage()).toContain('Your words so far are kept, and you can type the rest.');
   });
 
   it('keeps the focus on the page when the button that was pressed goes away', async () => {
