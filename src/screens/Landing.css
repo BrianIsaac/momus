@@ -1,59 +1,216 @@
-/* Less room at the top than on other screens, so that the two buttons are in sight on a phone. */
-.page.landing {
-  padding-top: clamp(1.25rem, 5vh, 3rem);
+/*
+ * The first page: the two sides of a table. The wall is the interviewer's side, the table is that of the
+ * person who answers, and one card lies between them.
+ *
+ * Its colours, type and sizes hold only while this page is shown, so every other screen keeps its own.
+ */
+
+/* Vollkorn, cut to the letters and the two weights of this page. Its licence is in `fonts/OFL.txt`. */
+@font-face {
+  font-family: "Vollkorn";
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("./fonts/vollkorn-latin.woff2") format("woff2");
 }
 
-/* The heading is a sentence, so it is smaller than the one word on other screens. */
+/*
+ * What stands in until Vollkorn is there, or when it never comes: a serif of the system, stretched to
+ * take the same room, so that nothing moves when they change places.
+ */
+@font-face {
+  font-family: "Vollkorn from Georgia";
+  font-weight: 400;
+  src: local("Georgia"), local("Gelasio");
+  size-adjust: 98.4%;
+  ascent-override: 96.8%;
+  descent-override: 44.8%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Vollkorn from Georgia";
+  font-weight: 600;
+  src: local("Georgia Bold"), local("Gelasio Bold");
+  size-adjust: 89%;
+  ascent-override: 107%;
+  descent-override: 49.6%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Vollkorn from Noto";
+  font-weight: 400;
+  src: local("Noto Serif"), local("NotoSerif-Regular");
+  size-adjust: 90.7%;
+  ascent-override: 105%;
+  descent-override: 48.6%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Vollkorn from Noto";
+  font-weight: 600;
+  src: local("Noto Serif Bold"), local("NotoSerif-Bold");
+  size-adjust: 89.8%;
+  ascent-override: 106%;
+  descent-override: 49.1%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Vollkorn from Times";
+  font-weight: 400;
+  src: local("Times New Roman"), local("Liberation Serif"), local("TimesNewRomanPSMT");
+  size-adjust: 107.1%;
+  ascent-override: 88.9%;
+  descent-override: 41.2%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Vollkorn from Times";
+  font-weight: 600;
+  src: local("Times New Roman Bold"), local("Liberation Serif Bold"),
+    local("TimesNewRomanPS-BoldMT");
+  size-adjust: 106.1%;
+  ascent-override: 89.7%;
+  descent-override: 41.6%;
+  line-gap-override: 0%;
+}
+
+:root:has(.landing) {
+  --wall: light-dark(#17483a, #1c5544);
+  --on-wall: #f1f7f3;
+  --card: light-dark(#ffc27a, #f0b066);
+  --on-card: #12261f;
+  --card-back: light-dark(#c9d7ce, #2c4138);
+  --ink: light-dark(#12261f, #e8f0eb);
+  --muted: light-dark(#47594f, #a7b8ae);
+  --paper: light-dark(#e3ebe6, #14201b);
+  --rule: light-dark(#6d8277, #6f857a);
+  --focus: light-dark(#17483a, #f0b066);
+  /* From the edge of the window to the text, on both sides. */
+  --edge: max(1rem, (100vw - 32rem) / 2);
+  font-family:
+    "Vollkorn", "Vollkorn from Georgia", "Vollkorn from Noto", "Vollkorn from Times", serif;
+  font-size: 103.125%;
+  font-variant-numeric: lining-nums;
+  word-spacing: 0.05em;
+  /* Letters at their true widths, so that a line breaks at the same word at every size of the screen. */
+  text-rendering: geometricPrecision;
+}
+
+.page.landing {
+  max-width: none;
+  padding: 0 0 5rem;
+  overflow-x: clip;
+}
+
+/* The interviewer's side. */
+.page.landing h1,
+.landing .actions,
+.landing > [role="alert"] {
+  box-sizing: border-box;
+  width: auto;
+  margin: 0;
+  padding-inline: var(--edge);
+  background: var(--wall);
+  color: var(--on-wall);
+}
+
 .page.landing h1 {
-  font-size: clamp(1.625rem, 5vw, 2.25rem);
-  line-height: 1.15;
-  letter-spacing: -0.02em;
+  padding-block: 1.5rem;
+  font-size: clamp(1.625rem, 5vw, 2rem);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
   text-wrap: balance;
 }
 
-/* Wide enough for the first of the two sentences to stand on a line of its own. */
-@media (min-width: 40rem) {
-  .page.landing h1 {
-    text-wrap: wrap;
-  }
+.page.landing h1:focus-visible {
+  outline-color: var(--card);
+  outline-offset: -0.5rem;
 }
 
+.landing .actions {
+  padding-block: 1.5rem;
+}
+
+.landing button {
+  min-height: 2.75rem;
+  word-spacing: inherit;
+  text-rendering: inherit;
+  border-radius: 0.25rem;
+}
+
+.landing .actions button {
+  flex: 1 1 auto;
+  border-color: var(--on-wall);
+  color: var(--on-wall);
+}
+
+.landing .actions button:first-child {
+  background: var(--on-wall);
+  color: #17483a;
+}
+
+.landing .actions button:focus-visible {
+  outline-color: var(--card);
+}
+
+.landing > [role="alert"] .notice {
+  margin: 0;
+  padding: 0 0 1.5rem;
+  border: 0;
+  text-wrap: pretty;
+}
+
+/* The side of the person who answers. */
 .landing-example {
-  margin-top: 1.25rem;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--rule);
-  border-radius: 0.5rem;
+  padding: 1rem var(--edge) 1.25rem;
 }
 
 .landing-question {
+  max-width: 92%;
   margin: 0;
   color: var(--muted);
+  text-wrap: balance;
 }
 
+/* The foot of this box is the place of the card, whatever is in it. */
 .landing-replay {
   position: relative;
+  margin-top: 0.75rem;
 }
 
+/* One width for both of its texts, so that it does not change when they do. */
 .landing-replay > button {
-  margin-top: 0.5rem;
-  min-height: 2.25rem;
-  padding: 0 0.75rem;
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 9.25rem;
+  padding: 0;
   border-color: var(--rule);
-  font-size: 0.875rem;
-}
-
-/* Where there is room it stands beside the label of the example, and takes no height of its own. */
-@media (min-width: 24rem) {
-  .landing-replay > button {
-    position: absolute;
-    top: -0.4rem;
-    right: 0;
-    margin: 0;
-  }
 }
 
 .landing .prepared {
-  margin-top: 0.75rem;
+  margin: 0;
+}
+
+.landing .prepared > .prepared-label {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  margin: 0 9.75rem 0 0;
+  padding: 0;
+  border: 0;
+  font-size: 1rem;
+  line-height: 1.2;
+}
+
+.landing .prepared > h2 {
+  font-size: 1.125rem;
+  font-weight: 600;
 }
 
 /*
@@ -61,52 +218,109 @@
  * one has no name, stands below the button that comes after it, and goes when the replay ends.
  */
 .landing .sample-words {
-  height: 6rem;
+  height: 8rem;
   margin-top: 0.25rem;
   overflow: hidden;
+  line-height: 1.6rem;
 }
 
-.landing .nudge {
-  margin-top: 0;
+.landing .prepared > .sample-aside {
+  margin-top: 0.5rem;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
-/* As high as the line of the nudge, so that nothing moves when the replay starts or ends. */
-.landing-still {
+/*
+ * The card. It always lies there: quiet with no nudge on it, and in its colour with one. It belongs to
+ * the box around the replay, so it stays where it is when the replay starts, ends or is stopped.
+ */
+.landing .nudge,
+.landing-still,
+.landing-replay::before {
   box-sizing: border-box;
+  height: 5.5rem;
+  margin: 1rem 0 0;
+}
+
+.landing-replay::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-radius: 0.1875rem;
+  background: var(--card-back);
+  transition: background-color 900ms ease-in-out;
+}
+
+.landing-replay:has(.nudge-line)::before {
+  background: var(--card);
+}
+
+.landing .nudge,
+.landing-still {
+  position: relative;
   display: flex;
   align-items: center;
-  min-height: 5rem;
-  margin: 0;
-  color: var(--muted);
+  padding: 0 1.25rem;
+  text-wrap: balance;
 }
 
-.landing .actions {
-  margin-top: 1rem;
+.landing .nudge-line {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--on-card);
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.2;
+  animation: words-come 900ms ease-in-out;
+}
+
+.landing-still {
+  animation: words-come 900ms ease-in-out;
+}
+
+@keyframes words-come {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-replay::before {
+    transition: none;
+  }
+
+  .landing .nudge-line,
+  .landing-still {
+    animation: none;
+  }
 }
 
 .landing section {
-  margin-top: 3rem;
-  padding-top: 1.5rem;
-  border-top: 1px solid var(--rule);
+  margin-top: 4rem;
+  padding: 0 var(--edge);
 }
 
 .landing section h2 {
   margin: 0;
   font-size: 1.5rem;
+  font-weight: 600;
   line-height: 1.2;
+  text-wrap: balance;
 }
 
 .landing section h3 {
-  margin: 1.25rem 0 0;
+  margin: 1.5rem 0 0;
   font-size: 1rem;
+  font-weight: 600;
 }
 
 .landing section p {
   margin: 0.25rem 0 0;
+  text-wrap: pretty;
 }
 
 .landing section > p:last-child {
-  margin-top: 1.25rem;
+  margin-top: 1.5rem;
 }
 
 .landing .landing-data p + p {
@@ -119,6 +333,141 @@
   padding-left: 1.5rem;
 }
 
-.landing .prepared > h2 {
-  font-size: 1.125rem;
+.landing li::marker {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+@media (min-width: 40rem) {
+  :root:has(.landing) {
+    font-size: 106.25%;
+  }
+
+  .landing-example {
+    padding-block: 1.5rem;
+  }
+
+  .landing-question {
+    font-size: 1.125rem;
+  }
+}
+
+/* With room for two halves the sides lie beside each other, and the card across the line between them. */
+@media (min-width: 60rem) {
+  :root:has(.landing) {
+    --edge: max(2rem, (100vw - 66rem) / 2);
+    /* From the line to the text, and the width of the card. */
+    --gap: clamp(2rem, 4vw, 3.5rem);
+    --across: 28rem;
+    /* What the card takes at the foot of both sides: its height, and the room above and below it. */
+    --card-room: 11.25rem;
+    font-size: 112.5%;
+  }
+
+  .page.landing {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto auto minmax(var(--card-room), 1fr);
+  }
+
+  .landing::before {
+    content: "";
+    grid-area: 1 / 1 / 4 / 2;
+    background: var(--wall);
+  }
+
+  .page.landing h1 {
+    grid-area: 1 / 1;
+    padding: 3.75rem var(--gap) 0 var(--edge);
+    font-size: clamp(2.125rem, 4vw, 2.9rem);
+    line-height: 1.08;
+  }
+
+  .landing .actions {
+    grid-area: 2 / 1;
+    gap: 0.625rem;
+    padding: 2.25rem 0.75rem 0 var(--edge);
+  }
+
+  .landing .actions button {
+    flex: none;
+    padding-inline: 1rem;
+  }
+
+  /* Nothing but this stands beside the card, so the card covers none of the buttons. */
+  .landing > [role="alert"] {
+    grid-area: 3 / 1;
+    padding: 1.25rem calc(var(--across) / 2 + 1.25rem) 0 var(--edge);
+  }
+
+  .landing-example {
+    grid-area: 1 / 2 / 4 / 3;
+    align-self: end;
+    padding: 3.75rem var(--edge) 3.5rem var(--gap);
+  }
+
+  .landing-question {
+    font-size: 1.25rem;
+    line-height: 1.35;
+  }
+
+  .landing-replay {
+    margin-top: 1.25rem;
+  }
+
+  .landing .sample-words {
+    height: 9rem;
+    font-size: 1.0625rem;
+    line-height: 1.8rem;
+  }
+
+  /* As much of it on one side of the line as on the other, and its words in the middle. */
+  .landing .nudge,
+  .landing-still,
+  .landing-replay::before {
+    width: var(--across);
+    margin: 2.25rem 0 0 calc(var(--across) / -2 - var(--gap));
+  }
+
+  .landing .nudge,
+  .landing-still {
+    justify-content: center;
+    text-align: center;
+  }
+
+  .landing section {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: 1fr 1fr;
+    margin-top: 5rem;
+    padding: 0;
+  }
+
+  .page.landing section > * {
+    grid-column: 2;
+    margin-inline: var(--gap) var(--edge);
+  }
+
+  .page.landing section > h2 {
+    grid-column: 1;
+    grid-row: 1 / span 12;
+    margin-inline: var(--edge) var(--gap);
+  }
+
+  .page.landing section > h2 + *,
+  .landing section li:first-child h3 {
+    margin-top: 0;
+  }
+}
+
+@media (min-width: 75rem) {
+  .landing .actions button {
+    padding-inline: 1.25rem;
+  }
+
+  /* The answer is what is read here, so it is larger than the rest. */
+  .landing .sample-words {
+    height: 10rem;
+    font-size: 1.1875rem;
+    line-height: 2rem;
+  }
 }

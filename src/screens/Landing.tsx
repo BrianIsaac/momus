@@ -1,4 +1,4 @@
-import { type ReactElement, useEffect, useState } from 'react';
+import { type ReactElement, type RefObject, useEffect, useRef, useState } from 'react';
 import { SAMPLE_ANSWER } from '../../shared/sample/answer';
 import { SampleReplay } from '../sample/SampleInterview';
 import { findNudgeStart } from '../sample/playWords';
@@ -17,6 +17,8 @@ const FIRST_WORDS = SAMPLE_ANSWER.words
 const SHOWN_MS = SAMPLE_ANSWER.answerEndsAt - START + 3_000;
 /** How often the page looks whether that time is up. */
 const STEP_MS = 1_000;
+/** How long the lines of the answer take to move up when a new one begins below them. */
+const LINE_MS = 700;
 
 /**
  * The first screen. It says what momus does, shows it on a made-up answer, and leads to the sample
@@ -143,6 +145,8 @@ export function Landing({
  */
 function Example(): ReactElement {
   const [isPlaying, setIsPlaying] = useState(() => !findMotionSetting()?.matches);
+  const replay = useRef<HTMLDivElement>(null);
+  useSlowLines(replay, isPlaying);
 
   useEffect(() => {
     const setting = findMotionSetting();
@@ -173,7 +177,7 @@ function Example(): ReactElement {
   return (
     <div className="landing-example">
       <p className="landing-question">A made-up answer to “{SAMPLE_ANSWER.question}”</p>
-      <div className="landing-replay">
+      <div className="landing-replay" ref={replay}>
         {isPlaying ? <SampleReplay from={START} /> : <Still />}
         <button type="button" onClick={() => setIsPlaying(!isPlaying)}>
           {isPlaying ? 'Stop the example' : 'Play the example'}
@@ -181,6 +185,41 @@ function Example(): ReactElement {
       </div>
     </div>
   );
+}
+
+/**
+ * Lets the lines of the answer glide up when a new one begins below them. The box of the words is
+ * filled from its foot, so without this every line in it would jump.
+ *
+ * A change of the width is no new line, and a person who asked for less motion sees no glide.
+ *
+ * @param replay - The box around the replay.
+ * @param isPlaying - Whether the replay is in it.
+ */
+function useSlowLines(replay: RefObject<HTMLElement | null>, isPlaying: boolean): void {
+  useEffect(() => {
+    const words = replay.current?.querySelector<HTMLElement>('.sample-words p');
+    if (!isPlaying || !words || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    let before: { width: number; height: number } | null = null;
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) {
+        return;
+      }
+      const { width, height } = entry.contentRect;
+      const grown = before?.width === width ? height - before.height : 0;
+      before = { width, height };
+      if (grown > 0 && !findMotionSetting()?.matches) {
+        words.animate([{ transform: `translateY(${grown}px)` }, { transform: 'none' }], {
+          duration: LINE_MS,
+          easing: 'ease-in-out',
+        });
+      }
+    });
+    observer.observe(words);
+    return () => observer.disconnect();
+  }, [replay, isPlaying]);
 }
 
 /** What stands in the place of the replay while it does not play. Nothing in it moves. */

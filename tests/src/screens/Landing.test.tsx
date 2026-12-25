@@ -320,6 +320,72 @@ describe('the small replay', () => {
   });
 });
 
+describe('a new line of the answer', () => {
+  /** Tells the page that the words of the answer have a new size, as a browser does. */
+  let resize: (width: number, height: number) => void = () => {};
+  const watched = { count: 0 };
+  const animate = vi.fn();
+
+  beforeEach(() => {
+    watched.count = 0;
+    animate.mockClear();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        /** Keeps what is to be told of a new size. */
+        constructor(tell: (entries: { contentRect: { width: number; height: number } }[]) => void) {
+          resize = (width, height) => tell([{ contentRect: { width, height } }]);
+        }
+        /** Counts what is watched. */
+        observe(): void {
+          watched.count += 1;
+        }
+        /** Counts what is no longer watched. */
+        disconnect(): void {
+          watched.count -= 1;
+        }
+      },
+    );
+    HTMLElement.prototype.animate = animate;
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+  });
+
+  it('moves the lines above it up slowly, from where they stood', () => {
+    show();
+    resize(500, 160);
+    resize(500, 192);
+
+    expect(animate).toHaveBeenCalledOnce();
+    const [frames, timing] = animate.mock.calls[0] ?? [];
+    expect(frames).toEqual([{ transform: 'translateY(32px)' }, { transform: 'none' }]);
+    expect(timing.duration).toBeGreaterThanOrEqual(500);
+  });
+
+  it('moves nothing at the start, when the window changes, or for less motion', () => {
+    show();
+    resize(500, 160);
+    resize(400, 224);
+    motion.matches = true;
+    resize(400, 256);
+
+    expect(animate).not.toHaveBeenCalled();
+  });
+
+  it('is no longer watched when the example stops or the person leaves', () => {
+    const { unmount } = show();
+    expect(watched.count).toBe(1);
+    press('Stop the example');
+    expect(watched.count).toBe(0);
+    press('Play the example');
+    expect(watched.count).toBe(1);
+    unmount();
+    expect(watched.count).toBe(0);
+  });
+});
+
 /** Reads the words of the answer that are there. */
 function readWords(): string {
   return document.querySelector('.sample-words')?.textContent ?? '';
@@ -477,5 +543,132 @@ describe('what leaves the device', () => {
       'Your camera picture never leaves this device.',
       'The name you give in set-up stays in this tab.',
     ]);
+  });
+});
+
+describe('the look of the landing page', () => {
+  const css = readFileSync(LANDING_SHEET, 'utf8');
+
+  /** Lists the rules of the sheet that style something, at every depth, with the condition around each. */
+  function listRules(): { rule: CSSStyleRule; condition: string }[] {
+    const sheet = document.createElement('style');
+    sheet.textContent = css;
+    document.head.append(sheet);
+    const list = (rules: CSSRuleList, condition: string): ReturnType<typeof listRules> =>
+      Array.from(rules).flatMap((rule) => {
+        const { cssRules, selectorText, conditionText } = rule as Partial<
+          CSSStyleRule & CSSMediaRule
+        >;
+        if (selectorText) {
+          return [{ rule: rule as CSSStyleRule, condition }];
+        }
+        return conditionText && cssRules ? list(cssRules, conditionText) : [];
+      });
+    const found = list(sheet.sheet?.cssRules ?? expect.fail('no sheet'), '');
+    sheet.remove();
+    return found;
+  }
+
+  /**
+   * Reads a colour of the sheet, for light and for dark.
+   *
+   * @param name - Its name.
+   * @returns The two colours. They are the same when the sheet gives one.
+   */
+  function readColour(name: string): [light: string, dark: string] {
+    const value = new RegExp(`--${name}: ([^;]+);`).exec(css)?.[1] ?? expect.fail(`no --${name}`);
+    const [light, dark = light] = value.match(/#[0-9a-f]{6}/g) ?? [];
+    return [light ?? expect.fail(value), dark ?? expect.fail(value)];
+  }
+
+  /**
+   * Measures how bright a colour is, as WCAG 2.2 defines relative luminance.
+   *
+   * @param colour - The colour, as `#rrggbb`.
+   */
+  function measureLight(colour: string): number {
+    const [red = 0, green = 0, blue = 0] = [1, 3, 5].map((at) => {
+      const part = Number.parseInt(colour.slice(at, at + 2), 16) / 255;
+      return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  }
+
+  /** Measures the contrast between two colours, as WCAG 2.2 defines it. */
+  function measureContrast(one: string, other: string): number {
+    const [dark = 0, light = 0] = [measureLight(one), measureLight(other)].sort((a, b) => a - b);
+    return (light + 0.05) / (dark + 0.05);
+  }
+
+  it.each([
+    ['ink', 'paper', 4.5],
+    ['muted', 'paper', 4.5],
+    ['on-wall', 'wall', 4.5],
+    ['on-card', 'card', 4.5],
+    ['ink', 'card-back', 4.5],
+    ['rule', 'paper', 3],
+    ['focus', 'paper', 3],
+    ['card', 'wall', 3],
+  ])('has enough contrast between %s and %s, in light and in dark', (one, other, least) => {
+    const [front, back] = [readColour(one), readColour(other)];
+
+    expect(measureContrast(front[0], back[0])).toBeGreaterThanOrEqual(least);
+    expect(measureContrast(front[1], back[1])).toBeGreaterThanOrEqual(least);
+  });
+
+  it('changes no other screen: every rule names this page', () => {
+    const selectors = listRules().flatMap(({ rule }) => rule.selectorText.split(/,\s*/));
+
+    expect(selectors.length).toBeGreaterThan(40);
+    expect(selectors.filter((selector) => !/\.landing\b/.test(selector))).toEqual([]);
+  });
+
+  it('gives every button a height of 44 pixels or more, and no smaller text than 16', () => {
+    const sizes = [...css.matchAll(/:root:has\(\.landing\) \{[^}]*?font-size: ([\d.]+)%/g)].map(
+      ([, percent]) => Number(percent) * 0.16,
+    );
+    const height = /\.landing button \{\s*min-height: ([\d.]+)rem/.exec(css)?.[1];
+    const inRem = [...css.matchAll(/font-size: (?:clamp\()?([\d.]+)rem/g)].map(([, rem]) => rem);
+
+    expect(sizes).toHaveLength(3);
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(16);
+    expect(Number(height) * Math.min(...sizes)).toBeGreaterThanOrEqual(44);
+    expect(inRem.length).toBeGreaterThan(5);
+    expect(Math.min(...inRem.map(Number))).toBeGreaterThanOrEqual(1);
+  });
+
+  it('stands still for a person who asked for less motion', () => {
+    const rules = listRules();
+    const moving = rules.filter(
+      ({ rule, condition }) =>
+        condition === '' && /(?:animation|transition):(?! none)/.test(rule.cssText),
+    );
+    const still = rules
+      .filter(({ condition }) => condition === '(prefers-reduced-motion: reduce)')
+      .filter(({ rule }) => /(?:animation|transition): none/.test(rule.cssText))
+      .flatMap(({ rule }) => rule.selectorText.split(/,\s*/));
+
+    expect(moving.length).toBeGreaterThan(1);
+    expect(moving.map(({ rule }) => rule.selectorText).filter((one) => !still.includes(one))).toEqual(
+      [],
+    );
+  });
+
+  it('brings one small font of its own, and three of the system stretched to its size', () => {
+    const faces = css.match(/@font-face \{[^}]+\}/g) ?? [];
+    const own = faces.filter((face) => face.includes('url('));
+    const file = readFileSync('src/screens/fonts/vollkorn-latin.woff2');
+
+    expect(own).toHaveLength(1);
+    expect(own[0]).toContain('url("./fonts/vollkorn-latin.woff2") format("woff2")');
+    expect(own[0]).toContain('font-display: swap');
+    expect(file.subarray(0, 4).toString()).toBe('wOF2');
+    expect(file.length).toBeLessThan(30_000);
+    expect(readFileSync('src/screens/fonts/OFL.txt', 'utf8')).toContain('SIL OPEN FONT LICENSE');
+    const standIns = faces.filter((face) => face.includes('local('));
+    expect(standIns).toHaveLength(6);
+    for (const face of standIns) {
+      expect(face).toMatch(/size-adjust: .*ascent-override: .*descent-override: /s);
+    }
   });
 });
