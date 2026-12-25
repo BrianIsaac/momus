@@ -1504,6 +1504,96 @@ describe('the quiet between two sounds, to the millisecond', { timeout: SWEEP_TI
     },
   );
 
+  /**
+   * Plays the same sound twice in a silent room, at each of twenty milliseconds.
+   *
+   * @param sound - What it is made of, from its first millisecond on.
+   * @param apart - How long after the first the second begins.
+   * @param pitch - How high it is.
+   */
+  async function playTwice(sound: readonly Noise[], apart: number, pitch: number) {
+    const outcomes: (Outcome & { readonly place: string })[] = [];
+    for (let start = 0; start < 20; start++) {
+      const from = 900 + start;
+      const both = [from, from + apart].flatMap((at) => sound.map((part) => moveBy(part, at)));
+      const outcome = await hearNoises(both, { ...placeOf(start), room: SILENT_ROOM, pitch });
+      outcomes.push({ place: `${from} ms after the last word`, ...outcome });
+    }
+    return outcomes;
+  }
+
+  it.each([
+    [0.015, 440, 201, 20],
+    [0.015, 440, 205, 18],
+    [0.02, 440, 205, 20],
+    [0.02, 1_000, 205, 20],
+    [0.04, 440, 280, 18],
+  ])(
+    'has a known limit: two of 60 ms at %f and %i Hz that then fade smoothly, to about a third in every 10 ms, with %i ms between them in which nothing is as loud as 0.01, cost the nudge at %i starts of 20',
+    async (loudness, pitch, quiet, lost) => {
+      const loudFor = 60 + Math.floor(10 * Math.log(loudness / 0.01));
+      const fade = Array.from({ length: 60 }, (_, ms) => ({
+        from: 60 + ms,
+        to: 61 + ms,
+        loudness: loudness * Math.exp(-(ms + 0.5) / 10),
+      }));
+      const sound = [{ from: 0, to: 60, loudness }, ...fade];
+
+      expect(listLost(await playTwice(sound, loudFor + quiet, pitch))).toHaveLength(lost);
+    },
+  );
+
+  /**
+   * Plays two sounds of short pulses, as a low voice makes them. Each lasts up to 60 ms.
+   *
+   * @param on - How long a pulse is loud.
+   * @param off - How long it is not, after that.
+   * @param loud - How loud it is when it is loud.
+   * @param soft - How loud it is when it is not.
+   * @param quiet - How long nothing is as loud as 0.01 between the two.
+   */
+  async function playPulses(on: number, off: number, loud: number, soft: number, quiet: number) {
+    const count = Math.floor((60 - on) / (on + off)) + 1;
+    const pulses = Array.from({ length: count }, (_, index) => {
+      const from = index * (on + off);
+      return [
+        { from, to: from + on, loudness: loud },
+        { from: from + on, to: from + on + off, loudness: soft },
+      ];
+    }).flat();
+    return await playTwice(pulses, (count - 1) * (on + off) + on + quiet, 1_000);
+  }
+
+  it.each([
+    [2, 6, 0.025, 0.005, 14],
+    [3, 7, 0.03, 0.004, 20],
+    [3, 9, 0.025, 0.005, 12],
+  ])(
+    'has a known limit: two faint ones made of pulses, %i ms loud and %i ms not, at %f and %f, with 205 ms between them in which nothing is as loud as 0.01, cost the nudge at %i starts of 20',
+    async (on, off, loud, soft, lost) => {
+      expect(listLost(await playPulses(on, off, loud, soft, 205))).toHaveLength(lost);
+      expect(listLost(await playPulses(on, off, loud, soft, 210))).toEqual([]);
+    },
+  );
+
+  it.each([
+    [2, 6, 200, 4],
+    [3, 9, 195, 12],
+    [3, 9, 200, 10],
+  ])(
+    'has a known limit: two faint ones made of pulses, %i ms loud at 0.025 and %i ms not at 0.005, with %i ms between them in which nothing is as loud as 0.01, get a nudge over them at %i starts of 20',
+    async (on, off, quiet, over) => {
+      expect(listShownOver(await playPulses(on, off, 0.025, 0.005, quiet))).toHaveLength(over);
+    },
+  );
+
+  it('has a known limit: two faint ones of 60 ms at 150 Hz and 0.02, of which each begins and ends softly, 40 ms at 0.006, get a nudge over them at 20 starts of 20 with 200 ms between them in which nothing is as loud as 0.01', async () => {
+    const soft = { loudness: 0.006, lasts: 40 };
+    const sound = { pitch: 150, loudness: 0.02, begin: soft, end: soft, starts: 20 };
+
+    expect(listShownOver(await playRow(2, 60, 200, sound))).toHaveLength(20);
+  });
+
   it.each([210, 280])(
     'has a known limit in a hum of 60 Hz at 0.008: two faint ones of 60 ms, each with a soft end at 0.006 of 40 ms, and %i ms from one to the next cost the nudge at 20 starts of 20',
     async (quiet) => {
