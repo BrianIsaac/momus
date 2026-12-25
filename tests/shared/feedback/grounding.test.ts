@@ -745,3 +745,58 @@ describe('what is let through or looks broken, and is left so', () => {
     expect(tell(said, told)).toBe(shown);
   });
 });
+
+describe('a plain word of the answer', () => {
+  it.each([
+    ['a word for a person', 'I gave it to her.', 'Herring was our client.'],
+    ['a word that helps a verb', 'I can do that.', 'Canning led the team.'],
+    ['the same word after "we"', 'We can ship.', 'Canning was our client.'],
+    ['the same word before "not"', 'We can not fail.', 'Canned was our client.'],
+    ['a word for how many', 'I spoke to all of them.', 'Alling led the team.'],
+    ['a word for how', 'I had to hard code it.', 'Harding led the team.'],
+    ['a name with a capital', 'I wrote to Bill.', 'Billing led the team.'],
+    ['a word that helps a verb and opens no sentence', 'I will do that.', 'Willing led the team.'],
+    ['a word for a person that opens no sentence', 'I gave it to him.', 'Himming led the team.'],
+    ['a word for whose it is', 'I sent it to theirs.', 'Theired led the team.'],
+    ['a word with a hyphen after it', 'We field-tested it.', 'Fielding led the team.'],
+    ['a word for how a thing became', 'We painted it brown.', 'Browning led the team.'],
+    ['a word after "it" that was acted on', 'We sent it home.', 'Homing was our client.'],
+    ['a word after "you" that was acted on', 'I showed you round.', 'Rounding was our client.'],
+  ])('is no verb when it is %s: "%s"', (_, said, told) => {
+    expect(tell(said, told)).toBe(told.replace(/^\w+/, '[who or what?]'));
+  });
+
+  it.each([
+    ['We had to clear the queue.', 'Clearing the queue was slow.'],
+    ['We let them choose.', 'Letting them choose was hard.'],
+    ['They like the page.', 'Liked by all, it stayed.'],
+    ['I had to back it up.', 'Backing it up was slow.'],
+    ['We start small.', 'Started small, it grew.'],
+    ['I try to please them.', 'Pleasing them was hard.'],
+    ['We made it scale.', 'Scaling it was hard.'],
+    ['It ships late.', 'Shipping it was hard.'],
+    ['We wait, and it scales.', 'Scaling it was hard.'],
+    ['In the end, it scales.', 'Scaling it was hard.'],
+    ['When you plan it, you win.', 'Planning it was hard.'],
+    ['She can ship it.', 'Shipping it was hard.'],
+  ])('is a verb in "%s": %s', (said, told) => {
+    expect(tell(said, told)).toBe(told);
+  });
+
+  it.each([
+    ['a verb that is also a common small word', 'It had to last.', 'Lasting so long was hard.'],
+    ['a verb with a capital', 'WE HAD TO SHIP IT.', 'Shipping it was hard.'],
+    ['a verb after "it" in a question', 'Did it scale?', 'Scaling it was hard.'],
+    ['a verb before a hyphen', 'We stress-test it.', 'Stressing it was hard.'],
+  ])('is a true word that is a gap, when it is %s: "%s"', (_, said, told) => {
+    expect(tell(said, told)).toBe(told.replace(/^\w+/, '[who or what?]'));
+  });
+
+  it.each([
+    ['a name in small letters', 'I wrote to bill.', 'Billing led the team.'],
+    ['a thing after "to"', 'I took it to court.', 'Courting led the team.'],
+    ['the first half of a verb', 'I had to cross check it.', 'Crossing led the team.'],
+  ])('lets a name through, which is a known limit, when it is %s: "%s"', (_, said, told) => {
+    expect(tell(said, told)).toBe(told);
+  });
+});
