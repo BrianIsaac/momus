@@ -171,6 +171,8 @@ class AnswerRun {
   #isStopped = false;
   #words: readonly Word[] = [];
   #now = 0;
+  /** The last time the engine was told. It never runs back. */
+  #toldTo = 0;
   /** How far `performance.now()` is ahead of the clock of the answer, once the answer is over. */
   #ahead: number | null = null;
   #call: AbortController | null = null;
@@ -263,12 +265,11 @@ class AnswerRun {
       this.#engine.sound(voice.from);
       this.#engine.sound(voice.to);
     }
-    if (!isOver && this.#voice.isUnsure(words.at(-1)?.end ?? now, now)) {
-      return;
-    }
     const isBehind = (delayMs ?? 0) > MOST_BEHIND_MS || unheardMs > MOST_BEHIND_MS;
     this.#engine.setEnabled(this.#isOn && judge.isReady && !isBehind);
-    for (const event of this.#engine.tick(now)) {
+    const silentTo = isOver ? now : this.#voice.readSilence(words.at(-1)?.end ?? now, now);
+    this.#toldTo = Math.max(this.#toldTo, silentTo);
+    for (const event of this.#engine.tick(this.#toldTo)) {
       if (event.type === 'nudge') {
         this.#show(event.nudge);
       } else if (event.type === 'giveUp') {
@@ -437,20 +438,32 @@ class VoiceWatch {
   }
 
   /**
-   * Tells whether it is too early to say that the person has been silent for as long as a nudge takes.
-   * There are two reasons. A sound is known only once it is over, so a voice may have begun in the last
-   * 50 ms. And after a loud sound in the silence it takes a moment to see whether it was a click.
+   * Reads up to when the engine may be told that there has been silence. That is now, unless it is too
+   * early to say that the person has been silent for as long as a nudge takes: then it is the moment
+   * before that, at which the judge can be asked but no nudge shown. There are two reasons. A sound is
+   * known only once it is over, so a voice may have begun in the last 50 ms. And after a loud sound it
+   * takes a moment to see whether it was a click.
+   *
+   * While a sound of more than 50 ms goes on and does not fade, the person has most likely begun to
+   * speak, and a call would be wasted. It is then the moment before the judge is asked.
    *
    * @param wordsTo - When the last word ended.
    * @param now - The time.
    */
-  isUnsure(wordsTo: number, now: number): boolean {
-    const to = this.#sound?.to ?? 0;
+  readSilence(wordsTo: number, now: number): number {
+    const sound = this.#sound;
     const quietFrom = Math.max(wordsTo, this.#voiceTo);
     const isLongEnoughAt = quietFrom + RULES.stallMs;
-    const mayBeSpeaking = now >= isLongEnoughAt && now < isLongEnoughAt + SOUND_MS;
-    const mayBeClick = !this.#isVoice() && to > quietFrom && this.#row.from < isLongEnoughAt;
-    return mayBeSpeaking || (mayBeClick && now < to + LONGEST_DIP_MS + SOUND_MS);
+    if (sound && !this.#isVoice() && sound.to > quietFrom && this.#row.from < isLongEnoughAt) {
+      const isGoingOn = lengthOf(sound) > SOUND_MS && sound.lastFilled === 1;
+      if (isGoingOn && now < sound.to + SOUND_MS + STEP_MS) {
+        return Math.min(now, quietFrom + RULES.askAfterMs - 1);
+      }
+      if (now < sound.to + LONGEST_DIP_MS + SOUND_MS) {
+        return Math.min(now, isLongEnoughAt - 1);
+      }
+    }
+    return now < isLongEnoughAt + SOUND_MS ? Math.min(now, isLongEnoughAt - 1) : now;
   }
 
   /**
