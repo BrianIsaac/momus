@@ -2164,6 +2164,31 @@ describe('the known limits of the silence', () => {
   );
 
   it.each([
+    [500, 0.011, 213, 17],
+    [600, 0.011, 254, 20],
+    [600, 0.012, 232, 10],
+  ])(
+    'are that a faint word of two smooth parts, %i ms long and up to %f loud, with %i ms in it in which nothing is as loud as 0.01, gets a nudge over it at %i starts of 20',
+    async (lasts, loudness, quiet, shown) => {
+      const ages = Array.from({ length: lasts * 4 }, (_, index) => (index + 0.5) / 4);
+      const loud = ages.filter((age) => loudness * SHAPES.twoSmooth(age, lasts) >= 0.01);
+      const [first = 0, last = 0] = [loud[0], loud.at(-1)];
+      const gaps = loud.slice(1).map((age, index) => age - (loud[index] ?? age));
+      let over = 0;
+      for (const from of [700, 900].flatMap((base) => STARTS.map((start) => base + start))) {
+        const word = { from, to: from + lasts, shape: 'twoSmooth', loudness } as const;
+        const about = { ...placeOf((from % 50) / 5), room: SILENT_ROOM };
+        const { delayMs } = await hearNoises([word], about);
+        const isOver = delayMs !== null && delayMs >= from + first && delayMs < from + last + 1_200;
+        over += isOver ? 1 : 0;
+      }
+
+      expect(Math.round(Math.max(...gaps))).toBe(quiet);
+      expect(over).toBe(shown);
+    },
+  );
+
+  it.each([
     [80, [0, 20, 30, 40]],
     [90, [0, 10, 15, 20, 25, 30, 35, 40, 45]],
     [100, STARTS],
