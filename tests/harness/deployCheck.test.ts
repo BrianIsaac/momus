@@ -4,13 +4,14 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { getFunctionName } from 'convex/server';
 import { convexTest } from 'convex-test';
 import { build, type Rolldown } from 'vite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, internal } from '../../convex/_generated/api';
 import schema from '../../convex/schema';
-import { main, PATIENCE_MS } from '../../harness/deployCheck.ts';
+import { main, PATIENCE_MS, type Send, send } from '../../harness/deployCheck.ts';
 import { contentPolicy } from '../../shared/policy/contentPolicy.ts';
 import { modules } from '../convex/modules';
 
@@ -161,6 +162,11 @@ function headersOf(path: string): Record<string, string> {
   return Object.fromEntries(listHeaders(path));
 }
 
+/** Compresses what a file holds, as a host would. */
+function compress(coding: 'gzip' | 'br', body: string | Uint8Array): Buffer {
+  return coding === 'gzip' ? gzipSync(body) : brotliCompressSync(body);
+}
+
 /**
  * Finds a file that the built page names.
  *
@@ -184,7 +190,7 @@ async function check(
   patienceMs = 5000,
 ): Promise<{ code: 0 | 1; output: string }> {
   const printed: string[] = [];
-  const code = await main({ args, fetch, patienceMs, print: (text) => printed.push(text) });
+  const code = await main({ args, send, patienceMs, print: (text) => printed.push(text) });
   return { code, output: printed.join('\n') };
 }
 
@@ -384,6 +390,20 @@ describe('deployCheck', () => {
         },
       ],
       ['is empty', 'is empty', (_request, response) => response.writeHead(200, sent).end()],
+      ...(['gzip', 'br'] as const).map((coding): [string, string, Answer] => [
+        `stops half way through its ${coding}, in an answer that says it is whole,`,
+        'is cut off before its end',
+        (_request, response) => {
+          const whole = compress(coding, `/*${backend}*/${built.get(findNamed(type))?.body}`);
+          const half = whole.subarray(0, whole.length / 2);
+          response.writeHead(200, {
+            ...sent,
+            'Content-Encoding': coding,
+            'Content-Length': half.length,
+          });
+          response.end(half);
+        },
+      ]),
     ])('%s is failed, and the file is named', async (_name, reason, answer) => {
       const path = findNamed(type);
       const page = await servePage({ answers: { [path]: answer } });
@@ -394,6 +414,30 @@ describe('deployCheck', () => {
       expect(output).not.toMatch(/^ok .*The page loads/m);
       expect(code).toBe(1);
     });
+  });
+
+  it.each(['gzip', 'br'] as const)('passes a page that is sent whole with %s', async (coding) => {
+    const answerWith =
+      (path: string): Answer =>
+      (_request, response) => {
+        const { type = '', body = '' } = built.get(path) ?? {};
+        response.writeHead(200, { 'Content-Type': type, 'Content-Encoding': coding });
+        response.end(compress(coding, body));
+      };
+    const paths = ['/index.html', findNamed('js'), findNamed('css')];
+    const answers = Object.fromEntries(paths.map((path) => [path, answerWith(path)]));
+    const { code, output } = await check([await servePage({ answers }), backend]);
+
+    expect(output).toContain('PASSED');
+    expect(code).toBe(0);
+  });
+
+  it('fails a page that is compressed in a way that was not asked for', async () => {
+    const page = await servePage({ headers: { 'Content-Encoding': 'zstd' } });
+    const { code, output } = await check([page, backend]);
+
+    expect(output).toContain('compressed in a way that was not asked for');
+    expect(code).toBe(1);
   });
 
   it('passes a page whose code is ten times as long as it is today', async () => {
@@ -598,10 +642,10 @@ describe('deployCheck', () => {
     [['https://page.example.com', `https://backend.example.com/${SECRET}`]],
   ])('sends nothing for the arguments %j, and does not print them', async (args) => {
     const printed: string[] = [];
-    const send = vi.fn<typeof fetch>();
-    const code = await main({ args, fetch: send, print: (text) => printed.push(text) });
+    const ask = vi.fn<Send>();
+    const code = await main({ args, send: ask, print: (text) => printed.push(text) });
 
-    expect(send).not.toHaveBeenCalled();
+    expect(ask).not.toHaveBeenCalled();
     expect(printed.join('\n')).toContain('node harness/deployCheck.ts');
     expect(printed.join('\n')).not.toContain(SECRET);
     expect(code).toBe(1);

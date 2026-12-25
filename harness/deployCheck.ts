@@ -1,5 +1,9 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
+import { type Duplex, PassThrough, pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { createBrotliDecompress, createGunzip } from 'node:zlib';
 import { contentPolicy } from '../shared/policy/contentPolicy.ts';
 
 /** How long the whole check may take before it gives up on what has not answered. */
@@ -13,10 +17,28 @@ const USAGE = `Give the address of the page and the address of the backend, and 
   node harness/deployCheck.ts https://YOUR-PAGE https://YOUR-BACKEND
 Each is https:// and a host, with no name, path or question mark. This machine may be http://.`;
 
+/** What an address is asked, and when to stop waiting for it. */
+export interface Question {
+  readonly method?: string;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly body?: string;
+  readonly signal: AbortSignal;
+}
+
+/** What an address answers. The body is uncompressed, and throws when it stops before its end. */
+export interface Reply {
+  readonly status: number;
+  readonly headers: Headers;
+  readonly body: AsyncIterable<Uint8Array>;
+}
+
+/** Asks an address something. It never follows a reply that sends it elsewhere. */
+export type Send = (address: string, question: Question) => Promise<Reply>;
+
 /** What the check needs from outside. */
 export interface Surroundings {
   readonly args: readonly string[];
-  readonly fetch: typeof fetch;
+  readonly send: Send;
   readonly print: (text: string) => void;
   /** How long to wait in all. `PATIENCE_MS` when left out. */
   readonly patienceMs?: number;
@@ -37,10 +59,58 @@ interface HostSettings {
 }
 
 /** Asks an address for something, and gives up when the time of the whole check is over. */
-type Ask = (address: string, request?: RequestInit) => Promise<Response>;
+type Ask = (address: string, question?: Omit<Question, 'signal'>) => Promise<Reply>;
 
 /** Something is wrong with an answer. The message is a sentence for the person who runs the check. */
 class Fault extends Error {}
+
+/** How to undo each compression that is asked for. Each fails when the data stops before its end. */
+const DECODERS: ReadonlyMap<string, () => Duplex> = new Map<string, () => Duplex>([
+  ['identity', () => new PassThrough()],
+  ['gzip', () => createGunzip()],
+  ['br', () => createBrotliDecompress()],
+]);
+
+/**
+ * Asks an address over HTTP, as a browser would: compressed answers are welcome.
+ *
+ * Node's `fetch` is not used because it takes compressed data that stops half way for the whole of it.
+ *
+ * @param address - The address, `http://` or `https://`.
+ * @param question - What to ask.
+ * @returns The answer, once its headers are there.
+ */
+export const send: Send = (address, { method = 'GET', headers = {}, body, signal }) =>
+  new Promise((resolve, reject) => {
+    const options = {
+      method,
+      headers: { Accept: '*/*', 'Accept-Encoding': 'gzip, br', 'User-Agent': 'node', ...headers },
+      agent: false,
+      signal,
+    } as const;
+    const { request } = address.startsWith('https:') ? https : http;
+    request(address, options, (answer) => {
+      const coding = answer.headers['content-encoding']?.trim().toLowerCase() ?? 'identity';
+      const decoder = DECODERS.get(coding)?.();
+      if (!decoder) {
+        answer.destroy();
+        reject(new Fault('is compressed in a way that was not asked for'));
+        return;
+      }
+      resolve({
+        status: answer.statusCode ?? 0,
+        headers: new Headers(
+          Object.entries(answer.headersDistinct).flatMap(([name, values = []]) =>
+            values.map((value): [string, string] => [name, value]),
+          ),
+        ),
+        // Whoever reads the body is told of a failure. One that nobody reads may fail unheard.
+        body: pipeline(answer, decoder, () => undefined),
+      });
+    })
+      .on('error', reject)
+      .end(body);
+  });
 
 /**
  * Asks a page and its backend whether they are deployed, belong together and carry the policy.
@@ -51,7 +121,7 @@ class Fault extends Error {}
  * @returns The exit code: 0 when everything holds, 1 for anything else.
  */
 export async function main(surroundings: Surroundings): Promise<0 | 1> {
-  const { args, fetch, print, patienceMs = PATIENCE_MS } = surroundings;
+  const { args, send, print, patienceMs = PATIENCE_MS } = surroundings;
   const [page, backend] = args.map(readOrigin);
   if (args.length !== 2 || !page || !backend) {
     print(USAGE);
@@ -60,7 +130,7 @@ export async function main(surroundings: Surroundings): Promise<0 | 1> {
   const late = AbortSignal.timeout(patienceMs);
   const finished = new AbortController();
   const signal = AbortSignal.any([late, finished.signal]);
-  const ask: Ask = (address, request) => fetch(address, { ...request, signal, redirect: 'manual' });
+  const ask: Ask = (address, question) => send(address, { ...question, signal });
   const explain = (error: unknown): string => explainFailure(error, late, patienceMs);
 
   const findings = (
@@ -114,7 +184,7 @@ async function checkPage(
   let headers: Headers;
   try {
     const response = await ask(`${page}/`);
-    refuseUnlessOk(response);
+    refuseUnlessOk(response, page);
     if (!isType(response, 'text/html')) {
       throw new Fault('answers with something that is not a web page');
     }
@@ -181,7 +251,7 @@ async function checkFiles(
       }
       try {
         const response = await ask(`${page}${path}`);
-        refuseUnlessOk(response);
+        refuseUnlessOk(response, page);
         if (!isType(response, type)) {
           throw new Fault(`is not sent as ${type}`);
         }
@@ -318,7 +388,7 @@ async function checkBackend(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ path: 'health:check', args: {}, format: 'json' }),
     });
-    refuseUnlessOk(response);
+    refuseUnlessOk(response, backend);
     if (!isReady(await readText(response))) {
       throw new Fault('answers, but not that momus is ready');
     }
@@ -348,16 +418,17 @@ function isReady(text: string): boolean {
  * Refuses an answer that is not a plain success.
  *
  * @param response - The answer.
+ * @param address - The address that gave it.
  * @throws Fault when it is an error, or sends the visitor somewhere else.
  */
-function refuseUnlessOk(response: Response): void {
+function refuseUnlessOk(response: Reply, address: string): void {
   const { status } = response;
   if (status === 200) {
     return;
   }
   const target = response.headers.get('Location') ?? '';
-  if (status >= 300 && status < 400 && URL.canParse(target, response.url)) {
-    throw new Fault(`sends a visitor on to ${new URL(target, response.url).host}`);
+  if (status >= 300 && status < 400 && URL.canParse(target, address)) {
+    throw new Fault(`sends a visitor on to ${new URL(target, address).host}`);
   }
   throw new Fault(`answers with HTTP ${status}`);
 }
@@ -368,7 +439,7 @@ function refuseUnlessOk(response: Response): void {
  * @param response - The answer.
  * @param type - The kind, such as `text/html`.
  */
-function isType(response: Response, type: string): boolean {
+function isType(response: Reply, type: string): boolean {
   const sent = response.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase();
   return sent === type || (type === 'text/javascript' && sent === 'application/javascript');
 }
@@ -380,12 +451,12 @@ function isType(response: Response, type: string): boolean {
  * @param most - How many bytes to read at most.
  * @throws Fault when it goes on for longer than that, or is cut off.
  */
-async function readText(response: Response, most = MOST_BYTES): Promise<string> {
+async function readText(response: Reply, most = MOST_BYTES): Promise<string> {
   const decoder = new TextDecoder();
   let text = '';
   let size = 0;
   try {
-    for await (const part of response.body ?? []) {
+    for await (const part of response.body) {
       size += part.byteLength;
       if (size > most) {
         throw new Fault('sends an answer that is far too long');
@@ -393,8 +464,7 @@ async function readText(response: Response, most = MOST_BYTES): Promise<string> 
       text += decoder.decode(part, { stream: true });
     }
   } catch (error) {
-    const isLate = error instanceof Error && error.name === 'TimeoutError';
-    throw error instanceof Fault || isLate ? error : new Fault('is cut off before its end');
+    throw error instanceof Fault ? error : new Fault('is cut off before its end');
   }
   return text + decoder.decode();
 }
@@ -407,13 +477,14 @@ async function readText(response: Response, most = MOST_BYTES): Promise<string> 
  * @param patienceMs - How long that is.
  */
 function explainFailure(error: unknown, signal: AbortSignal, patienceMs: number): string {
-  if (error instanceof Fault) {
-    return error.message;
-  }
+  // Asked first, because what is called off for being late is cut off as well.
   if (signal.aborted) {
     return `did not answer in full within ${patienceMs / 1000} s`;
   }
-  const code = error instanceof Error ? (error.cause as { code?: unknown } | undefined)?.code : '';
+  if (error instanceof Fault) {
+    return error.message;
+  }
+  const code = error instanceof Error && 'code' in error ? error.code : '';
   return typeof code === 'string' ? `cannot be reached (${code})` : 'cannot be reached';
 }
 
@@ -442,7 +513,7 @@ function isStarted(script: string | undefined): boolean {
 }
 
 if (isStarted(process.argv[1])) {
-  process.exitCode = await main({ args: process.argv.slice(2), fetch, print: console.log });
+  process.exitCode = await main({ args: process.argv.slice(2), send, print: console.log });
   // Node ends only when a host name it is looking up has been answered, and nothing calls that off,
   // not even `process.exit`. A check that passed has no such question open.
   if (process.exitCode !== 0) {
