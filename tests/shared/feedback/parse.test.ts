@@ -201,6 +201,24 @@ describe('a comment', () => {
     expect(read([{ text }]).comments).toEqual([]);
   });
 
+  it.each([
+    'You said "everybody loved it" at the end.',
+    'You said \u201ceverybody loved it\u201d at the end.',
+    "You said 'everybody loved it' at the end.",
+    'You said \u2018everybody loved it\u2019 at the end.',
+    'You said "the queue was long. I moved the count" there.',
+  ])('is dropped when it puts words in quotation marks that were not said: %s', (text) => {
+    expect(read([{ text }]).comments).toEqual([]);
+  });
+
+  it.each([
+    'You said "the queue" early.',
+    'You said \u2018the queue went\u2019 at the end.',
+    "You didn't say why it's better.",
+  ])('is kept when the words it puts in quotation marks were said: %s', (text) => {
+    expect(read([{ text }]).comments).toHaveLength(1);
+  });
+
   it('is dropped when it is too long', () => {
     const text = `You said ${'so '.repeat(MAX_COMMENT_LENGTH)}`;
 

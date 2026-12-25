@@ -97,6 +97,8 @@ describe('a number that a source holds for something else', () => {
     ['another thing counted', 'I trained 12 customers.', 'I trained [how many?] customers.'],
     ['a time from a count', 'It took 12 minutes.', 'It took [how long?].'],
     ['a percentage from a count', 'I cut it by 12%.', 'I cut it by [how much?].'],
+    ['a percentage in short', 'I cut it by 12 pct.', 'I cut it by [how much?].'],
+    ['months in short', 'It took 12 mths.', 'It took [how long?].'],
     ['a count from a percentage', 'We had 47 calls.', 'We had [how many?] calls.'],
     ['another unit of time', 'It took 50 hours.', 'It took [how long?].'],
     ['money from a count', 'It cost £120.', 'It cost [how much?].'],
@@ -120,6 +122,7 @@ describe('a date that no source holds', () => {
     ['a year', 'We finished in 2020.', 'We finished in [when?].'],
     ['a year in words', 'We finished in twenty twenty.', 'We finished in [when?].'],
     ['a decade', 'We built it in the nineties.', 'We built it in the [when?].'],
+    ['a decade in figures', 'We built it in the 1990s.', 'We built it in the [when?].'],
     ['a day with a month that was said', 'It was 3 March 2021.', 'It was [when?].'],
     ['a day after its month', 'It was March 3rd, 2021.', 'It was [when?].'],
     ['a day in words', 'It was the third of March.', 'It was the [when?].'],
@@ -230,6 +233,10 @@ describe('an invention that is let through, which is a known limit', () => {
     ['a claim with no number, date or name', 'Everybody loved it and it saved the firm.'],
     ['a true number in a false sentence', 'We lost 120 customers.'],
     ['a true name in a false sentence', 'I invented Kafka.'],
+    ['a part of a name', 'I worked in Boston.'],
+    ['another thing counted, in a word that is no plural in "s"', 'I led 12 personnel.'],
+    ['a sign before a number', 'It was -4 minutes.'],
+    ['a claim inside the question of a gap', 'It ended [how, after you saved the firm?].'],
     ['a true number with no word after it', 'I cut the calls to 12.'],
     ['a number without the word before it that made it rough', 'We dropped 47% of the calls.'],
     ['a count of one', 'I trained one engineer.'],
@@ -245,6 +252,12 @@ describe('an invention that is let through, which is a known limit', () => {
     ['a name close to a word of the source, opening a sentence', 'Sorter did it.'],
   ])('%s', (_, text) => {
     expect(show(text)).toBe(text);
+  });
+
+  it('a mark of the redaction where no source has one', () => {
+    const sources = readSources({ answer: 'I asked for help.', notes: '' });
+
+    expect(groundSentence('I asked [name].', 'answer', sources)?.text).toBe('I asked [name].');
   });
 
   it('two names on lines that follow one another, read as one', () => {

@@ -52,6 +52,10 @@ const JUDGES = new RegExp(
   'giu',
 );
 
+/** Words between quotation marks. An apostrophe inside a word opens and closes none. */
+const QUOTED =
+  /["\u201c\u201d]([^"\u201c\u201d]+)["\u201c\u201d]|(?<![\p{L}\p{N}])['\u2018](.+?)['\u2019](?![\p{L}\p{N}])/gu;
+
 /** One comment on an answer, with the words it is about. */
 export interface Comment {
   readonly about: 'worked' | 'missing';
@@ -98,7 +102,7 @@ export function parseFeedback(
     const comment = tidy(text.replace(/\s+/g, ' '));
     const found = findWords(sentences, quote);
     const key = comment.toLowerCase();
-    if (found !== null && isComment(comment, sources) && !kept.has(key)) {
+    if (found !== null && isComment(comment, sources, sentences) && !kept.has(key)) {
       kept.set(key, { about, text: comment, quote: found });
     }
   }
@@ -189,13 +193,17 @@ function readList<T>(value: unknown, key: string, readItem: (item: unknown) => T
  *
  * @param text - What the model wrote.
  * @param sources - The answer and the notes.
+ * @param sentences - The answer in sentences. What the comment puts in quotation marks has to be in one.
  */
-function isComment(text: string, sources: Sources): boolean {
+function isComment(text: string, sources: Sources, sentences: readonly Word[][]): boolean {
   return (
     text.length <= MAX_COMMENT_LENGTH &&
     text.split(' ').length >= FEWEST_WORDS &&
     findJudgements(text).length === 0 &&
-    isGrounded(text, sources)
+    isGrounded(text, sources) &&
+    Array.from(text.matchAll(QUOTED), ([, double, single]) => double ?? single ?? '').every(
+      (quoted) => sentences.some((words) => findQuote(words, quoted) !== null),
+    )
   );
 }
 

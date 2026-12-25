@@ -107,15 +107,15 @@ const TIMES = listed({
   minute: 'minute minutes min mins',
   hour: 'hour hours hr hrs h',
   day: 'day days',
-  week: 'week weeks',
+  week: 'week weeks wk wks',
   fortnight: 'fortnight fortnights',
-  month: 'month months',
+  month: 'month months mth mths',
   year: 'year years yr yrs',
   decade: 'decade decades',
 });
 /** Units of an amount. */
 const AMOUNTS = listed({
-  percent: 'percent percentage',
+  percent: 'percent percentage pct pc',
   '£': 'pound pounds gbp quid',
   $: 'dollar dollars usd bucks',
   '€': 'euro euros eur',
@@ -786,6 +786,10 @@ function readDates(
     const before = tokens[at - 1];
     if (token.kind === 'date') {
       keep(at, at + 1, ...readFigures(token.text));
+      continue;
+    }
+    if (token.kind === 'figure' && /^(?:19|20)\d0s$/.test(token.text)) {
+      keep(at, at + 1, { part: token.text });
       continue;
     }
     if (token.kind === 'clock') {
