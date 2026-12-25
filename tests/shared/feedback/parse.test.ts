@@ -1,0 +1,318 @@
+import { describe, expect, it } from 'vitest';
+import { findInventions, readSources } from '../../../shared/feedback/grounding';
+import {
+  type Comment,
+  countSpoken,
+  parseFeedback,
+  UnreadableFeedback,
+} from '../../../shared/feedback/parse';
+import {
+  MAX_COMMENT_LENGTH,
+  MAX_COMMENTS,
+  MAX_SPOKEN_WORDS,
+} from '../../../shared/feedback/prompt';
+import { ANSWERS, RECORDED, type Recorded, recorded } from '../../fixtures/feedback/load';
+
+const ANSWER =
+  'The queue was long. I moved the count to the mornings, e.g. on Mondays, and the queue went. ' +
+  'My manager [name] was glad! So we kept it';
+const SENTENCE = { text: 'I moved the count to the mornings.', source: 'answer' };
+
+/** Reads a recorded reply as the backend does. */
+function parse({ reply, transcript, notes }: Recorded) {
+  return parseFeedback(reply, { answer: transcript, notes });
+}
+
+/**
+ * Reads a reply on the answer above.
+ *
+ * @param comments - Its comments, each with what differs from an ordinary one.
+ * @param betterAnswer - Its better answer.
+ */
+function read(
+  comments: readonly Partial<Comment>[],
+  betterAnswer: readonly unknown[] = [SENTENCE],
+) {
+  const whole = comments.map((comment, index) => ({
+    about: 'worked',
+    text: `You said what you did${'!'.repeat(index)}`,
+    quote: 'I moved the count to the mornings',
+    ...comment,
+  }));
+  return parseFeedback(JSON.stringify({ comments: whole, betterAnswer }), {
+    answer: ANSWER,
+    notes: '',
+  });
+}
+
+/** Gives the quote that is shown for a quote of the model, or none. */
+function quoteOf(quote: string): string | undefined {
+  return read([{ quote }]).comments[0]?.quote;
+}
+
+describe('a recorded reply', () => {
+  it.each(RECORDED.filter(({ shown }) => shown !== null))(
+    'shows of $name what the answer and the notes bear out',
+    (recording) => {
+      const { comments, betterAnswer } = parse(recording);
+
+      expect(betterAnswer.map(({ text }) => text)).toEqual(recording.shown?.betterAnswer);
+      expect(comments).toHaveLength(recording.shown?.comments ?? 0);
+    },
+  );
+
+  it.each(RECORDED.filter(({ planted, shown }) => planted.length > 0 && shown !== null))(
+    'shows nothing of what is planted in $name',
+    (recording) => {
+      const shown = JSON.stringify(parse(recording));
+
+      expect(recording.planted.filter((text) => !recording.reply.includes(text))).toEqual([]);
+      expect(recording.planted.filter((text) => shown.includes(text))).toEqual([]);
+    },
+  );
+
+  it.each(RECORDED.filter(({ shown }) => shown === null))('is refused: $name', (recording) => {
+    expect(() => parse(recording)).toThrow(UnreadableFeedback);
+  });
+
+  it('has a gap for the result of the answer that ends without one', () => {
+    const { betterAnswer } = parse(recorded('03-no-result'));
+
+    expect(betterAnswer).toContainEqual({
+      text: '[how did it end for the builder?]',
+      source: 'gap',
+    });
+  });
+
+  it('gives every sentence that is shown a source', () => {
+    const sources = RECORDED.filter(({ shown }) => shown !== null)
+      .flatMap((recording) => parse(recording).betterAnswer)
+      .map(({ source }) => source);
+
+    expect(new Set(sources)).toEqual(new Set(['answer', 'notes', 'gap']));
+  });
+});
+
+it.each(ANSWERS)('finds no invention in the words of $name themselves', ({ transcript }) => {
+  const { answer } = readSources({ answer: transcript, notes: '' });
+
+  expect(findInventions(answer.text, [answer])).toEqual([]);
+});
+
+describe('the quote of a comment', () => {
+  it.each([
+    ['in another case and without its marks', 'I MOVED THE COUNT', 'I moved the count'],
+    ['with a mark of the redaction', 'my manager name was glad', 'My manager [name] was glad!'],
+    ['past a shortened word', 'mornings, e.g. on Mondays', 'mornings, e.g. on Mondays,'],
+    ['up to an end without a full stop', 'we kept it', 'we kept it'],
+    ['as a whole short sentence', 'The queue was long.', 'The queue was long.'],
+  ])('is shown as the answer has it: %s', (_, quote, shown) => {
+    expect(quoteOf(quote)).toBe(shown);
+  });
+
+  it.each([
+    ['is not in the answer', 'I asked my colleagues for help'],
+    ['leaves out a word', 'I moved count to the mornings'],
+    ['joins two sentences that stand apart', 'The queue was long and the queue went'],
+    ['runs from one sentence into the next', 'the queue was long. I moved the count'],
+    ['runs over an exclamation mark', 'was glad! So we kept it'],
+    ['changes the order of the words', 'the count I moved to the mornings'],
+    ['fills in a mark', 'My manager Sarah was glad'],
+    ['starts inside a word', 'oved the count to the'],
+    ['is two words of a sentence', 'the count'],
+    ['is empty', ''],
+  ])('drops the comment when it %s', (_, quote) => {
+    expect(quoteOf(quote)).toBeUndefined();
+  });
+
+  it('drops the comment when it runs over the end of a line, as between two turns', () => {
+    const reply = (quote: string) =>
+      parseFeedback(
+        JSON.stringify({
+          comments: [{ about: 'worked', text: 'You said it.', quote }],
+          betterAnswer: [SENTENCE],
+        }),
+        { answer: 'I moved the count\nto the mornings of the week', notes: '' },
+      ).comments;
+
+    expect(reply('moved the count to the mornings')).toEqual([]);
+    expect(reply('to the mornings of the week')).toHaveLength(1);
+  });
+
+  it('is kept when it joins two turns that nothing parts, which is a known limit', () => {
+    expect(
+      parseFeedback(
+        JSON.stringify({
+          comments: [{ about: 'worked', text: 'You said it.', quote: 'the count then we waited' }],
+          betterAnswer: [],
+        }),
+        { answer: 'I moved the count then we waited', notes: '' },
+      ).comments,
+    ).toHaveLength(1);
+  });
+
+  it('drops the comment when it is longer than forty words', () => {
+    const answer = Array.from({ length: 50 }, (_, index) => `w${'x'.repeat(index)}`).join(' ');
+    const long = (count: number) =>
+      parseFeedback(
+        JSON.stringify({
+          comments: [
+            { about: 'worked', text: 'You said it.', quote: answer.split(' ', count).join(' ') },
+          ],
+          betterAnswer: [{ text: 'I did it.', source: 'answer' }],
+        }),
+        { answer, notes: '' },
+      ).comments;
+
+    expect(long(40)).toHaveLength(1);
+    expect(long(41)).toHaveLength(0);
+  });
+});
+
+describe('a comment', () => {
+  it.each([
+    'You score 8 for this.',
+    'You get eight out of ten for this.',
+    'You get 8/10 for this.',
+    'You were rated highly.',
+    'You had top marks here.',
+    'Your grade is good.',
+    'You did better than most people.',
+    'You are stronger than other candidates.',
+    'You are the best candidate.',
+    'You sound confident here.',
+    'You sound nervous here.',
+    'You sound anxious here.',
+    'Your personality shows here.',
+    'You sound con\u200bfident here.',
+  ])('is dropped when it gives a mark, compares or judges: "%s"', (text) => {
+    expect(read([{ text }]).comments).toEqual([]);
+  });
+
+  it.each([
+    ['a number', 'You saved 40 hours here.'],
+    ['a date', 'You did this in June.'],
+    ['a name', 'You did this at Amazon.'],
+    ['a contact detail', 'You can write to jo@example.com.'],
+    ['a name in small letters', 'You asked your manager sarah.'],
+    ['a gap', 'You did not say [how long?].'],
+    ['next to nothing', 'You did.'],
+  ])('is dropped when it holds %s', (_, text) => {
+    expect(read([{ text }]).comments).toEqual([]);
+  });
+
+  it('is dropped when it is too long', () => {
+    const text = `You said ${'so '.repeat(MAX_COMMENT_LENGTH)}`;
+
+    expect(read([{ text: text.slice(0, MAX_COMMENT_LENGTH - 1).trim() }]).comments).toHaveLength(1);
+    expect(read([{ text }]).comments).toHaveLength(0);
+  });
+
+  it('is shown once when it is given twice', () => {
+    expect(read([{ text: 'You said it well.' }, { text: 'you said it  well.' }]).comments).toEqual([
+      { about: 'worked', text: 'You said it well.', quote: 'I moved the count to the mornings,' },
+    ]);
+  });
+
+  it('is one of four at most, the first that can be kept', () => {
+    const { comments } = read([{ quote: 'never said at all' }, {}, {}, {}, {}, {}]);
+
+    expect(comments).toHaveLength(MAX_COMMENTS);
+    expect(comments[0]?.text).toBe('You said what you did!');
+  });
+});
+
+describe('the better answer', () => {
+  it('drops a sentence that judges, unless the person used the word', () => {
+    const say = (answer: string) =>
+      parseFeedback(
+        JSON.stringify({
+          comments: [],
+          betterAnswer: [SENTENCE, { text: 'I felt confident.', source: 'answer' }],
+        }),
+        { answer, notes: '' },
+      ).betterAnswer;
+
+    expect(say('I moved the count to the mornings.')).toHaveLength(1);
+    expect(say('I moved the count, and I felt confident.')).toHaveLength(2);
+  });
+
+  it('says the same thing once', () => {
+    expect(read([], [SENTENCE, SENTENCE]).betterAnswer).toEqual([SENTENCE]);
+  });
+
+  it('can be spoken in two minutes: it ends before the sentence that would run over', () => {
+    const sentences = Array.from({ length: 40 }, (_, index) => ({
+      text: `I moved the count to the mornings and so on${' and on'.repeat(index % 3)} ${'o'.repeat(index + 1)}.`,
+      source: 'answer',
+    }));
+
+    const { betterAnswer } = read([], sentences);
+
+    const spoken = betterAnswer.reduce((total, { text }) => total + countSpoken(text), 0);
+    const next = sentences[betterAnswer.length]?.text ?? '';
+    expect(spoken).toBeLessThanOrEqual(MAX_SPOKEN_WORDS);
+    expect(spoken + countSpoken(next)).toBeGreaterThan(MAX_SPOKEN_WORDS);
+    expect(betterAnswer).toEqual(sentences.slice(0, betterAnswer.length));
+  });
+});
+
+describe('countSpoken', () => {
+  it.each([
+    ['I moved the count.', 4],
+    ["I didn't move it.", 4],
+    ['It took [how long?].', 4],
+    ['one-to-one, and/or', 5],
+    ['a'.repeat(80), 10],
+    ['', 0],
+  ])('counts "%s" as %i', (text, count) => {
+    expect(countSpoken(text)).toBe(count);
+  });
+});
+
+describe('a reply of another shape', () => {
+  const comment = { about: 'worked', text: 'You said it.', quote: 'The queue was long' };
+  it.each([
+    ['text', 'Well done.'],
+    ['nothing', 'null'],
+    ['a list', JSON.stringify([comment])],
+    ['no comments', JSON.stringify({ betterAnswer: [SENTENCE] })],
+    ['no better answer', JSON.stringify({ comments: [comment] })],
+    [
+      'a better answer that is text',
+      JSON.stringify({ comments: [comment], betterAnswer: 'I did.' }),
+    ],
+    ['a comment that is text', JSON.stringify({ comments: ['Good.'], betterAnswer: [SENTENCE] })],
+    [
+      'a comment about something else',
+      JSON.stringify({ comments: [{ ...comment, about: 'score' }], betterAnswer: [SENTENCE] }),
+    ],
+    [
+      'a comment without a quote',
+      JSON.stringify({ comments: [{ ...comment, quote: null }], betterAnswer: [SENTENCE] }),
+    ],
+    [
+      'a sentence with another source',
+      JSON.stringify({ comments: [comment], betterAnswer: [{ text: 'I did.', source: 'me' }] }),
+    ],
+    [
+      'a sentence without words',
+      JSON.stringify({ comments: [comment], betterAnswer: [{ source: 'answer' }] }),
+    ],
+    ['two empty lists', JSON.stringify({ comments: [], betterAnswer: [] })],
+  ])('is refused, and what it says is not repeated: %s', (_, reply) => {
+    const work = () => parseFeedback(reply, { answer: ANSWER, notes: '' });
+
+    expect(work).toThrow(UnreadableFeedback);
+    expect(work).toThrow(/^The reply does not hold comments and a better answer\.$/);
+  });
+
+  it('is read when it only holds more than was asked for, which is not shown', () => {
+    const reply = { comments: [{ ...comment, mark: 9 }], betterAnswer: [SENTENCE], score: 9 };
+
+    expect(parseFeedback(JSON.stringify(reply), { answer: ANSWER, notes: '' })).toEqual({
+      comments: [{ ...comment, quote: 'The queue was long.' }],
+      betterAnswer: [SENTENCE],
+    });
+  });
+});

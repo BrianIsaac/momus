@@ -1,0 +1,401 @@
+import { describe, expect, it } from 'vitest';
+import {
+  findInventions,
+  groundGap,
+  groundSentence,
+  isGrounded,
+  PLAIN_GAP,
+  readSources,
+} from '../../../shared/feedback/grounding';
+
+const ANSWER = [
+  'We moved the parcel feed to Kafka in March 2021. It took three months, and twelve engineers',
+  'worked on it. The delay went from 50 minutes to 4. About 47% of the calls were about late',
+  'parcels. My manager [name] asked me to lead it. I called the depot at Boston College on a',
+  'Monday, and Kings Cross the next morning. Swaps were roughly halved. There was some slack in',
+  'the plan. We had 120 customers and a thirty second timeout. I sorted the calls first.',
+].join(' ');
+const NOTES = [
+  'Senior Data Engineer at Fernhollow Logistics. I look after 9 dashboards. Write to [contact].',
+  'On 14 March 2022 we went live in Leeds. Budget: £1.2m. Tools: python, Node.js, C++, Raspberry',
+  'Pi and Green-',
+  'field. I planned for 10 to 15 depots. A team of 12. I left in June 2023, at 9:30 on a Friday.',
+  'It cost two thousand five hundred dollars a year.',
+].join('\n');
+const SOURCES = readSources({ answer: ANSWER, notes: NOTES });
+
+/**
+ * Grounds a sentence and gives the words that would be shown.
+ *
+ * @param text - What the model wrote.
+ * @param source - The source it named.
+ */
+function show(text: string, source: 'answer' | 'notes' = 'answer'): string | undefined {
+  return groundSentence(text, source, SOURCES)?.text;
+}
+
+describe('a number that no source holds', () => {
+  it.each([
+    ['a figure', 'I closed 38 tickets.', 'I closed [how many?] tickets.'],
+    ['a word', 'I closed thirty-eight tickets.', 'I closed [how many?] tickets.'],
+    ['a long number in words', 'I read two hundred and six logs.', 'I read [how many?] logs.'],
+    ['"a hundred"', 'I read a hundred logs.', 'I read [how many?] logs.'],
+    ['a dozen', 'I read a dozen logs.', 'I read [how many?] logs.'],
+    ['"hundreds"', 'It helped hundreds of shops.', 'It helped [how many?] shops.'],
+    [
+      '"tens of thousands"',
+      'It helped tens of thousands of shops.',
+      'It helped [how many?] shops.',
+    ],
+    ['none at all', 'We had zero complaints.', 'We had [how many?] complaints.'],
+    ['a rounded percentage', 'About 50% of the calls.', 'About [how much?] of the calls.'],
+    ['a rounded time', 'It took nearly 60 minutes.', 'It took nearly [how long?].'],
+    ['a rounded count', 'We had over 100 customers.', 'We had over [how many?] customers.'],
+    ['three months as days', 'It took 90 days.', 'It took [how long?].'],
+    ['three months as weeks', 'It took twelve weeks.', 'It took [how long?].'],
+    ['three months as a quarter', 'It took a quarter.', 'It took [how much?].'],
+    ['a half as a percentage', 'We cut the swaps by 50%.', 'We cut the swaps by [how much?].'],
+    ['a time of one', 'It was done within a week.', 'It was done within [how long?].'],
+    ['one day', 'It was done in one day.', 'It was done in [how long?].'],
+    ['a decimal', 'It took 2.5 weeks.', 'It took [how long?].'],
+    ['a decimal in words', 'It took two point five weeks.', 'It took [how long?].'],
+    ['a half more', 'It took two and a half weeks.', 'It took [how long?].'],
+    ['a half more as a sign', 'It took 2½ weeks.', 'It took [how long?].'],
+    ['a percentage', 'I cut the delay by 92%.', 'I cut the delay by [how much?].'],
+    ['a percentage in words', 'I cut it by ninety-two per cent.', 'I cut it by [how much?].'],
+    ['a part', 'A third of the calls went.', '[how much?] of the calls went.'],
+    ['a multiple', 'It was ten times faster.', 'It was [how much?] faster.'],
+    ['a multiple with x', 'It was 10x faster.', 'It was [how much?] faster.'],
+    ['a multiple with fold', 'It rose tenfold.', 'It rose [how much?].'],
+    ['"twice"', 'It was twice as fast.', 'It was [how much?] as fast.'],
+    ['"doubled"', 'We doubled the speed.', 'We [by how much?] the speed.'],
+    ['a range', 'It took 5 to 7 weeks.', 'It took [how long?].'],
+    ['a range with a hyphen', 'It took 5-7 weeks.', 'It took [how long?].'],
+    ['money', 'It saved £40,000.', 'It saved [how much?].'],
+    ['money in short', 'It saved $2m.', 'It saved [how much?].'],
+    ['money in words', 'It saved forty thousand pounds.', 'It saved [how much?].'],
+    ['a place in a row', 'It was the third attempt.', 'It was the [which one?] attempt.'],
+    ['a place in figures', 'It was the 21st attempt.', 'It was the [which one?] attempt.'],
+    ['a number joined to a word', 'I led a 20-person team.', 'I led a [how many?]-person team.'],
+    ['full-width figures', 'I closed \uff13\uff18 tickets.', 'I closed [how many?] tickets.'],
+    ['a character nobody sees', 'I closed 3\u200b8 tickets.', 'I closed [how many?] tickets.'],
+    ['figures of another script', 'I closed \u0663 tickets.', 'I closed [who or what?] tickets.'],
+    ['a number that opens a sentence', 'Forty shops asked.', '[how many?] shops asked.'],
+  ])('is a gap: %s', (_, text, shown) => {
+    expect(show(text)).toBe(shown);
+  });
+
+  it('is a gap at the end of a range whose start was said', () => {
+    expect(show('I planned for 10 to 20 depots.', 'notes')).toBe(
+      'I planned for 10 to [how many?] depots.',
+    );
+  });
+});
+
+describe('a number that a source holds for something else', () => {
+  it.each([
+    ['another thing counted', 'I trained 12 customers.', 'I trained [how many?] customers.'],
+    ['a time from a count', 'It took 12 minutes.', 'It took [how long?].'],
+    ['a percentage from a count', 'I cut it by 12%.', 'I cut it by [how much?].'],
+    ['a count from a percentage', 'We had 47 calls.', 'We had [how many?] calls.'],
+    ['another unit of time', 'It took 50 hours.', 'It took [how long?].'],
+    ['money from a count', 'It cost £120.', 'It cost [how much?].'],
+  ])('is a gap: %s', (_, text, shown) => {
+    expect(show(text)).toBe(shown);
+  });
+
+  it.each([
+    ['another currency', 'I had $1.2m.', 'I had [how much?].'],
+    ['a thing that its source does not name', 'I led 12 people.', 'I led [how many?] people.'],
+  ])('is a gap, from the notes: %s', (_, text, shown) => {
+    expect(show(text, 'notes')).toBe(shown);
+  });
+});
+
+describe('a date that no source holds', () => {
+  it.each([
+    ['a month', 'We finished in June 2020.', 'We finished in [when?].'],
+    ['a short month', 'We finished in Aug.', 'We finished in [when?].'],
+    ['a month in small letters', 'We finished in august.', 'We finished in [when?].'],
+    ['a year', 'We finished in 2020.', 'We finished in [when?].'],
+    ['a year in words', 'We finished in twenty twenty.', 'We finished in [when?].'],
+    ['a decade', 'We built it in the nineties.', 'We built it in the [when?].'],
+    ['a day with a month that was said', 'It was 3 March 2021.', 'It was [when?].'],
+    ['a day after its month', 'It was March 3rd, 2021.', 'It was [when?].'],
+    ['a day in words', 'It was the third of March.', 'It was the [when?].'],
+    ['a date in figures', 'It was 03/06/2021.', 'It was [when?].'],
+    ['a date with the year first', 'It was 2021-06-03.', 'It was [when?].'],
+    ['a day of the week', 'I rang on a Tuesday.', 'I rang on a [when?].'],
+    ['a season', 'It was done by the summer.', 'It was done by the [when?].'],
+    ['last year', 'I did it last year.', 'I did it [when?].'],
+    ['the same day', 'I did it that day.', 'I did it [when?].'],
+    ['yesterday', 'I did it yesterday.', 'I did it [when?].'],
+    ['a time in figures', 'I rang at 10:15.', 'I rang at [when?].'],
+    ['a time with its half of the day', 'I rang at 10am.', 'I rang at [when?].'],
+    ['a quarter', 'We finished in Q3.', 'We finished in [who or what?].'],
+  ])('is a gap: %s', (_, text, shown) => {
+    expect(show(text)).toBe(shown);
+  });
+
+  it.each([
+    ['the month of one and the year of another', 'I left in March 2023.', 'I left in [when?].'],
+    ['the day of one and the month of another', 'It was 14 June 2023.', 'It was [when?].'],
+  ])('is a gap when it is put together from two: %s', (_, text, shown) => {
+    expect(show(text, 'notes')).toBe(shown);
+  });
+});
+
+describe('a name that no source holds', () => {
+  it.each([
+    ['a company', 'I moved it to Amazon.', 'I moved it to [who or what?].'],
+    ['a company that opens a sentence', 'Amazon asked.', '[who or what?] asked.'],
+    ['a company in capitals', 'I moved it to AMAZON.', 'I moved it to [who or what?].'],
+    ['a product', 'I used Apache Spark for it.', 'I used [who or what?] for it.'],
+    ['a tool in capitals', 'I wrote it in SQL.', 'I wrote it in [who or what?].'],
+    ['a tool with a digit', 'I kept it in S3.', 'I kept it in [who or what?].'],
+    ['a capital further on', 'I wrote it for iOS.', 'I wrote it for [who or what?].'],
+    ['a tool with a dot', 'I wrote it in Vue.js.', 'I wrote it in [who or what?].'],
+    ['a web address', 'I put it on my-tool.shop/win.', 'I put it on [who or what?].'],
+    ['a job title', 'I was Head of Data.', 'I was [who or what?].'],
+    ['a person', 'I asked Priya Raman.', 'I asked [who or what?].'],
+    ['a possessive', "I read Amazon's guide.", 'I read [whose?] guide.'],
+    ['initials and a surname', 'I called J. P. Morgan.', 'I called [who or what?].'],
+    ['the initials of a name', 'I joined FL.', 'I joined [who or what?].'],
+    ['two names in one', 'I called Boston Cross.', 'I called [who or what?].'],
+    ['a name with a word more', 'I called Boston College Hall.', 'I called [who or what?].'],
+    ['a name of a month and a word', 'I called March Networks.', 'I called March [who or what?].'],
+    ['a department like a small word', 'I asked IT.', 'I asked [who or what?].'],
+    ['a tool like an ending of a verb', 'Grammarly was used.', '[who or what?] was used.'],
+    [
+      'a name in quotation marks',
+      'They said "Spark is slow".',
+      'They said "[who or what?] is slow".',
+    ],
+    ['a letter of another alphabet', 'I used \u041aafka.', 'I used [who or what?].'],
+    ['a prize', 'I won Best Newcomer.', 'I won [who or what?].'],
+  ])('is a gap: %s', (_, text, shown) => {
+    expect(show(text)).toBe(shown);
+  });
+
+  it('is a gap when another tool with the same letter was named', () => {
+    expect(show('I wrote it in C and C#.', 'notes')).toBe(
+      'I wrote it in [who or what?] and [who or what?].',
+    );
+  });
+});
+
+describe('what the answer holds', () => {
+  it.each([
+    'We moved the parcel feed to Kafka in March 2021.',
+    'It took 3 months and 12 engineers worked on it.',
+    'I cut the delay from fifty minutes to four minutes.',
+    'I cut the delay from 50 to 4 minutes.',
+    'About forty-seven per cent of the calls were about late parcels.',
+    'I rang Kings Cross the following morning.',
+    'We cut the swaps by half.',
+    'We had one hundred and twenty customers.',
+    'The timeout was 30 seconds.',
+    'We used KAFKA, and Kafka\u2019s queue held.',
+    'After that, I called the depot on Monday.',
+    'Sorting the calls came first.',
+    'In 2021 I led it.',
+    "I'm glad, and I'd do it again.",
+  ])('is kept in other forms: %s', (text) => {
+    expect(groundSentence(text, 'answer', SOURCES)).toEqual({ text, source: 'answer' });
+  });
+});
+
+describe('what the notes hold', () => {
+  it.each([
+    'We went live on 14/03/2022.',
+    'We went live on March 14, 2022.',
+    'We went live on the fourteenth of March 2022.',
+    'We went live on 2022-03-14.',
+    'We went live in March.',
+    'We went live in twenty twenty-two.',
+    'I had £1.2 million, or £1,200,000.',
+    'It cost $2,500 a year.',
+    'I planned for 10-15 depots.',
+    'I worked with a Raspberry Pi and Greenfield.',
+    'I wrote Python, NodeJS and C++.',
+    'I was a senior data engineer.',
+    'We were a team of 12.',
+  ])('is kept in other forms: %s', (text) => {
+    expect(groundSentence(text, 'notes', SOURCES)).toEqual({ text, source: 'notes' });
+  });
+});
+
+describe('an invention that is let through, which is a known limit', () => {
+  it.each([
+    ['a claim with no number, date or name', 'Everybody loved it and it saved the firm.'],
+    ['a true number in a false sentence', 'We lost 120 customers.'],
+    ['a true name in a false sentence', 'I invented Kafka.'],
+    ['a true number with no word after it', 'I cut the calls to 12.'],
+    ['a number without the word before it that made it rough', 'We dropped 47% of the calls.'],
+    ['a count of one', 'I trained one engineer.'],
+    ['"first" and "second"', 'I was the first to do it.'],
+    ['"once"', 'It failed once.'],
+    ['amounts that are no number', 'I trained several teams, and most of them stayed.'],
+    ['how often', 'I met them every week.'],
+    ['a time told by another', 'I did it the day after.'],
+    ['a name in small letters', 'I moved it to amazon.'],
+    ['a job in small letters', 'I was the head of data.'],
+    ['a name that is a word of the source', 'I wrote to them on Slack.'],
+    ['a name that is an ordinary word, opening a sentence', 'Next asked for it.'],
+    ['a name close to a word of the source, opening a sentence', 'Sorter did it.'],
+  ])('%s', (_, text) => {
+    expect(show(text)).toBe(text);
+  });
+
+  it('two names on lines that follow one another, read as one', () => {
+    const sources = readSources({ answer: 'Yes.', notes: 'Kafka\nLondon' });
+
+    expect(groundSentence('I ran Kafka London.', 'notes', sources)?.text).toBe(
+      'I ran Kafka London.',
+    );
+  });
+});
+
+describe('the source of a sentence', () => {
+  it('is the one it names when that holds all of it', () => {
+    expect(groundSentence('I led 12 engineers.', 'answer', SOURCES)?.source).toBe('answer');
+  });
+
+  it('is the other one when only that holds all of it', () => {
+    expect(groundSentence('I look after 9 dashboards.', 'answer', SOURCES)).toEqual({
+      text: 'I look after 9 dashboards.',
+      source: 'notes',
+    });
+  });
+
+  it('is the one it names when neither holds all of it, and the rest is a gap', () => {
+    expect(groundSentence('I moved 9 dashboards to Kafka.', 'answer', SOURCES)).toEqual({
+      text: 'I moved [how many?] dashboards to Kafka.',
+      source: 'answer',
+    });
+  });
+
+  it('is a gap when nothing but a question is left', () => {
+    expect(groundSentence('Amazon.', 'answer', SOURCES)).toEqual({
+      text: '[who or what?].',
+      source: 'gap',
+    });
+  });
+
+  it('cannot be notes that are empty', () => {
+    const sources = readSources({ answer: ANSWER, notes: ' \n' });
+
+    expect(groundSentence('I like the work.', 'notes', sources)).toBeNull();
+  });
+});
+
+describe('a mark of the redaction', () => {
+  it.each([
+    'My manager [name] asked me to lead it.',
+    'I wrote to [contact] and to [name].',
+    "It was [name]'s idea.",
+  ])('stays as it is: %s', (text) => {
+    expect(show(text)).toBe(text);
+  });
+
+  it('stays in a sentence that has a gap', () => {
+    expect(show('My manager [name] gave me 38 tickets.')).toBe(
+      'My manager [name] gave me [how many?] tickets.',
+    );
+  });
+
+  it.each([
+    ['a name', 'My manager Sarah asked me.', 'My manager [who or what?] asked me.'],
+    ['a name in small letters', 'My manager sarah asked me.', 'My manager [name] asked me.'],
+    ['a telephone number', 'I rang 9123 4567.', 'I rang [how many?].'],
+    ['an address of mail', 'I wrote to jo@example.com.', 'I wrote to [who or what?].'],
+  ])('is not filled in with %s', (_, text, shown) => {
+    expect(show(text)).toBe(shown);
+  });
+
+  it('is not made for a name in small letters that nobody gave', () => {
+    const sources = readSources({ answer: 'I asked for help.', notes: '' });
+
+    expect(groundSentence('My manager sarah helped.', 'answer', sources)?.text).toBe(
+      'My manager [who or what?] helped.',
+    );
+  });
+});
+
+describe('a gap that the model wrote', () => {
+  it.each([
+    'It took [how long did it take?].',
+    'I led [how many of the 12 engineers?] myself.',
+    'It ended [in what way?].',
+  ])('stays when it asks and tells nothing new: %s', (text) => {
+    expect(show(text)).toBe(text);
+  });
+
+  it.each([
+    ['holds a number of its own', '[how much of the £40,000 was yours?]'],
+    ['holds a name of its own', '[what did Amazon say?]'],
+    ['holds a name in small letters', '[what did my manager sarah say?]'],
+    ['tells and does not ask', '[it saved the firm]'],
+    ['tells with a question mark', '[it saved the firm, right?]'],
+    ['is long', `[what ${'and what '.repeat(10)}else?]`],
+    ['is empty', '[]'],
+  ])('is a plain one when it %s', (_, gap) => {
+    expect(show(`I did it. ${gap}`)).toBe(`I did it. ${PLAIN_GAP}`);
+  });
+
+  it('loses a bracket that has no other half', () => {
+    expect(show('I sorted [the calls.')).toBe('I sorted the calls.');
+    expect(show('I sorted ]the calls[how?]].')).toBe('I sorted the calls[how?].');
+  });
+});
+
+describe('a sentence that only asks', () => {
+  it.each([
+    ['its brackets', '[how did it end?]', '[how did it end?]'],
+    ['a question without brackets', 'How did it end?', '[How did it end?]'],
+    ['a claim before the question', 'It went well. [how did it end?]', '[how did it end?]'],
+    ['a question with an invention', '[how did Amazon like it?]', PLAIN_GAP],
+  ])('shows %s and nothing else', (_, text, shown) => {
+    expect(groundGap(text, SOURCES)).toEqual({ text: shown, source: 'gap' });
+  });
+
+  it.each(['It went very well.', '[name]', ''])('is dropped when it asks nothing: "%s"', (text) => {
+    expect(groundGap(text, SOURCES)).toBeNull();
+  });
+});
+
+describe('isGrounded', () => {
+  it('takes what either source holds', () => {
+    expect(isGrounded('You named Kafka and 9 dashboards, and [name].', SOURCES)).toBe(true);
+  });
+
+  it.each([
+    'You named Spark.',
+    'You had 38 tickets.',
+    'You did it in June 2020.',
+    'You asked your manager sarah.',
+    'You left out [how long?].',
+    'You left [this open.',
+  ])('refuses "%s"', (text) => {
+    expect(isGrounded(text, SOURCES)).toBe(false);
+  });
+});
+
+describe('findInventions', () => {
+  it('gives each its place, from first to last and none over another', () => {
+    const text = 'Amazon paid £40,000 in June 2020.';
+
+    const found = findInventions(text, [SOURCES.answer]);
+
+    expect(found.map(({ start, end }) => text.slice(start, end))).toEqual([
+      'Amazon',
+      '£40,000',
+      'June 2020',
+    ]);
+  });
+
+  it('finds nothing in a source itself', () => {
+    expect(findInventions(SOURCES.answer.text, [SOURCES.answer])).toEqual([]);
+    expect(findInventions(SOURCES.notes.text, [SOURCES.notes])).toEqual([]);
+  });
+});

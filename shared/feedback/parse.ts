@@ -26,16 +26,16 @@ const SHORTENED = /^\W*(?:e\.g|i\.e|vs|approx|mr|mrs|ms|dr|prof)\.$/i;
  * dropped unless the person used the word.
  */
 const JUDGES = new RegExp(
-  `(?<![\\p{L}\\p{N}])(?:${[
+  `(?<![\\p{L}\\p{N}/])(?:${[
     'scor(?:e[sd]?|ing)',
     'rat(?:ed|ings?)',
     'grad(?:e[sd]?|ing)',
     'marks',
     'out of (?:five|ten|a hundred|\\d+)',
-    '\\d+ ?/ ?\\d+',
+    '\\d+ ?/ ?(?:5|10|100)(?!/)',
     'stars?',
     'percentiles?',
-    '(?:other|most|average|typical|stronger|weaker) (?:candidates?|applicants?|interviewees?)',
+    '(?:best|better|ideal|perfect|other|most|average|typical|stronger|weaker) (?:candidates?|applicants?|interviewees?)',
     '(?:than|like|unlike) (?:others|(?:other|most) people)',
     'confiden\\p{L}*',
     'nerv(?:es|ous\\p{L}*)',

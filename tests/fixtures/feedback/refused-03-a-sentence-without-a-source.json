@@ -1,0 +1,25 @@
+{
+  "made": "Written by hand. No model wrote the reply. One sentence of the better answer names no source.",
+  "answer": "02-short-and-complete",
+  "notes": "",
+  "reply": {
+    "comments": [
+      {
+        "about": "worked",
+        "text": "You said what you wrote.",
+        "quote": "I wrote a small script"
+      }
+    ],
+    "betterAnswer": [
+      {
+        "text": "I wrote a small script.",
+        "source": "answer"
+      },
+      {
+        "text": "It was a triumph."
+      }
+    ]
+  },
+  "planted": ["triumph"],
+  "shown": null
+}

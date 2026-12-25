@@ -921,8 +921,16 @@ function readCount(text: string, tokens: readonly Token[], phrase: Phrase): Fact
   const start = tokens[from]?.start ?? 0;
   const end = tokens[to - 1]?.end ?? start;
   if (phrase.kind === 'place') {
-    const gap = tokens[to]?.low === 'of' ? GAPS.amount : GAPS.place;
-    return { kind: 'place', value, start, end, gap, isSure };
+    const isPart = tokens[to]?.low === 'of';
+    const article = tokens[from - 1];
+    return {
+      kind: 'place',
+      value,
+      start: isPart && article && /^an?$/.test(article.low) ? article.start : start,
+      end,
+      gap: isPart ? GAPS.amount : GAPS.place,
+      isSure,
+    };
   }
   const before = SIGNS[text[start - 1] ?? ''];
   const [, room = '', sign = ''] = /^( ?)([%£$€])/.exec(text.slice(end)) ?? [];
