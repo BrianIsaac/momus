@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 
 const SENTENCE =
@@ -47,5 +47,9 @@ it('has nothing in the picture but the picture: no text about who made it or whe
 });
 
 it('loads nothing from another address', () => {
-  expect(HTML).not.toMatch(/(?:https?:)?\/\/[a-z0-9]/i);
+  const sheets = globSync('src/**/*.css').filter((path) => !path.startsWith('src/bench/'));
+  const texts = [HTML, ...sheets.map((path) => readFileSync(path, 'utf8'))];
+
+  expect(sheets).toContain('src/screens/Landing.css');
+  expect(texts.filter((text) => /(?:https?:)?\/\/[a-z0-9]/i.test(text))).toEqual([]);
 });
