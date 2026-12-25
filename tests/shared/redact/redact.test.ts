@@ -122,6 +122,7 @@ const CAUGHT: readonly (readonly [given: string, left: string])[] = [
   ['It is kwabena.tan@gmail,example.com today.', 'It is [contact] today.'],
   ['It is kwabena.tan@acme&co.com, or kim@example.org.', 'It is [contact], or [contact].'],
   ['It is kwabena @ my_company.com today.', 'It is [contact] today.'],
+  ['It is kwabena @ my_company.museum today.', 'It is [contact] today.'],
   ['It is kwabena dot tan at acme dash labs dot com, ok.', 'It is [contact], ok.'],
   ['My email is kwabena at my underscore company dot com.', 'My email is [contact].'],
   // And with such a mark before the "@".
@@ -855,17 +856,17 @@ describe('redact, on text with characters nobody sees', { timeout: 30_000 }, () 
       'See v2\u200bnine o\u200bne two th\u200bree\u200bfour five si\u200bx seven\u200bx now.',
     ],
     [
-      'an identity number has seven in it and one in place of each blank beside it',
+      'an identity number has six in it and one in place of each blank beside it',
       'It is\u200bS\u200b1\u200b2\u200b3\u200b4\u200b5\u200b67D\u200bnow.',
       'It is\u200bS\u200b1\u200b2\u200b3\u200b4\u200b5\u200b67D\u200bnow.',
     ],
     [
-      'one with two capitals before it has them too',
+      'one that starts with two letters has as many',
       'It is\u200bA\u200bB\u200b1\u200b2\u200b3\u200b4\u200b56C\u200bnow.',
       'It is\u200bA\u200bB\u200b1\u200b2\u200b3\u200b4\u200b56C\u200bnow.',
     ],
     [
-      'a number in figures has nine in it and one in place of each blank beside it',
+      'a number in figures has eight in it and one in place of each blank beside it',
       'It is\u200b0\u200b2\u200b0\u200b7\u200b9\u200b4\u200b6\u200b0\u200b958\u200bnow.',
       'It is\u200b0\u200b2\u200b[contact]\u200bnow.',
     ],
