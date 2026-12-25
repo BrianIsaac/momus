@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { FunctionReference } from 'convex/server';
 import { convexTest, type TestConvex } from 'convex-test';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { internal } from '../../convex/_generated/api';
 import schema from '../../convex/schema';
@@ -27,19 +27,21 @@ vi.mock('convex/react', () => ({
   useQuery: (query: FunctionReference<'query'>, args: Record<string, unknown> | 'skip') => {
     const [value, setValue] = useState<{ key: string; reply: unknown }>();
     const key = JSON.stringify(args);
+    const latest = useRef(query);
     useEffect(() => {
       if (key === '"skip"') {
         return;
       }
       const ask = async () => {
         fake.asked += 1;
-        const reply = await backend().query(query, JSON.parse(key));
+        const reply = await backend().query(latest.current, JSON.parse(key));
         await act(async () => setValue({ key, reply }));
       };
       fake.followers.add(ask);
       void ask();
       return () => void fake.followers.delete(ask);
-    }, [query, key]);
+      // A reference to a function is a new object each time it is read, so it is no sign of a change.
+    }, [key]);
     return value?.key === key ? value.reply : undefined;
   },
   useMutation: (mutation: FunctionReference<'mutation'>) => async (args: never) => {
