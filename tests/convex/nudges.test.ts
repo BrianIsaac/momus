@@ -199,6 +199,20 @@ describe('nudges.open', () => {
     await move(0, 'reviewing');
     await expect(open()).rejects.toThrow('That question is not being answered now.');
   });
+
+  it('is refused for the question before the one that is being answered, and so is a call', async () => {
+    const { move, open, judge } = await openAnswer();
+    await open();
+    await move(0, 'reviewing');
+    await move(0, 'done');
+    await move(1, 'asking');
+    await move(1, 'answering');
+
+    await expect(open()).rejects.toThrow('That question is not being answered now.');
+    expect(await readFailure(judge())).toMatchObject({ isFinal: true });
+
+    expect(send).not.toHaveBeenCalled();
+  });
 });
 
 describe('nudges.judge', () => {
@@ -264,6 +278,20 @@ describe('nudges.judge', () => {
     expect(Object.values(await readDays())).toEqual([15 * USED]);
   });
 
+  it('makes no call when the answer has none left, though its hold has', async () => {
+    const { backend, open, judge, readAnswer } = await openAnswer();
+    await open();
+    const { _id } = (await readAnswer()) ?? expect.fail('there is no answer');
+    await backend.run((ctx) => ctx.db.patch(_id, { judgeCallsLeft: 0 }));
+
+    expect(await readFailure(judge())).toMatchObject({
+      isFinal: true,
+      why: 'This answer has used all the calls it may make.',
+    });
+
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('makes no call for an answer without a hold', async () => {
     const { judge, readHolds } = await openAnswer();
 
@@ -297,6 +325,10 @@ describe('nudges.judge', () => {
     expect(MAX_HEARD_LENGTH).toBe(6000);
     await expect(judge(fits)).resolves.toEqual(SAID);
     expect(await readFailure(judge('a'.repeat(6001)))).toMatchObject({ isFinal: true });
+    const shrinks = 'Call me on 9123 4567 today. '.repeat(240);
+    expect(shrinks.length).toBeGreaterThan(6000);
+    expect(redact(shrinks).length).toBeLessThan(6000);
+    expect(await readFailure(judge(shrinks))).toMatchObject({ isFinal: true });
     const grows = 'Then Priya left. '.repeat(400).slice(0, 5999);
     expect(redact(grows).length).toBeGreaterThan(6000);
     expect(await readFailure(judge(grows))).toMatchObject({ isFinal: true });

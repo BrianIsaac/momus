@@ -413,6 +413,7 @@ describe('a nudge', () => {
     expect(page.seen()).toBe(OWN_PART);
     const [first] = page.account().shown;
 
+    expect(SHOWN_MS).toBe(6_000);
     await page.pass(SHOWN_MS - 150);
     expect(page.seen()).toBe(OWN_PART);
     await page.pass(150);
@@ -995,6 +996,19 @@ describe('one answer after the other', () => {
     await act(async () => {});
     expect(countCalls('nudges:close')).toBe(1);
   });
+});
+
+it('gives up the call that is open when the screen goes, and leaves no clock running', async () => {
+  // This reply never comes, so whatever clock is left is the page's own.
+  backend['nudges:judge'] = () => new Promise(() => {});
+  const page = await playStall({ lasts: 800 });
+  expect(countCalls('nudges:judge')).toBe(1);
+
+  page.unmount();
+  await act(async () => {});
+
+  expect(vi.getTimerCount()).toBe(0);
+  expect(countCalls('nudges:close')).toBe(1);
 });
 
 describe('useNudges without a backend', () => {
