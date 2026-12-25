@@ -127,12 +127,6 @@ const AFTER_ADDRESS = new RegExp(
   `(?<=\\.\\p{Ll}{2,24})${PARTER}+(?=\\p{Lu})(?!\\S{0,64}(?:[@/]|\\.\\p{L}))`,
   'gu',
 );
-/** The first and the last of them inside a stretch without blanks. */
-const FIRST_PARTER = `(?<=(?<!\\S)${PARTER}*[^\\s${PARTER}]+)${PARTER}+(?=[^\\s${PARTER}])`;
-const LAST_PARTER = `(?<=[^\\s${PARTER}])${PARTER}+(?=[^\\s${PARTER}]+${PARTER}*(?!\\S))`;
-const ENDS: readonly RegExp[] = [FIRST_PARTER, LAST_PARTER, `${FIRST_PARTER}|${LAST_PARTER}`].map(
-  (parting) => new RegExp(parting, 'gu'),
-);
 /** For how many of such characters in a row every choice between a blank and nothing is read. */
 const NEIGHBOURS = 4;
 /** How far apart two of them are at most that are read as blanks, with all between them as nothing. */
@@ -787,10 +781,7 @@ function readingsOf(text: string): readonly Reading[] {
   // Whatever is replaced keeps its length, so that every place stays the same.
   const marked = text.replace(BLANK, ' ').replace(UNSEEN, (unseen) => PARTER.repeat(unseen.length));
   const parted = readAsBlanks(marked, AFTER_ADDRESS);
-  const copies = [
-    ...CHOICES.map((isBlank) => readAsBlanks(parted, BETWEEN, isBlank)),
-    ...ENDS.map((ends) => readAsBlanks(parted, ends)),
-  ];
+  const copies = CHOICES.map((isBlank) => readAsBlanks(parted, BETWEEN, isBlank));
   return Array.from(new Set(copies), (copy) => {
     const places: number[] = [];
     for (let place = 0; place < copy.length; place += 1) {
