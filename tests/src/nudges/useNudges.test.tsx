@@ -1510,17 +1510,38 @@ describe('the quiet between two sounds, to the millisecond', { timeout: SWEEP_TI
    * @param sound - What it is made of, from its first millisecond on.
    * @param apart - How long after the first the second begins.
    * @param pitch - How high it is.
+   * @param isAlone - Whether the second is left out.
    */
-  async function playTwice(sound: readonly Noise[], apart: number, pitch: number) {
+  async function playTwice(sound: readonly Noise[], apart: number, pitch: number, isAlone = false) {
     const outcomes: (Outcome & { readonly place: string })[] = [];
     for (let start = 0; start < 20; start++) {
       const from = 900 + start;
-      const both = [from, from + apart].flatMap((at) => sound.map((part) => moveBy(part, at)));
+      const both = (isAlone ? [from] : [from, from + apart]).flatMap((at) =>
+        sound.map((part) => moveBy(part, at)),
+      );
       const outcome = await hearNoises(both, { ...placeOf(start), room: SILENT_ROOM, pitch });
       outcomes.push({ place: `${from} ms after the last word`, ...outcome });
     }
     return outcomes;
   }
+
+  /**
+   * Makes a sound of 60 ms that then fades smoothly, to about a third in every 10 ms.
+   *
+   * @param loudness - How loud it is before that.
+   */
+  function fadeFrom(loudness: number): Noise[] {
+    const fade = Array.from({ length: 60 }, (_, ms) => ({
+      from: 60 + ms,
+      to: 61 + ms,
+      loudness: loudness * Math.exp(-(ms + 0.5) / 10),
+    }));
+    return [{ from: 0, to: 60, loudness }, ...fade];
+  }
+
+  it('has a known limit: one of 60 ms at 0.04 and 440 Hz that then fades smoothly costs the nudge by itself at 18 starts of 20', async () => {
+    expect(listLost(await playTwice(fadeFrom(0.04), 0, 440, true))).toHaveLength(18);
+  });
 
   it.each([
     [0.015, 440, 201, 20],
@@ -1535,14 +1556,10 @@ describe('the quiet between two sounds, to the millisecond', { timeout: SWEEP_TI
     'has a known limit: two of 60 ms at %f and %i Hz that then fade smoothly, to about a third in every 10 ms, with %i ms between them in which nothing is as loud as 0.01, cost the nudge at %i starts of 20',
     async (loudness, pitch, quiet, lost) => {
       const loudFor = 60 + Math.floor(10 * Math.log(loudness / 0.01));
-      const fade = Array.from({ length: 60 }, (_, ms) => ({
-        from: 60 + ms,
-        to: 61 + ms,
-        loudness: loudness * Math.exp(-(ms + 0.5) / 10),
-      }));
-      const sound = [{ from: 0, to: 60, loudness }, ...fade];
 
-      expect(listLost(await playTwice(sound, loudFor + quiet, pitch))).toHaveLength(lost);
+      expect(listLost(await playTwice(fadeFrom(loudness), loudFor + quiet, pitch))).toHaveLength(
+        lost,
+      );
     },
   );
 

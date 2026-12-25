@@ -1569,6 +1569,31 @@ describe('a reload in the middle', () => {
     );
   });
 
+  it('says it as well while a stop is on its way from the question, and then ends', async () => {
+    await startInterview();
+    await reload();
+    let goOn: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      goOn = resolve;
+    });
+    fake.instead['sessions:move'] = async (args: Move) => {
+      if ('step' in args.to && args.to.step === 'done') {
+        fake.running -= 1;
+        await held;
+        fake.running += 1;
+      }
+      return await backend().mutation(api.sessions.move, args);
+    };
+    await press('Stop the interview');
+    expect(readStanding()).toBe(
+      'The interview is still here. No answer to this question is saved.',
+    );
+    goOn();
+    await pass();
+
+    expect(readTitle()).toBe('Finished');
+  });
+
   it('says nothing of the answer before when the next question is only asked', async () => {
     await startInterview();
     await sayOnly();
