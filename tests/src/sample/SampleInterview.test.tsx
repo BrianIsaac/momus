@@ -3,6 +3,8 @@ import { dirname, join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describeDelivery } from '../../../shared/delivery/describe';
+import { measureDelivery } from '../../../shared/delivery/measure';
 import { NudgeEngine } from '../../../shared/nudge/engine';
 import { ruleFor } from '../../../shared/nudge/rules';
 import { SAMPLE_ANSWER } from '../../../shared/sample/answer';
@@ -221,6 +223,24 @@ describe('the sample', () => {
       'Under each sentence is the source it was written from, by hand. momus does not check the sources on this page.',
     );
     expect(document.body.textContent).not.toContain('momus looked');
+  });
+
+  it('shows no row under Delivery that a real review of the same answer would not show', () => {
+    render(<SampleInterview onLeave={() => {}} />);
+    press('See the review');
+
+    const [, setting] =
+      readFileSync('src/screens/Interview.tsx', 'utf8').match(
+        /^const COUNTS_FILLERS = (true|false);$/m,
+      ) ?? expect.fail('the interview does not say whether it counts them');
+    const real = measureDelivery({
+      words: SAMPLE_ANSWER.words,
+      specifics: 'notChecked',
+      countFillers: setting === 'true',
+    });
+    const shown = Array.from(document.querySelectorAll('.delivery dt'), (row) => row.textContent);
+    expect(shown).toContain('Pace');
+    expect(describeDelivery(real).map(({ label }) => label)).toEqual(expect.arrayContaining(shown));
   });
 
   it('moves the focus to the heading of the review, and back to that of the answer', () => {
