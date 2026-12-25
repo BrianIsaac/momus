@@ -815,8 +815,8 @@ function applyAll(text: string, own: RegExp | null): readonly Taken[] {
   left = take(left, findSpoken(left.text));
   left = take(
     left,
-    [...left.text.matchAll(DIGIT_RUN)].flatMap(({ 0: run, index, input }) =>
-      findNumbers(run, index, input),
+    matchesOf(left.text, DIGIT_RUN).flatMap(({ found, index }) =>
+      findNumbers(found, index, left.text),
     ),
   );
   if (own) {
@@ -873,6 +873,31 @@ function take(work: Work, cuts: readonly Cut[]): Work {
   return { text, taken };
 }
 
+/** A match of a pattern: all of it, its groups, and where it starts. */
+interface Match {
+  readonly found: string;
+  readonly groups: readonly (string | undefined)[];
+  readonly index: number;
+}
+
+/**
+ * Lists the matches of a pattern. It goes through `replace`, which looks for all of them at once:
+ * `matchAll` and `exec` make a pattern ready more than once, which for the long ones here takes three
+ * times as long on the first text of a page.
+ *
+ * @param text - The text to look at.
+ * @param pattern - A pattern that looks for every match, without names for its groups.
+ */
+function matchesOf(text: string, pattern: RegExp): Match[] {
+  const matches: Match[] = [];
+  text.replace(pattern, (found: string, ...rest: (string | number | undefined)[]) => {
+    const groups = rest.slice(0, -2) as (string | undefined)[];
+    matches.push({ found, groups, index: rest.at(-2) as number });
+    return found;
+  });
+  return matches;
+}
+
 /**
  * Finds every match of a pattern.
  *
@@ -881,7 +906,7 @@ function take(work: Work, cuts: readonly Cut[]): Work {
  * @param mark - What to put in place of a match.
  */
 function findAll(text: string, pattern: RegExp, mark: string): Cut[] {
-  return Array.from(text.matchAll(pattern), ({ 0: found, index }) => ({
+  return matchesOf(text, pattern).map(({ found, index }) => ({
     start: index,
     end: index + found.length,
     mark,
@@ -894,14 +919,14 @@ function findAll(text: string, pattern: RegExp, mark: string): Cut[] {
  * @param text - The text to look at.
  */
 function findBareAddresses(text: string): Cut[] {
-  return [...text.matchAll(BARE_ADDRESS)]
+  return matchesOf(text, BARE_ADDRESS)
     .filter(
-      ([whole, host = '']) =>
-        whole !== host || !(NOT_ADDRESSES.has(host.toLowerCase()) || CODE.test(host)),
+      ({ found, groups: [host = ''] }) =>
+        found !== host || !(NOT_ADDRESSES.has(host.toLowerCase()) || CODE.test(host)),
     )
-    .map(({ 0: whole, index }) => ({
+    .map(({ found, index }) => ({
       start: index,
-      end: index + whole.length,
+      end: index + found.length,
       mark: CONTACT_MARK,
     }));
 }
@@ -912,10 +937,10 @@ function findBareAddresses(text: string): Cut[] {
  * @param text - The text to look at.
  */
 function findHomes(text: string): Cut[] {
-  return [...text.matchAll(/[^.!?\n]+/g)]
-    .filter(([sentence]) => HOME.test(sentence))
-    .flatMap(({ 0: sentence, index }) =>
-      moveCuts(applyRules({ text: sentence, taken: [] }, HOME_PARTS).taken, index),
+  return matchesOf(text, /[^.!?\n]+/g)
+    .filter(({ found }) => HOME.test(found))
+    .flatMap(({ found, index }) =>
+      moveCuts(applyRules({ text: found, taken: [] }, HOME_PARTS).taken, index),
     );
 }
 
@@ -936,9 +961,9 @@ function moveCuts(cuts: readonly Cut[], by: number): Cut[] {
  * @param names - What such a list looks like, and a name in it.
  */
 function findListed(text: string, { list, name }: NameList): Cut[] {
-  return Array.from(text.matchAll(list), ({ 1: before = '', 2: found = '', index }) =>
-    moveCuts(findAll(found, name, NAME_MARK), index + before.length),
-  ).flat();
+  return matchesOf(text, list).flatMap(({ groups: [before = '', names = ''], index }) =>
+    moveCuts(findAll(names, name, NAME_MARK), index + before.length),
+  );
 }
 
 /**
@@ -952,9 +977,8 @@ function findListed(text: string, { list, name }: NameList): Cut[] {
 function findJoined(text: string, through: 'first names' | 'full names'): Cut[] {
   const cuts: Cut[] = [];
   let sure = -1;
-  for (const { 0: found, 1: surnames, 2: and, index } of [
-    ...text.matchAll(JOINED_NAME),
-  ].reverse()) {
+  for (const { found, groups, index } of matchesOf(text, JOINED_NAME).reverse()) {
+    const [surnames, and] = groups;
     const end = index + found.length;
     if (and === undefined || end + and.length === sure) {
       cuts.push({ start: index, end, mark: NAME_MARK });
@@ -975,7 +999,7 @@ function applyRules(work: Work, rules: readonly Rule[]): Work {
     (left, { pattern, mark }) =>
       take(
         left,
-        Array.from(left.text.matchAll(pattern), ({ 0: found, 1: before = '', index }) => ({
+        matchesOf(left.text, pattern).map(({ found, groups: [before = ''], index }) => ({
           start: index + before.length,
           end: index + found.length,
           mark,
