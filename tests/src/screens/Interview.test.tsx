@@ -975,6 +975,7 @@ describe('when something fails in the middle', () => {
     fake.instead['answers:save'] = () => Promise.reject(new Error('Server Error: I led it.'));
     await finishAnswer();
     expect(screen.getByRole('alert').textContent).toBe('Something went wrong. Try again.');
+    expect(screen.getByText('Your answer is not saved yet.')).toBeDefined();
     fake.instead = {};
 
     await press('Go on to the review');

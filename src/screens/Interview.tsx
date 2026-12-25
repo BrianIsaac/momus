@@ -59,6 +59,7 @@ const PHASES: Readonly<Record<Transcript['phase'], string>> = {
 };
 const CONNECTING = 'Connecting. You can speak already.';
 const NOTHING_HEARD = 'momus heard no words. You can answer again, or type your answer.';
+const NOT_SAVED = 'Your answer is not saved yet.';
 const TIME_UP = 'Your three minutes are up.';
 const NO_TRANSCRIBER =
   'momus cannot turn speech into text at the moment. You can type your answer.';
@@ -264,6 +265,7 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
   const isHeard = phase === 'listening' || phase === 'reconnecting';
   const hasWords = words.length > 0;
   const needsTyping = isOver && (problem !== null || !hasWords);
+  const hasFailed = isOver && !session.busy && session.failure !== null;
 
   const isAsking = state.step === 'asking' && isBefore && !hasBegun;
   const voice = useQuestionVoice(question, isAsking);
@@ -406,7 +408,7 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
       {isOver && (
         <p className="interview-said" role="status">
           {isTimeUp && `${TIME_UP} `}
-          {needsTyping ? (problem ?? NOTHING_HEARD) : PHASES.over}
+          {needsTyping ? (problem ?? NOTHING_HEARD) : hasFailed ? NOT_SAVED : PHASES.over}
         </p>
       )}
       {needsTyping && (
@@ -441,7 +443,7 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
               Done
             </button>
           )}
-          {isOver && (needsTyping || session.failure !== null) && (
+          {(needsTyping || hasFailed) && (
             <button type="button" disabled={session.busy} onClick={submit}>
               {hasWords || typed.trim() !== '' ? 'Go on to the review' : 'Go on without an answer'}
             </button>
