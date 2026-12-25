@@ -437,7 +437,7 @@ const APART = `${FRONT}[\\p{L}\\p{N}]+(?:(?:[_+-]|${HIDDEN_DOT})[\\p{L}\\p{N}]+)
  * gives a web address, so there a word alone before the "@" is not enough.
  */
 const APART_WRONG =
-  `(?:(?<!(?<![\\p{L}\\p{N}._%+-])\\p{L}+${S}@)${NO_FIGURE}(?!${RIGHT_DOMAIN}${END})${MARKED}|` +
+  `(?:(?<!(?<![\\p{L}\\p{N}._%+-])\\p{L}+${S}@)${NO_FIGURE}(?!${RIGHT_DOMAIN}${END}(?!\\S{0,64}@))${MARKED}|` +
   `${SLIPPED})`;
 
 const EMAILS: readonly Rule[] = [
