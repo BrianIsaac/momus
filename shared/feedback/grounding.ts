@@ -336,6 +336,26 @@ const BEFORE_VERB = words(`
   i we you they he she it who to can could will would shall should may might must do does did don't
   doesn't didn't can't couldn't won't wouldn't never always
 `);
+/** Words of `ORDINARY` that are also verbs whose other forms are not on it. */
+const ORDINARY_VERBS = words('back clear let like please start');
+/** Words that can stand where a verb does, as in "to hard code" and "painted it brown", and are none. */
+const NO_VERBS = words(`
+  him big black blue bold brave brief bright broad brown cheap cold dark deep fair fast full gold great
+  green grey hard harsh high hot huge keen kind large late long loud low mad mild new nice odd old pale
+  pink plain poor proud pure purple quick rare raw real red rich sad safe sharp short sick silver small
+  soft sole sour strange strong sweet swift tall thick tight tiny tough vast weak white wide wild wise
+  wrong young
+`);
+/**
+ * Words after which "it" and "you" are followed by a verb, as in "when it ships" and "made it scale".
+ * After any other word they are what something was done to, as in "sent it home".
+ */
+const BEFORE_DOER = words(`
+  and or but so nor yet because since as if unless until when whenever while where wherever before after
+  once than then though although whether that which what who how why now also still today soon
+  make makes made making let lets letting help helps helped helping see sees saw watch watched
+  think thought say says said know knew hope believe
+`);
 
 /** A piece of a text: a word, a figure, a date in figures, a time of day, or a pair of brackets. */
 export interface Token {
@@ -1468,7 +1488,7 @@ function withoutOwner(word: string): string {
 
 /**
  * Tells whether a word in "ing" or "ed" is a form of a verb that a source has in another form: in
- * "ing" or "ed" too, or plain right after a word such as "we" or "to". No other form counts, because
+ * "ing" or "ed" too, or plain where `isPlainVerb` takes it for one. No other form counts, because
  * "Bolt", "Banks" and "Parker" are names as well.
  *
  * @param tokens - The tokens of the source.
@@ -1478,15 +1498,39 @@ function hasVerb(tokens: readonly Token[], word: string): boolean {
   const wanted = verbsOf(word);
   return (
     wanted.length > 0 &&
-    tokens.some(({ kind, low, between }, at) => {
+    tokens.some(({ kind, low }, at) => {
       if (kind !== 'word') {
         return false;
       }
-      const isPlain = BEFORE_VERB.has(tokens[at - 1]?.low ?? '') && CLOSE.test(between);
-      return [...verbsOf(low), ...(isPlain ? [low, singular(low)] : [])].some((verb) =>
-        wanted.includes(verb),
-      );
+      const plain = isPlainVerb(tokens, at) ? [low, singular(low)] : [];
+      return [...verbsOf(low), ...plain].some((verb) => wanted.includes(verb));
     })
+  );
+}
+
+/**
+ * Tells whether a word of a source stands where a verb does and can be one: in small letters, right
+ * after a word such as "we" or "to", with no hyphen after it, and not on a list of words that are none.
+ *
+ * @param tokens - The tokens of the source.
+ * @param at - The place of the word.
+ */
+function isPlainVerb(tokens: readonly Token[], at: number): boolean {
+  const [earlier, before, word, next] = [at - 2, at - 1, at, at + 1].map((place) => tokens[place]);
+  if (!before || !word || !BEFORE_VERB.has(before.low) || !CLOSE.test(word.between)) {
+    return false;
+  }
+  const isDoer =
+    !/^(?:it|you)$/.test(before.low) ||
+    !CLOSE.test(before.between) ||
+    !earlier ||
+    BEFORE_DOER.has(earlier.low);
+  const isNone = [word.low, singular(word.low)].some(
+    (low) =>
+      NO_VERBS.has(low) || BEFORE_VERB.has(low) || (ORDINARY.has(low) && !ORDINARY_VERBS.has(low)),
+  );
+  return (
+    isDoer && !isNone && !/\p{Lu}/u.test(word.text) && !/^[-\u2010\u2011]/.test(next?.between ?? '')
   );
 }
 
