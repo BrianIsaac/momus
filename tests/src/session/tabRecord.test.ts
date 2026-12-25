@@ -1,11 +1,13 @@
 import { act, renderHook } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   forgetTab,
   type KeptAnswer,
   keepAnswer,
   keepFeedback,
   noteInTab,
+  noteSpoken,
+  readSpoken,
   useTabRecord,
 } from '../../../src/session/tabRecord';
 
@@ -106,5 +108,30 @@ describe('the record of the tab', () => {
     expect(renderHook(() => useTabRecord('one')).result.current.interview).toBeGreaterThan(
       interview,
     );
+  });
+});
+
+describe('the note that words were heard', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  it('outlasts what is in memory, holds no word and goes when it is taken back', () => {
+    expect(readSpoken()).toBe(false);
+    noteSpoken(true);
+    act(forgetTab);
+    expect(readSpoken()).toBe(true);
+    expect({ ...sessionStorage }).toEqual({ 'momus.spoken': 'yes' });
+
+    noteSpoken(false);
+
+    expect(readSpoken()).toBe(false);
+    expect(sessionStorage).toHaveLength(0);
+  });
+
+  it('is left out where the browser gives no storage', () => {
+    vi.stubGlobal('sessionStorage', undefined);
+    noteSpoken(true);
+
+    expect(readSpoken()).toBe(false);
+    vi.unstubAllGlobals();
   });
 });

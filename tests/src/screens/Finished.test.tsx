@@ -117,8 +117,8 @@ it('says so when the session could not be deleted, and tries again when it is as
   backend.calls.mockRejectedValue(new Error('I led it.'));
   keepOne();
   await show();
-  expect(screen.getAllByRole('status')[0]?.textContent).toMatch(
-    /^momus could not delete the interview just now\. Try again, or leave it:/,
+  expect(screen.getAllByRole('status')[0]?.textContent).toBe(
+    "momus could not delete the interview just now. Try again, or leave it: it is deleted from momus's server no later than about two and a quarter hours after you started.",
   );
   expect(document.body.textContent).not.toContain('I led it.');
   expect(screen.getByRole('button', { name: 'Save the summary' })).toBeDefined();

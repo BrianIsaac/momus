@@ -1091,6 +1091,143 @@ describe('a stop that fails on its way', () => {
         const text = await readSummary();
         expect(text).toContain('There are no words of this answer, so there are no timings.');
         expect(text).not.toContain('loaded again');
+      } else {
+        expect(
+          screen.getByText('This tab holds no answers, so there is no summary to save.'),
+        ).toBeDefined();
+        expect(listButtons()).toEqual(['Back to the start']);
+      }
+    },
+  );
+});
+
+describe('a step that fails once the person can type', () => {
+  const NOT_REVIEWED = 'momus could not go on to the review yet.';
+  const NOT_STOPPED = 'momus could not stop the interview yet. Your answer is still here.';
+  const LOST =
+    'momus lost the connection to the transcriber. Your words so far are kept, and you can type the rest.';
+  const REFUSED =
+    'momus could not open the microphone. Allow it in your browser and start again. You can type your answer.';
+
+  /** Reads the line that says how the answer stands. */
+  function readLine(): string | null | undefined {
+    return document.querySelector('.interview-said')?.textContent;
+  }
+
+  /**
+   * Types into the box for the answer.
+   *
+   * @param value - What is typed.
+   */
+  function typeAnswer(value: string): void {
+    fireEvent.change(screen.getByLabelText(/^(Your answer|The rest of your answer)$/), {
+      target: { value },
+    });
+  }
+
+  /** Answers without a word that is heard. */
+  async function sayNothing(): Promise<void> {
+    await startAnswer();
+    await finishAnswer();
+  }
+
+  /** Answers with a microphone that the browser refuses. */
+  async function refuseMicrophone(): Promise<void> {
+    getUserMedia.mockRejectedValue(new DOMException('Permission denied', 'NotAllowedError'));
+    await press('Start my answer');
+  }
+
+  /** Loses the connection for good after some words. */
+  async function loseConnection(): Promise<void> {
+    await startAnswer();
+    await say('I led the move', 2_000);
+    for (let drops = 0; drops < 2; drops += 1) {
+      act(() => FakeSocket.made.at(-1)?.drop());
+      await pass();
+    }
+  }
+
+  /** Says nothing until the time is up. */
+  async function runOutOfTime(): Promise<void> {
+    await startAnswer();
+    await hear(181_000, 0);
+    act(() => FakeSocket.made.at(-1)?.tell({ type: 'Termination' }));
+    await pass();
+  }
+
+  const FAILURES = [
+    ['the save', 'Go on to the review', NOT_REVIEWED],
+    ['the step after the save', 'Go on to the review', NOT_REVIEWED],
+    ['the first step of the stop', 'Stop the interview', NOT_STOPPED],
+  ] as const;
+  const ANSWERS = [
+    ['typed after nothing was heard', sayNothing, 'I led it.', NOTHING_HEARD, 'I led it.'],
+    ['typed after the microphone was refused', refuseMicrophone, 'I led it.', REFUSED, 'I led it.'],
+    ['heard before the connection was lost', loseConnection, '', LOST, 'I led the move'],
+    [
+      'heard and then typed to its end',
+      loseConnection,
+      'and it worked.',
+      LOST,
+      'I led the move and it worked.',
+    ],
+    [
+      'typed after the time was up',
+      runOutOfTime,
+      'I led it.',
+      `Your three minutes are up. ${NOTHING_HEARD}`,
+      'I led it.',
+    ],
+  ] as const;
+
+  it.each(
+    ANSWERS.flatMap((answer) =>
+      FAILURES.map((failure) => [answer[0], failure[0], answer, failure]),
+    ),
+  )(
+    'is told of an answer that was %s, when what fails is %s',
+    async (_answer, what, [, give, typed, before, whole], [, button, sentence]) => {
+      await startInterview();
+      await give();
+      typeAnswer(typed);
+      expect(readLine()).toBe(before);
+      if (what === 'the save') {
+        fake.instead['answers:save'] = () => Promise.reject(new Error('Server Error'));
+      } else {
+        refuseStep('reviewing');
+      }
+      await press(button);
+
+      expect(readTitle()).toBe('Interview');
+      expect(readLine()).toBe(
+        give === runOutOfTime ? `Your three minutes are up. ${sentence}` : sentence,
+      );
+      expect(screen.getByRole('alert').textContent).toBe('Something went wrong. Try again.');
+      expect(screen.getByLabelText(/our answer$/)).toHaveProperty('value', typed);
+      fake.instead = {};
+      await press('Go on to the review');
+
+      expect(readTitle()).toBe('Review');
+      expect(await readSaved()).toBe(whole);
+    },
+  );
+
+  it.each([
+    ['nothing was heard', sayNothing, '', NOTHING_HEARD],
+    ['nothing was heard and the box holds a space', sayNothing, ' ', NOTHING_HEARD],
+    ['the microphone was refused', refuseMicrophone, '', REFUSED],
+  ] as const)(
+    'says nothing of an answer that is still here when %s and nothing was typed',
+    async (_when, give, typed, before) => {
+      await startInterview();
+      await give();
+      typeAnswer(typed);
+      refuseStep('reviewing');
+      for (const button of ['Go on without an answer', 'Stop the interview']) {
+        await press(button);
+
+        expect(readLine()).toBe(before);
+        expect(screen.getByRole('alert').textContent).toBe('Something went wrong. Try again.');
       }
     },
   );
@@ -1133,7 +1270,8 @@ describe('a reload in the middle', () => {
       expect(readPage()).toContain(TOLD);
       expect(readPage()).toContain('The interview is still here.');
       expect(readPage()).not.toContain('Your answer to this question is saved.');
-      expect(readPage().includes('What you had said to this question is lost.')).toBe(
+      expect(readPage()).not.toContain('What you had said to this question is lost.');
+      expect(readPage().includes('No answer to this question is saved.')).toBe(
         _when === 'is being answered',
       );
       expect(send).not.toHaveBeenCalled();
@@ -1150,6 +1288,209 @@ describe('a reload in the middle', () => {
       expect(fake.asked).not.toContain('sessions:start');
     },
   );
+
+  /** Has the browser refuse the microphone from now on. */
+  function refuseMicrophone(): void {
+    getUserMedia.mockRejectedValue(new DOMException('Permission denied', 'NotAllowedError'));
+  }
+
+  /**
+   * Answers by typing, after nothing was heard.
+   *
+   * @param value - What is typed.
+   */
+  async function typeInstead(value: string): Promise<void> {
+    await startAnswer();
+    await finishAnswer();
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value } });
+  }
+
+  /** Reads what the page says after a reload of the question that was being answered. */
+  function readStanding(): string | null {
+    return screen.getByText(/^The interview is still here\./).textContent;
+  }
+
+  /** Answers with some words, which are heard and not sent. */
+  async function sayOnly(): Promise<void> {
+    await startAnswer();
+    await say('I led it.', 2_000);
+  }
+
+  /** Says yes again after a reload. */
+  async function comeBack(): Promise<void> {
+    await press('Go on');
+    await agree();
+  }
+
+  it.each([
+    [
+      'the microphone was refused',
+      async () => {
+        refuseMicrophone();
+        await press('Start my answer');
+      },
+    ],
+    [
+      'the interview was to be stopped before any answer',
+      async () => {
+        refuseStep('reviewing');
+        await press('Stop the interview');
+      },
+    ],
+    ['nothing was said yet', () => startAnswer()],
+    [
+      'nothing had been heard at "Done"',
+      async () => {
+        await startAnswer();
+        await finishAnswer();
+      },
+    ],
+    [
+      'the connection was lost before a word was heard',
+      async () => {
+        await startAnswer();
+        for (let drops = 0; drops < 2; drops += 1) {
+          act(() => FakeSocket.made.at(-1)?.drop());
+          await pass();
+        }
+      },
+    ],
+    [
+      'an empty answer was saved and the step after that failed',
+      async () => {
+        await startAnswer();
+        await finishAnswer();
+        refuseStep('reviewing');
+        await press('Go on without an answer');
+      },
+    ],
+    ['an answer was typed and not sent', () => typeInstead('I led it.')],
+    [
+      'a typed answer could not be saved',
+      async () => {
+        await typeInstead('I led it.');
+        fake.instead['answers:save'] = () => Promise.reject(new Error('Server Error'));
+        await press('Go on to the review');
+      },
+    ],
+    [
+      'words had been lost by an earlier reload, and nothing was said since',
+      async () => {
+        await sayOnly();
+        await reload();
+        await comeBack();
+        await startAnswer();
+      },
+    ],
+    [
+      'only the question before it was answered',
+      async () => {
+        await sayOnly();
+        await finishAnswer();
+        await press('Next question');
+        refuseMicrophone();
+        await press('Start my answer');
+      },
+    ],
+  ])('says that no answer is saved, and of no words that are lost, when %s', async (_when, go) => {
+    await startInterview();
+    await go();
+    await reload();
+
+    expect(readStanding()).toBe(
+      'The interview is still here. No answer to this question is saved.',
+    );
+  });
+
+  it.each([
+    ['were just being said', sayOnly],
+    [
+      'could not be saved',
+      async () => {
+        await sayOnly();
+        fake.instead['answers:save'] = () => Promise.reject(new Error('Server Error'));
+        await finishAnswer();
+      },
+    ],
+    [
+      'were in hand when the interview could not be stopped',
+      async () => {
+        await sayOnly();
+        refuseStep('reviewing');
+        await stopInterview();
+      },
+    ],
+    [
+      'came before the connection was lost',
+      async () => {
+        await sayOnly();
+        for (let drops = 0; drops < 2; drops += 1) {
+          act(() => FakeSocket.made.at(-1)?.drop());
+          await pass();
+        }
+      },
+    ],
+    [
+      'were lost by an earlier reload, with no answer started since',
+      async () => {
+        await sayOnly();
+        await reload();
+        await comeBack();
+      },
+    ],
+  ])('says that words are lost that %s', async (_which, go) => {
+    await startInterview();
+    await go();
+    await reload();
+
+    expect(readStanding()).toBe(
+      'The interview is still here. What you had said to this question is lost.',
+    );
+  });
+
+  it('says of a typed answer that was saved before it that it is saved', async () => {
+    await startInterview();
+    await typeInstead('I led it.');
+    refuseStep('reviewing');
+    await press('Go on to the review');
+    await reload();
+
+    expect(readStanding()).toBe(
+      'The interview is still here. Your answer to this question is saved.',
+    );
+  });
+
+  it('says nothing of words that were lost in another interview of the tab', async () => {
+    await startInterview();
+    await sayOnly();
+    await backend().mutation(api.retention.end, {
+      secret: sessionStorage.getItem('momus.secret') ?? '',
+    });
+    await act(async () => void (await Promise.all([...fake.followers].map((ask) => ask()))));
+    await pass();
+    await press('Start again');
+    await agree();
+    await writeQuestions(REVIEW.asks);
+    await press('Start the interview');
+    refuseStep('reviewing');
+    await press('Stop the interview');
+    await reload();
+
+    expect(readStanding()).toBe(
+      'The interview is still here. No answer to this question is saved.',
+    );
+  });
+
+  it('finds no word of an answer in the storage of the tab, and nothing of it after the end', async () => {
+    await startInterview();
+    const before = { ...sessionStorage };
+    await sayOnly();
+    expect({ ...sessionStorage }).toEqual({ ...before, 'momus.spoken': 'yes' });
+    await stopInterview();
+
+    expect(readTitle()).toBe('Finished');
+    expect({ ...sessionStorage }).toEqual({ ...before, 'momus.finished': 'yes' });
+  });
 
   it('opens nothing for a person who refuses, who sees the sample and can come back', async () => {
     await startInterview();

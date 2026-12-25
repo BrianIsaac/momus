@@ -171,7 +171,9 @@ describe('SaveSummary', () => {
     expect(name).toBe('momus-summary.txt');
     expect(text).toMatch(/^A title\n/);
     expect(text).toMatch(new RegExp(`One\\.\n\nBody language\n- ${FACED}[^]*Two\\.\n$`));
-    expect(text).toContain('Counted on this device');
+    expect(text).toContain(
+      '\n- Counted on this device, by comparing where your head and eyes pointed with your three-second look at the camera.\n',
+    );
     expect(screen.getByRole('status').textContent).toBe(
       'Your browser has the file. It is called momus-summary.txt.',
     );
