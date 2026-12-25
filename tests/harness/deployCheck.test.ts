@@ -1,5 +1,13 @@
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -877,6 +885,7 @@ describe('docs/deploy.md', () => {
     const places = [
       'on no git host, and momus has no hosting account',
       '## 1. ',
+      'Make an account on a git host',
       'make a **public**',
       'git remote add origin ',
       'git push -u origin main',
@@ -888,14 +897,21 @@ describe('docs/deploy.md', () => {
     expect(places).toEqual([...places].sort((a, b) => a - b));
   });
 
-  it('keeps the address and the spending limit back before its first step, and sets the limit in part 6', () => {
+  it('keeps the address and the spending limit back before its first step, and in part 6 gives the order: deployment, check, limit, address', () => {
     const rule = /until the redaction work has been read and is on the production branch/gi;
     const places = [...said.matchAll(rule)].map(({ index }) => index);
 
     expect(places).toHaveLength(2);
     expect(places[0]).toBeLessThan(placeOf('## 1. '));
     expect(places[1]).toBeGreaterThan(placeOf('## 6. '));
-    expect(placeOf('Then set it on the production deployment')).toBeGreaterThan(places[1] ?? 0);
+    const order = [
+      'Wait for its deployment to succeed',
+      'Run the check of part 5',
+      'Set `DAILY_SPEND_CAP_CENTS` on the production deployment',
+      'Only then give the address to anybody',
+      '## 7. ',
+    ].map(placeOf);
+    expect([places[1] ?? 0, ...order]).toEqual([places[1] ?? 0, ...order].sort((a, b) => a - b));
     expect(commands.filter((command) => command.includes('DAILY_SPEND_CAP_CENTS'))).toEqual([]);
   });
 
@@ -916,6 +932,215 @@ describe('docs/deploy.md', () => {
 
     expect(commands.length).toBeGreaterThan(15);
     expect(after).toHaveLength(commands.length);
+  });
+
+  it('says at the head of each part in which folder it is done', () => {
+    const heads = said.split(/ ## (?=\d\. )/).slice(1);
+    const folders = heads.map(
+      (part) => /(?:^| )In (the folder that holds `main`|`momus-build`)/.exec(part)?.[1],
+    );
+
+    expect(folders).toEqual([
+      'the folder that holds `main`',
+      'the folder that holds `main`',
+      '`momus-build`',
+      undefined,
+      '`momus-build`',
+      'the folder that holds `main`',
+      'the folder that holds `main`',
+    ]);
+    expect(heads[3]).toContain('No folder is needed');
+  });
+
+  it.each([
+    ['an account on the git host', '## 1. ', 'Make an account on a git host'],
+    ['a password being refused', '## 1. ', 'GitHub refuses the password of your account'],
+    ['a token or a key', '## 1. ', 'personal access token'],
+    ['the network', '## 2. ', 'so it needs the network'],
+    ['which setting is written', '## 3. ', 'in place of `HEDRA_API_KEY`'],
+    ['an account with Hedra', '## 3. ', 'a Hedra account and its key'],
+    ['the parts before it', '## 4. ', 'the repository of part 1 and the deploy key of part 3'],
+    ['a deployment', '## 5. ', 'the deployments of parts 3 and 4'],
+    ['a word in capitals left in the check', '## 5. ', '`cannot be reached (ENOTFOUND)`'],
+    ['a word in capitals left in a curl line', '## 5. ', 'prints nothing at all'],
+  ])('says in its part what a step needs or does: %s', (_name, part, words) => {
+    const rest = said.slice(placeOf(part));
+
+    expect(rest.slice(0, rest.indexOf(' ## ', 1))).toContain(words);
+  });
+
+  it('says that a rollback leaves the backend, and that a later push publishes it behind the old page', () => {
+    expect(HOST.buildCommand).toMatch(/^pnpm exec convex deploy /);
+    placeOf('puts back the page alone and not the backend');
+    placeOf('publishes the backend, while the page stays the old one');
+    expect(said).not.toMatch(/do not go live/);
+    expect(placeOf('### Not proven')).toBeGreaterThan(placeOf("### Vercel's own rollback"));
+  });
+
+  describe('followed on a stand-in for the git host', () => {
+    let main: string;
+    let host: string;
+    let copy: string;
+
+    /**
+     * Runs a line of the guide.
+     *
+     * @param folder - Where.
+     * @param line - The line. The guide has to give it, with nothing but the words in capitals replaced.
+     * @param values - What to put in place of the words in capitals.
+     * @returns The exit code and all that was printed, with the folder it ended in as the last line.
+     */
+    function follow(
+      folder: string,
+      line: string,
+      values: Readonly<Record<string, string>> = {},
+    ): { status: number | null; output: string } {
+      expect(commands).toContain(line);
+      return run(
+        folder,
+        line.replace(/[A-Z]+(-[A-Z]+)+|\bCOMMIT\b/g, (word) => values[word] ?? word),
+      );
+    }
+
+    /** Runs any line, away from the settings of whoever runs the tests. */
+    function run(folder: string, line: string): { status: number | null; output: string } {
+      const { status, stdout, stderr } = spawnSync(
+        'bash',
+        ['-c', `${line}\nend=$?; pwd; exit $end`],
+        {
+          cwd: folder,
+          encoding: 'utf8',
+          env: {
+            PATH: process.env.PATH,
+            LC_ALL: 'C',
+            GIT_CONFIG_GLOBAL: '/dev/null',
+            GIT_CONFIG_NOSYSTEM: '1',
+            GIT_AUTHOR_NAME: 'made up',
+            GIT_AUTHOR_EMAIL: 'made-up@example.com',
+            GIT_COMMITTER_NAME: 'made up',
+            GIT_COMMITTER_EMAIL: 'made-up@example.com',
+          },
+        },
+      );
+      return { status, output: stdout + stderr };
+    }
+
+    /** Lists what the stand-in host holds of a file, as a visitor of the repository would see it. */
+    const hosted = (file: string): string => run(root, `git -C host.git show main:${file}`).output;
+
+    const PUSH = 'git push';
+    const REVERT = 'git revert --no-edit -m 1 COMMIT';
+    const BACK = 'cd "$(git remote get-url origin)"';
+
+    beforeEach(() => {
+      root = realpathSync(root);
+      main = join(root, 'main');
+      host = join(root, 'host.git');
+      copy = join(root, 'momus-build');
+      mkdirSync(main);
+      run(root, 'git init -q --bare -b main host.git');
+      run(main, 'git init -q -b main; echo good > page; git add .; git commit -qm "feat: first"');
+      expect(follow(main, 'git status --short --branch').output).toMatch(/^## main\n/);
+      follow(main, 'git remote add origin YOUR-REPOSITORY-ADDRESS', {
+        'YOUR-REPOSITORY-ADDRESS': host,
+      });
+      expect(follow(main, 'git push -u origin main').output).toMatch(
+        /\[new branch\] +main -> main/,
+      );
+      const made = follow(main, 'git clone . ../momus-build');
+      expect(made.output).toMatch(/Cloning into '\.\.\/momus-build'[\s\S]*done\./);
+      expect(follow(main, 'cd ../momus-build')).toMatchObject({ status: 0, output: `${copy}\n` });
+      // A change lands on main the way changes land there: as a merge.
+      run(main, 'git switch -qc change; echo bad > page; git commit -qam "feat: page"');
+      run(main, 'git switch -q main; git merge -q --no-ff -m "Merge the change" change');
+    });
+
+    it('goes back from the copy to the folder that holds main, and publishes and undoes a change there', () => {
+      expect(follow(copy, BACK)).toEqual({ status: 0, output: `${main}\n` });
+      expect(follow(main, 'git remote -v').output).toContain(host);
+      expect(follow(main, PUSH)).toMatchObject({
+        status: 0,
+        output: expect.stringMatching(/\w+\.\.\w+ +main -> main/),
+      });
+      expect(hosted('page')).toMatch(/^bad\n/);
+
+      const landed = follow(main, 'git log --first-parent --oneline -10').output;
+      const [, commit = ''] = /^(\w+) Merge the change\n/.exec(landed) ?? [];
+      expect(landed).toMatch(/^\w+ Merge the change\n\w+ feat: first\n/);
+      expect(follow(main, REVERT, { COMMIT: commit })).toMatchObject({
+        status: 0,
+        output: expect.stringMatching(/^\[main \w+\] Revert "Merge the change"/),
+      });
+      expect(follow(main, PUSH).status).toBe(0);
+      expect(hosted('page')).toMatch(/^good\n/);
+    });
+
+    it('undoes a change that is no merge with the same line', () => {
+      run(main, 'echo worse > page; git commit -qam "fix: page"');
+
+      expect(follow(main, REVERT, { COMMIT: 'HEAD' }).output).toContain('Revert "fix: page"');
+      expect(readFileSync(join(main, 'page'), 'utf8')).toBe('bad\n');
+    });
+
+    it('puts everything back when a later change stands in the way', () => {
+      run(main, 'echo later > page; git commit -qam "fix: page"');
+      placeOf('`CONFLICT`');
+
+      expect(follow(main, REVERT, { COMMIT: 'HEAD~1' }).output).toContain('CONFLICT');
+      expect(follow(main, 'git revert --abort')).toEqual({ status: 0, output: `${main}\n` });
+      expect(run(main, 'git status --porcelain').output).toBe(`${main}\n`);
+      expect(readFileSync(join(main, 'page'), 'utf8')).toBe('later\n');
+    });
+
+    it('says that a push from the copy is refused and reaches no host, as it is', () => {
+      placeOf('is refused, and nothing reaches the git host');
+      run(copy, 'echo undone > page; git commit -qam "fix: page"');
+
+      expect(follow(copy, PUSH)).toMatchObject({
+        status: 1,
+        output: expect.stringContaining('rejected]'),
+      });
+      expect(hosted('page')).toMatch(/^good\n/);
+      expect(readFileSync(join(main, 'page'), 'utf8')).toBe('bad\n');
+    });
+
+    it('leaves the copy as it was when main moves, and gives the lines that make a new one', () => {
+      placeOf('It does not follow `main`');
+      expect(readFileSync(join(copy, 'page'), 'utf8')).toBe('good\n');
+
+      expect(follow(main, 'rm -rf ../momus-build')).toEqual({ status: 0, output: `${main}\n` });
+      expect(follow(main, 'git clone . ../momus-build').status).toBe(0);
+      expect(readFileSync(join(copy, 'page'), 'utf8')).toBe('bad\n');
+    });
+
+    it.each([
+      ['git remote add origin YOUR-REPOSITORY-ADDRESS', 'error: remote origin already exists.'],
+      ['git clone . ../momus-build', 'already exists and is not an empty directory'],
+      [REVERT, "fatal: bad revision 'COMMIT'"],
+    ])('quotes what a second run, or a word in capitals left in, answers: %s', (line, answer) => {
+      placeOf(`\`${answer}\``);
+
+      const { status, output } = follow(main, line);
+      expect(output).toContain(answer);
+      expect(status).not.toBe(0);
+    });
+
+    it('puts an address right that was added with the words in capitals still in it', () => {
+      const answer = 'does not appear to be a git repository';
+      placeOf(`\`${answer}\``);
+      const line = 'git remote set-url origin YOUR-REPOSITORY-ADDRESS';
+
+      expect(follow(main, line).status).toBe(0);
+      expect(follow(main, 'git push -u origin main').output).toContain(answer);
+      follow(main, line, { 'YOUR-REPOSITORY-ADDRESS': host });
+      expect(follow(main, 'git push -u origin main').status).toBe(0);
+      expect(follow(main, PUSH).output).toContain('Everything up-to-date');
+      placeOf('`Everything up-to-date`');
+      expect(follow(main, 'git status --short --branch').output).toMatch(
+        /^## main\.\.\.origin\/main\n\//,
+      );
+      placeOf('`## main...origin/main`');
+    });
   });
 
   it('puts no value of a key on a command line, and prints none', () => {

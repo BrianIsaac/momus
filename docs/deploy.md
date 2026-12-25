@@ -5,16 +5,31 @@ every change to the production branch. This page says how to set that up, where 
 to check the result.
 
 **It starts from nothing.** The repository is on no git host, and momus has no hosting account. The
-repository and the Vercel account are made in part 1, and the Convex account in part 3.
+account on a git host, the repository and the Vercel account are made in part 1, and the Convex account in
+part 3.
 
 **Until the redaction work has been read and is on the production branch, give the page's address to
-nobody and leave `DAILY_SPEND_CAP_CENTS` unset.** Part 6 says what you see until then, and where the
-limit is set.
+nobody and leave `DAILY_SPEND_CAP_CENTS` unset.** Part 6 says what you see until then, and the order after
+it: the deployment, the check, the limit, and the address last.
 
 Each step is marked. **Run** means it was run on a copy of this repository with no key set. **Not run**
 means it needs an account or reaches a deployment: what you should see is then taken from the
 command's own source or from the documentation named beside it. The commands are for bash or zsh, one a
-line. Words in capitals, such as YOUR-PAGE, are yours to replace.
+line. Words in capitals, such as YOUR-PAGE, are yours to replace before you press Enter. A line with one left
+in does not do its work, and the step says how you can tell.
+
+## Which folder
+
+| Part | Where its commands are run |
+|---|---|
+| 1 | The folder that holds `main` |
+| 2 | It starts in the folder that holds `main`, and makes a copy beside it, `momus-build` |
+| 3 and 5 | `momus-build` |
+| 4 | Nowhere: it has no commands |
+| 6 and 7, and part 5 when they send you back to it | The folder that holds `main`, but for one line that says so |
+
+The copy is there to try the build. Nothing is pushed from it. A new terminal opens in neither folder, so go
+to the right one first.
 
 ## Where each setting goes
 
@@ -56,15 +71,16 @@ what needs a missing one then does not work.
 
 ## 1. The git host and the hosting account
 
-**Not run**, apart from the first two commands. These steps are yours, in this order.
+In the folder that holds `main`. **Not run**, apart from the first two commands and what git answers, which
+were run on a stand-in for the git host. These steps are yours, in this order.
 
-1. In the folder that holds `main`, look at what is about to be pushed.
+1. Look at what is about to be pushed.
 
    ```sh
    git status --short --branch
    ```
 
-   You should see `## main` and no line below it.
+   You should see `## main` and no line below it. After the first push it is `## main...origin/main`.
 
 2. Look for env files in all that `main` has ever held, because a push publishes the past as well.
 
@@ -74,14 +90,23 @@ what needs a missing one then does not work.
 
    You should see `.env.example` and nothing else.
 
-3. On a git host that Vercel can import from ([the list](https://vercel.com/docs/git)), make a **public**
-   repository in your own account, without a README, a licence or a `.gitignore`. You should see an empty
-   repository, marked public, and its address.
+3. Make an account on a git host that Vercel can import from ([the list](https://vercel.com/docs/git)), or
+   sign in to the one you have. You should see your own page there.
 
-4. Tell git that address. Use one with no password or token in it.
+4. In that account, make a **public** repository, without a README, a licence or a `.gitignore`. You should
+   see an empty repository, marked public, and its address.
+
+5. Tell git that address. Use one with no password or token in it.
 
    ```sh
    git remote add origin YOUR-REPOSITORY-ADDRESS
+   ```
+
+   You should see nothing, even with the words in capitals still in it. A second run answers
+   `error: remote origin already exists.` To put a wrong address right:
+
+   ```sh
+   git remote set-url origin YOUR-REPOSITORY-ADDRESS
    ```
 
    You should see nothing.
@@ -92,21 +117,33 @@ what needs a missing one then does not work.
 
    You should see the address twice, once for `fetch` and once for `push`.
 
-5. Push `main` for the first time. The host may ask you to sign in.
+6. Push `main` for the first time. The host asks who you are:
+
+   - With an address that starts with `https://`, git asks for a `Username` and a `Password`, unless a helper
+     on your machine answers for you. GitHub refuses the password of your account there. Paste a
+     [personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)
+     that may write the contents of this repository. Nothing is shown while you paste.
+   - With an address that starts with `git@`, it takes an SSH key that
+     [your account knows](https://docs.github.com/en/authentication/connecting-to-github-with-ssh), and no
+     password of the account.
 
    ```sh
    git push -u origin main
    ```
 
-   You should see `[new branch]` and `main -> main`. The page of the repository then shows the files.
+   You should see `[new branch]` and `main -> main`. The page of the repository then shows the files. If you
+   see `does not appear to be a git repository`, the address is wrong: go back to step 5. On a second run you
+   see `Everything up-to-date`.
 
-6. [Sign in to Vercel](https://vercel.com/login) with your account on that git host, or
+7. [Sign in to Vercel](https://vercel.com/login) with your account on that git host, or
    [make an account](https://vercel.com/signup) with it. You should see a dashboard with no project for
    momus.
 
 ## 2. Try the build on your own machine
 
-**Run**, apart from installing pnpm. It needs git, pnpm 9.15.0, and Node `^22.22.2 || ^24.15.0 || ^26.0.0`, as `package.json` says.
+In the folder that holds `main`, until the copy is made. **Run**, with the packages taken from a store on the
+machine instead of the network. It needs git, pnpm 9.15.0, and Node `^22.22.2 || ^24.15.0 || ^26.0.0`, as
+`package.json` says.
 
 ```sh
 node --version
@@ -119,25 +156,33 @@ git clone . ../momus-build
 ```
 
 You should see `Cloning into '../momus-build'` and `done.` This copy has no `.env.local`, so nothing below
-can read a key of yours.
+can read a key of yours. If you see `already exists and is not an empty directory`, an older copy is there:
+the end of part 7 removes it.
 
 ```sh
 cd ../momus-build
 ```
 
-You should see nothing. Stay in this folder for the rest of this page.
+You should see nothing. Stay in this folder for parts 3 to 5. Its `origin` is the folder it was copied from
+and not the git host.
 
 ```sh
 pnpm --version
 ```
 
-You should see `9.15.0`. If the command is not found, `npm install --global pnpm@9.15.0` installs it.
+You should see `9.15.0`. If the command is not found, install it:
+
+```sh
+npm install --global pnpm@9.15.0
+```
+
+You should see `added 1 package`.
 
 ```sh
 pnpm install --frozen-lockfile
 ```
 
-You should see `Done in` and a time as the last line.
+You should see `Done in` and a time as the last line. This fetches the packages, so it needs the network.
 
 ```sh
 pnpm check
@@ -169,13 +214,13 @@ is printed, nothing has been built.
 
 ## 3. The backend, on Convex
 
-**Not run.**
+**Not run.** The steps are done in the browser. In `momus-build`, only the commands below them.
 
 1. Sign in to the [Convex dashboard](https://dashboard.convex.dev), or make an account there, and make a
    project. You should see the project and its deployments.
 2. Open its production deployment, and make one if there is none. You should see `Production` beside its
-   name. Its address ends in `.convex.cloud`: that is YOUR-BACKEND in part 5. The name in front of that
-   ending is YOUR-DEPLOYMENT below.
+   name. Its address ends in `.convex.cloud`: without its `https://`, that is YOUR-BACKEND in part 5. The first
+   part of it, up to the first dot, is YOUR-DEPLOYMENT below.
 3. In the settings of that deployment, under Environment Variables, add the settings that the table gives
    to Convex and that you have. Leave `DAILY_SPEND_CAP_CENTS` out. You should see each name in the list.
 4. In the same settings, under General, make a **production deploy key** that may deploy
@@ -193,20 +238,23 @@ pnpm exec convex login
 You should see your browser open, and after you agree `Saved credentials to` and the path of a file in
 your home folder.
 
-Then, for each setting, take its value without showing it. Paste it and press Enter:
+Then, for each setting, do the next three lines. First take its value without showing it. Paste it and press
+Enter:
 
 ```sh
 read -rs VALUE
 ```
 
-You should see nothing, not even what you paste.
+You should see nothing, not even what you paste. Now put the name of the setting in place of `HEDRA_API_KEY`:
+as it stands, the line writes what you pasted over the key of Hedra.
 
 ```sh
 printf '%s' "$VALUE" | pnpm exec convex env set HEDRA_API_KEY --deployment YOUR-DEPLOYMENT
 ```
 
-You should see `Successfully set HEDRA_API_KEY` and the name of the production deployment. Without the
-part before the bar, `convex env set` asks for the value and shows it while you type.
+You should see `Successfully set`, the name of the setting and the name of the production deployment. With
+YOUR-DEPLOYMENT still in it you do not see that, and nothing is set on that deployment. Without the part
+before the bar, `convex env set` asks for the value and shows it while you type.
 
 ```sh
 unset VALUE
@@ -218,11 +266,12 @@ You should see nothing. When all are set, look at the names:
 pnpm exec convex env list --names-only --deployment YOUR-DEPLOYMENT
 ```
 
-You should see the name of each setting and no value. Without `--names-only` it prints the values too.
+You should see the name of each setting and no value, but not with YOUR-DEPLOYMENT still in the line. Without
+`--names-only` it prints the values too.
 
 **The voices of your Hedra key**, for `HEDRA_VOICE_ID`
-([documentation](https://www.hedra.com/docs/pages/developer/v3/generate-audio.md)). Paste the key and
-press Enter:
+([documentation](https://www.hedra.com/docs/pages/developer/v3/generate-audio.md)). This needs a Hedra
+account and its key. Paste the key and press Enter:
 
 ```sh
 read -rs VALUE
@@ -244,7 +293,8 @@ You should see nothing.
 
 ## 4. The page, on Vercel
 
-**Not run.**
+**Not run.** No folder is needed: all of it is done in the browser. It needs the repository of part 1 and the
+deploy key of part 3.
 
 1. [Import the repository](https://vercel.com/new) of part 1 as a new project. If it is not in the list,
    let Vercel see it on the git host. You should see a form for the new project, with Vite as its
@@ -254,9 +304,9 @@ You should see nothing.
    `VITE_SENTRY_DSN`, if you have one, for Production. You should see those names and no other.
 3. Deploy. You should see the log of the build, with the build command in it, and at its end that the
    deployment is ready.
-4. In the project's settings, open Domains. You should see one address for production: that is YOUR-PAGE in
-   part 5. The other addresses, one for each deployment, ask for a Vercel sign-in unless you change that
-   ([documentation](https://vercel.com/docs/deployment-protection)).
+4. In the project's settings, open Domains. You should see one address for production: without an
+   `https://`, that is YOUR-PAGE in part 5. The other addresses, one for each deployment, ask for a Vercel
+   sign-in unless you change that ([documentation](https://vercel.com/docs/deployment-protection)).
 5. Under the project's Environment Variables, allow access to the system environment variables, so that a
    report names its release
    ([documentation](https://vercel.com/docs/environment-variables/system-environment-variables)). You
@@ -275,28 +325,32 @@ Preview the production key.
 
 ## 5. Check it
 
-**Not run** on live addresses, **run** against stand-ins on one machine. It needs the folder and the Node
-of part 2, and no account or key:
+In `momus-build` the first time. When part 6 or 7 sends you back here, stay in the folder that holds `main`,
+because the check compares the page with the files beside it. **Not run** on live addresses, **run** against
+stand-ins on one machine. It needs the deployments of parts 3 and 4 and the Node of part 2. It needs no
+packages, no account and no key:
 
 ```sh
 node harness/deployCheck.ts https://YOUR-PAGE https://YOUR-BACKEND
 ```
 
 You should see four lines that start with `ok`, then `PASSED`. A line that starts with `WRONG` says what is
-wrong, and the last line is then `FAILED`.
+wrong, and the last line is then `FAILED`. With YOUR-PAGE or YOUR-BACKEND still in the line, it says
+`cannot be reached (ENOTFOUND)`.
 
 - **What it tells**: whether the page loads, and the code and styles that its first file names, each read
   to its end; whether the backend is ready; whether the page was built for that backend and carries the
   policy of `shared/policy/`; and whether the host sends the headers of `vercel.json`.
 - **What it asks for**: the files that the page's first file names as code or styles, and no others. The
   face engine, its model and any code that is loaded later are not asked for. It reads the code and does
-  not run it.
+  not run it: code that the host itself cut short, and sends uncompressed as if it were all, can pass.
 - **What to compare yourself**: it prints the host that the page reports its failures to. Any address under
   `sentry.io` passes, another project's too, so compare that host with the one in your `VITE_SENTRY_DSN`.
 - It gives up after 20 seconds in all, reads no key and sends none. After a failure the shell may add
   "Killed": that is how the command ends when a host name is still being looked up.
 
-Three things it does not look at. **Not run.** The large files of the face engine come compressed:
+Three things it does not look at. **Not run.** With YOUR-PAGE still in it, each of these lines prints
+nothing at all. The large files of the face engine come compressed:
 
 ```sh
 curl -s -o /dev/null -D - -H 'Accept-Encoding: br, gzip' https://YOUR-PAGE/mediapipe/vision_wasm_internal.wasm
@@ -310,7 +364,7 @@ A browser can keep them. Send back that etag, with its quotation marks:
 curl -s -o /dev/null -D - -H 'If-None-Match: THE-ETAG' https://YOUR-PAGE/mediapipe/vision_wasm_internal.wasm
 ```
 
-You should see `304` in the first line.
+You should see `304` in the first line. With THE-ETAG still in it you should see `200`.
 
 An address that is no file gives the page:
 
@@ -322,10 +376,36 @@ You should see `200` in the first line, and `text/html` for `content-type`.
 
 ## 6. The spending limit, and who may have the address
 
+In the folder that holds `main`. **Not run**, apart from the two commands. If you are still in `momus-build`,
+this takes you back to the folder it was copied from:
+
+```sh
+cd "$(git remote get-url origin)"
+```
+
+You should see nothing. If it says that there is no such file or directory, you were not in `momus-build`.
+Then ask where you are:
+
+```sh
+git remote -v
+```
+
+You should see the address of the repository on the git host. If it is a folder of your own machine, you are
+still in `momus-build`.
+
 **Give the page's address to nobody, and leave `DAILY_SPEND_CAP_CENTS` unset, until the redaction work has
-been read and is on the production branch.** Then set it on the production deployment in the Convex
-dashboard, where the other settings are: an amount in US cents for one day in UTC, such as `12.5`, without
-a sign. It counts from the next call, with no new deployment.
+been read and is on the production branch.** Then, in this order:
+
+1. Push it as part 7 says. Wait for its deployment to succeed. On the branch is not yet live: after a failed
+   build the old code still answers, and the limit would open paid calls to it. On Vercel, under Deployments,
+   you should see the deployment of the newest commit of `main`, ready and marked as current.
+2. Run the check of part 5, in this folder. You should see `PASSED`.
+3. Set `DAILY_SPEND_CAP_CENTS` on the production deployment in the Convex dashboard, where the other settings
+   are: an amount in US cents for one day in UTC, such as `12.5`, without a sign. You should see its name in
+   the list. It counts from the next call, with no new deployment.
+4. Only then give the address to anybody.
+
+Until then:
 
 - **While it is unset, every paid call is refused.** The page opens, and consent can be given. On the
   set-up screen, "Write my questions" with a link to a job post then answers
@@ -338,13 +418,112 @@ a sign. It counts from the next call, with no new deployment.
 
 ## 7. Do it again, or undo it
 
-Push to the production branch, and Vercel publishes the backend and the page again. Part 5 checks the
-result. A changed setting on Convex counts from the next call. A changed setting on Vercel needs a new
-deployment.
+In the folder that holds `main`, the one you pushed from in part 1. Not in `momus-build`: a push from there
+is refused, and nothing reaches the git host. The first two commands of part 6 take you to the right folder
+and show that you are in it. **Not run** on a git host or on Vercel. The git commands were **run** on a
+stand-in for the git host.
 
-To undo a change, revert it on the production branch and push. Vercel's own rollback puts back the page
-alone and not the backend, and later pushes do not go live until it is undone
-([documentation](https://vercel.com/docs/instant-rollback)).
+### Publish a change
+
+Once the change is on `main`:
+
+```sh
+git push
+```
+
+You should see two short names with `..` between them, and `main -> main`. `Everything up-to-date` means that
+there was nothing new to push.
+
+Vercel then runs the build command, which publishes the backend and the page. On Vercel, under Deployments,
+you should see a new deployment, and at the end that it is ready. Then run the check of part 5, in this
+folder. You should see `PASSED`.
+
+A changed setting on Convex counts from the next call. A changed setting on Vercel needs a new deployment.
+
+### Undo a change
+
+1. Find the change.
+
+   ```sh
+   git log --first-parent --oneline -10
+   ```
+
+   You should see the last ten changes of `main`, the newest first. The short name in front of each is COMMIT
+   in the next line.
+
+2. Undo it on `main`. `-m 1` is there for a change that came as a merge, and does nothing to any other.
+
+   ```sh
+   git revert --no-edit -m 1 COMMIT
+   ```
+
+   You should see `[main`, a new short name, and `Revert` with the title of the change. With the word in
+   capitals still in it you see `fatal: bad revision 'COMMIT'`. If you see `CONFLICT`, a later change stands in
+   the way, and this puts everything back:
+
+   ```sh
+   git revert --abort
+   ```
+
+   You should see nothing. Undo the later change first, and then this one.
+
+3. Publish it.
+
+   ```sh
+   git push
+   ```
+
+   You should see `main -> main`.
+
+4. On Vercel, under Deployments, look for the new deployment. You should see the build command in its log, and
+   at the end that it is ready. If there is no new deployment, the backend has not been put back: redeploy the
+   deployment that is marked as current
+   ([documentation](https://vercel.com/docs/deployments/managing-deployments#redeploy-a-project)), and you
+   should see the build command in the log of that one.
+
+5. Run the check of part 5, in this folder. You should see `PASSED`.
+
+### Vercel's own rollback
+
+It puts back the page alone and not the backend. Until it is undone, a new push does not replace the page that
+was put back ([documentation](https://vercel.com/docs/instant-rollback)). But the build command of
+`vercel.json` publishes the backend. So a later push that Vercel builds publishes the backend, while the page
+stays the old one.
+
+Undo a change by the steps above instead. If you have rolled back already, take those steps, and then undo the
+rollback as well: in the project's overview, choose Manage on the production deployment, pick the newest
+deployment and confirm. You should see the newest deployment as the one in production.
+
+### Not proven
+
+Neither of these was seen on a live project:
+
+- that Vercel goes on building what is pushed after a rollback;
+- that Vercel builds the push that undoes a change. Its documentation says that the deployment before it is
+  made available at once
+  ([documentation](https://vercel.com/docs/git/vercel-for-github#updating-the-production-domain)), and not
+  whether the build command runs.
+
+One command shows both, in `momus-build` with its packages installed and `pnpm exec convex login` done. Run it
+after pushing a change that adds a function to the backend or takes one away:
+
+```sh
+pnpm exec convex function-spec --deployment YOUR-DEPLOYMENT
+```
+
+You should see the functions of the live backend, but not with YOUR-DEPLOYMENT still in the line. If the
+change shows there, the push published the backend.
+
+### The copy, once `main` has moved
+
+`momus-build` stays as it was made. It does not follow `main`, so a build in it is a build of the old page, and
+the check run from it can say `WRONG` of a good page. From the folder that holds `main`, delete it:
+
+```sh
+rm -rf ../momus-build
+```
+
+You should see nothing. Nothing is lost: part 2 makes it again when you need it.
 
 ## What `vercel.json` says, and why
 
