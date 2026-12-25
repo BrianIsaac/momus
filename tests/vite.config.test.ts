@@ -91,6 +91,7 @@ describe('the built page', () => {
     expect(names).toEqual([
       'bench/camera.html',
       'bench/failure.html',
+      'bench/feedback.html',
       'bench/transcription.html',
       'index.html',
     ]);

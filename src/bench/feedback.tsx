@@ -5,7 +5,6 @@ import { createRoot } from 'react-dom/client';
 import { api } from '../../convex/_generated/api';
 import { type Feedback as Review, parseFeedback } from '../../shared/feedback/parse';
 import { redact } from '../../shared/redact/redact';
-import { type Answer, ANSWERS, RECORDED } from '../../tests/fixtures/feedback/load';
 import { type PageEnv, readConvexUrl } from '../config';
 import { BetterAnswer } from '../review/BetterAnswer';
 import { Feedback } from '../review/Feedback';
@@ -15,6 +14,30 @@ import '../styles.css';
 
 /** A review has to be on the screen this soon after it is asked for. */
 const SOON_MS = 5000;
+
+/** An answer that can be reviewed. */
+interface Answer {
+  readonly name: string;
+  readonly question: string;
+  readonly transcript: string;
+}
+
+/** A reply on an answer, with who wrote it. */
+interface Recording extends Answer {
+  readonly made: string;
+  readonly notes: string;
+  /** The text of the reply. */
+  readonly reply: string;
+}
+
+/**
+ * What can be tried. `bench/feedback.html` hands it over from `tests/fixtures/`, because the code in
+ * `src/` imports nothing from there.
+ */
+export interface Fixtures {
+  readonly answers: readonly Answer[];
+  readonly recordings: readonly Recording[];
+}
 
 /** What came of asking for a review. */
 interface Outcome {
@@ -32,12 +55,19 @@ interface Outcome {
  * The bench page of the review: a recorded reply read in the page, or a labelled answer sent to the
  * model.
  *
+ * @param props.fixtures - The labelled answers and the recorded replies.
  * @param props.problem - Why no backend can be asked, or null when one can. Recorded replies need none.
  */
-export function FeedbackBench({ problem }: { problem: string | null }): ReactElement {
+export function FeedbackBench({
+  fixtures: { answers, recordings },
+  problem,
+}: {
+  fixtures: Fixtures;
+  problem: string | null;
+}): ReactElement {
   const [isAsked, setIsAsked] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const [name, setName] = useState(RECORDED[0]?.name ?? '');
+  const [name, setName] = useState(recordings[0]?.name ?? '');
 
   if (isAsked) {
     const goBack = (): void => setIsAsked(false);
@@ -45,7 +75,7 @@ export function FeedbackBench({ problem }: { problem: string | null }): ReactEle
   }
 
   const showRecorded = (): void => {
-    const recording = RECORDED.find((one) => one.name === name);
+    const recording = recordings.find((one) => one.name === name);
     if (recording) {
       const { transcript, notes, reply, made } = recording;
       const askedAt = performance.now();
@@ -59,14 +89,14 @@ export function FeedbackBench({ problem }: { problem: string | null }): ReactEle
   return (
     <main className="page">
       <h1>Feedback</h1>
-      <Choice label="A recorded reply" names={RECORDED} value={name} onChange={setName} />
+      <Choice label="A recorded reply" names={recordings} value={name} onChange={setName} />
       <div className="actions">
         <button type="button" onClick={showRecorded}>
           Show the review
         </button>
       </div>
       {problem === null ? (
-        <LiveReview onNoYes={() => setIsAsked(true)} onOutcome={setOutcome} />
+        <LiveReview answers={answers} onNoYes={() => setIsAsked(true)} onOutcome={setOutcome} />
       ) : (
         <p className="notice">No answer can be sent to the model. {problem}</p>
       )}
@@ -114,13 +144,16 @@ function Choice({
  * Sends a labelled answer to the model, in a session of its own that is deleted afterwards. The
  * backend has a placeholder for the question, and no notes.
  *
+ * @param props.answers - The labelled answers.
  * @param props.onNoYes - Told in place of starting a session when there is no yes to the microphone.
  * @param props.onOutcome - Told the review, or why there is none.
  */
 function LiveReview({
+  answers,
   onNoYes,
   onOutcome,
 }: {
+  answers: readonly Answer[];
   onNoYes: () => void;
   onOutcome: (outcome: Outcome) => void;
 }): ReactElement {
@@ -130,12 +163,12 @@ function LiveReview({
   const saveAnswer = useMutation(api.answers.save);
   const writeFeedback = useAction(api.feedback.write);
   const endSession = useMutation(api.retention.end);
-  const [name, setName] = useState(ANSWERS[0]?.name ?? '');
+  const [name, setName] = useState(answers[0]?.name ?? '');
   const [isBusy, setIsBusy] = useState(false);
 
   const send = async (): Promise<void> => {
     const { microphone } = readConsent();
-    const answer = ANSWERS.find((one) => one.name === name);
+    const answer = answers.find((one) => one.name === name);
     if (!microphone || !answer) {
       onNoYes();
       return;
@@ -172,7 +205,7 @@ function LiveReview({
 
   return (
     <>
-      <Choice label="A labelled answer" names={ANSWERS} value={name} onChange={setName} />
+      <Choice label="A labelled answer" names={answers} value={name} onChange={setName} />
       <div className="actions">
         <button type="button" disabled={isBusy} onClick={send}>
           Send it to the model
@@ -246,28 +279,39 @@ function readReply(
  *
  * @param container - The element to draw in.
  * @param env - The settings the page was built with.
+ * @param fixtures - What can be tried.
  */
-export function drawBench(container: HTMLElement, env: PageEnv): void {
+export function drawBench(container: HTMLElement, env: PageEnv, fixtures: Fixtures): void {
   const root = createRoot(container);
   try {
     const client = new ConvexReactClient(readConvexUrl(env));
     root.render(
       <StrictMode>
         <ConvexProvider client={client}>
-          <FeedbackBench problem={null} />
+          <FeedbackBench fixtures={fixtures} problem={null} />
         </ConvexProvider>
       </StrictMode>,
     );
   } catch (error) {
     root.render(
       <StrictMode>
-        <FeedbackBench problem={error instanceof Error ? error.message : String(error)} />
+        <FeedbackBench
+          fixtures={fixtures}
+          problem={error instanceof Error ? error.message : String(error)}
+        />
       </StrictMode>,
     );
   }
 }
 
-const container = document.getElementById('root');
-if (container) {
-  drawBench(container, import.meta.env);
+/**
+ * Draws the bench page in the page it is loaded by.
+ *
+ * @param fixtures - What can be tried.
+ */
+export function startBench(fixtures: Fixtures): void {
+  const container = document.getElementById('root');
+  if (container) {
+    drawBench(container, import.meta.env, fixtures);
+  }
 }

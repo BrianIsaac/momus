@@ -8,6 +8,11 @@
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/bench/feedback.tsx"></script>
+    <script type="module">
+      import { startBench } from '/src/bench/feedback.tsx';
+      import { ANSWERS, RECORDED } from '/tests/fixtures/feedback/load.ts';
+
+      startBench({ answers: ANSWERS, recordings: RECORDED });
+    </script>
   </body>
 </html>

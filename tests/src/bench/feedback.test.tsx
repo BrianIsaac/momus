@@ -4,7 +4,7 @@ import { getFunctionName } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseFeedback } from '../../../shared/feedback/parse';
-import { drawBench, FeedbackBench } from '../../../src/bench/feedback';
+import { drawBench, FeedbackBench, startBench } from '../../../src/bench/feedback';
 import { withdrawConsent } from '../../../src/session/consent';
 import { ANSWERS, RECORDED, recorded } from '../../fixtures/feedback/load';
 
@@ -14,6 +14,7 @@ vi.mock('convex/react', async (importOriginal) => ({
   useMutation: vi.fn(),
 }));
 
+const FIXTURES = { answers: ANSWERS, recordings: RECORDED };
 const HONEST = recorded('03-no-result');
 /** What was asked of the backend, by name, in order. */
 let asked: [string, unknown][];
@@ -75,7 +76,7 @@ describe('the bench page of the review', () => {
   it.each(RECORDED.filter(({ shown }) => shown !== null))(
     'shows of the recorded reply $name what may be shown, with nothing asked of a backend',
     async ({ name, shown, planted }) => {
-      render(<FeedbackBench problem="There is no address." />);
+      render(<FeedbackBench fixtures={FIXTURES} problem="There is no address." />);
       choose('A recorded reply', name);
       await press('Show the review');
 
@@ -92,7 +93,7 @@ describe('the bench page of the review', () => {
   );
 
   it('says that a recorded reply cannot be read', async () => {
-    render(<FeedbackBench problem="There is no address." />);
+    render(<FeedbackBench fixtures={FIXTURES} problem="There is no address." />);
     choose('A recorded reply', 'refused-01-no-json');
     await press('Show the review');
 
@@ -102,7 +103,7 @@ describe('the bench page of the review', () => {
   });
 
   it('asks for consent before it starts a session', async () => {
-    render(<FeedbackBench problem={null} />);
+    render(<FeedbackBench fixtures={FIXTURES} problem={null} />);
     await press('Send it to the model');
 
     expect(screen.getByRole('heading', { name: 'Before you start' })).toBeDefined();
@@ -113,7 +114,7 @@ describe('the bench page of the review', () => {
   });
 
   it('sends a labelled answer in a session of its own, shows the review and how long it took', async () => {
-    render(<FeedbackBench problem={null} />);
+    render(<FeedbackBench fixtures={FIXTURES} problem={null} />);
     await press('Send it to the model');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Microphone' }));
     await press('Agree and continue');
@@ -147,7 +148,7 @@ describe('the bench page of the review', () => {
     replies['feedback:write'] = async () => {
       throw new ConvexError('hedra_feedback has no price, so it cannot be called.');
     };
-    render(<FeedbackBench problem={null} />);
+    render(<FeedbackBench fixtures={FIXTURES} problem={null} />);
     await press('Send it to the model');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Microphone' }));
     await press('Agree and continue');
@@ -166,11 +167,23 @@ describe('the bench page of the review', () => {
 
 it('is drawn with a backend, or says which setting is missing and still shows recorded replies', async () => {
   const container = document.createElement('div');
-  await act(async () => drawBench(container, {}));
+  await act(async () => drawBench(container, {}, FIXTURES));
   expect(container.textContent).toContain('No answer can be sent to the model. VITE_CONVEX_URL');
   expect(container.querySelectorAll('select')).toHaveLength(1);
 
   const other = document.createElement('div');
-  await act(async () => drawBench(other, { VITE_CONVEX_URL: 'https://example.convex.cloud' }));
+  await act(async () =>
+    drawBench(other, { VITE_CONVEX_URL: 'https://example.convex.cloud' }, FIXTURES),
+  );
   expect(other.querySelectorAll('select')).toHaveLength(2);
+});
+
+it('is drawn in the page that hands it its fixtures, and nowhere without a place for it', async () => {
+  await act(async () => startBench(FIXTURES));
+  expect(document.querySelector('h1')).toBeNull();
+
+  document.body.innerHTML = '<div id="root"></div>';
+  await act(async () => startBench(FIXTURES));
+  expect(document.querySelector('h1')?.textContent).toBe('Feedback');
+  document.body.innerHTML = '';
 });
