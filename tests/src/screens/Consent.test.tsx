@@ -66,13 +66,15 @@ function readScreen(): string[] {
  * Draws the screen, without a backend above it.
  *
  * @param props.busy - Whether the session is being started.
- * @returns What it calls, and its controls.
+ * @returns What it calls, its controls, and `start`, which draws it again as it is while the
+ *   session is being started.
  */
 function draw({ busy = false }: { busy?: boolean } = {}) {
   const onAgree = vi.fn();
   const onRefuse = vi.fn();
-  render(<Consent busy={busy} onAgree={onAgree} onRefuse={onRefuse} />);
+  const { rerender } = render(<Consent busy={busy} onAgree={onAgree} onRefuse={onRefuse} />);
   return {
+    start: () => rerender(<Consent busy onAgree={onAgree} onRefuse={onRefuse} />),
     onAgree,
     onRefuse,
     microphone: screen.getByRole<HTMLInputElement>('checkbox', { name: 'Microphone' }),
@@ -153,6 +155,58 @@ describe('the approved sentences of the consent screen', () => {
     expect(readScreen().filter((text) => text !== AGE_LINE)).toEqual(
       APPROVED.toSpliced(hint + 1, 0, NOT_TICKED),
     );
+  });
+});
+
+/** All that it says when it opens, the age line in its place. */
+const OPENING = APPROVED.toSpliced(1, 0, AGE_LINE);
+
+/** All that it says once somebody has agreed without the microphone and not ticked it since. */
+const ASKED = OPENING.toSpliced(
+  OPENING.indexOf('Needed for the interview, to hear your answers.') + 1,
+  0,
+  NOT_TICKED,
+);
+
+describe.each<[string, ('microphone' | 'camera')[], string[]]>([
+  ['neither box ticked', [], ASKED],
+  ['the microphone ticked', ['microphone'], OPENING],
+  ['the camera ticked', ['camera'], ASKED],
+  ['both boxes ticked', ['microphone', 'camera'], OPENING],
+])('all that the consent screen says with %s', (_ticked, boxes, onceAsked) => {
+  it('is what it says when it opens', () => {
+    const drawn = draw();
+    for (const box of boxes) fireEvent.click(drawn[box]);
+
+    expect(boxes.filter((box) => drawn[box].checked)).toEqual(boxes);
+    expect(readScreen()).toEqual(OPENING);
+  });
+
+  it('is the same while a session is starting', () => {
+    const drawn = draw();
+    for (const box of boxes) fireEvent.click(drawn[box]);
+    drawn.start();
+
+    expect(drawn.agree).toHaveProperty('disabled', true);
+    expect(readScreen()).toEqual(OPENING);
+  });
+
+  it('has one sentence more only if the microphone was asked for and is not ticked', () => {
+    const drawn = draw();
+    fireEvent.click(drawn.agree);
+    for (const box of boxes) fireEvent.click(drawn[box]);
+
+    expect(readScreen()).toEqual(onceAsked);
+  });
+
+  it('is the same while a session is starting after the microphone was asked for', () => {
+    const drawn = draw();
+    fireEvent.click(drawn.agree);
+    for (const box of boxes) fireEvent.click(drawn[box]);
+    drawn.start();
+
+    expect(drawn.agree).toHaveProperty('disabled', true);
+    expect(readScreen()).toEqual(onceAsked);
   });
 });
 
