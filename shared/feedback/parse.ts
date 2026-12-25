@@ -230,7 +230,7 @@ function readAnswer(items: Reply['betterAnswer'], sources: Sources): GroundedSen
       source === 'gap' ? groundGap(line, sources) : groundSentence(line, source, sources);
     const said = `${sources.answer.text} ${sources.notes.text}`.toLowerCase();
     const isTheirs = findJudgements(sentence?.text ?? '').every((word) => said.includes(word));
-    if (sentence && isTheirs && !kept.has(sentence.text)) {
+    if (sentence && isTheirs) {
       kept.set(sentence.text, sentence);
     }
   }
