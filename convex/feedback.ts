@@ -134,14 +134,13 @@ const UNSEEN = /(?:[\p{Cf}\p{Default_Ignorable_Code_Point}]|(?![\s\u0085])\p{Cc}
 /** Where one parts a word from a number or from a name after it, and not before the "@" of an address. */
 const PARTING =
   /\u200b(?:(?<=\p{L}\u200b)(?=[\d(])|(?<=\d\u200b)(?=\p{L})|(?<=\p{Ll}\u200b)(?=\p{Lu}))(?!\S*@)/gu;
-/** What an earlier redaction left of an address that such a character cut in two. */
-const CUT_ADDRESS = /[^\s@]{1,64}@[^\s@]{0,255}\[contact\]/g;
 
 /**
  * Makes a text fit to send. Characters that are not drawn go, because inside a number or an address
  * they hide it from the redaction, and a blank of any width becomes a plain space for the same reason.
  * Where such a character parts a number or a name from the word beside it, the text is redacted once
- * before that goes. An address that was cut by an earlier redaction goes whole.
+ * before that goes. Held by `holds no part of %j`: keeping an answer or notes with such a character in
+ * a number or an address leaves `[contact]` in the place of the whole of it.
  *
  * @param text - What was kept.
  */
@@ -149,7 +148,7 @@ function clean(text: string): RedactedText {
   const marked = text.replace(/[\p{Zs}\u2800]/gu, ' ').replace(UNSEEN, '\u200b');
   const parted = marked.replace(PARTING, '\u2060').replaceAll('\u200b', '');
   const whole = toRedacted(parted).replaceAll('\u2060', '');
-  return toRedacted(whole.replace(CUT_ADDRESS, '[contact]').trim());
+  return toRedacted(whole.trim());
 }
 
 /**
