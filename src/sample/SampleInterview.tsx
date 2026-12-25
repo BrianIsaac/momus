@@ -108,9 +108,9 @@ function Answer({
       <details>
         <summary>What is prepared here, and what is not</summary>
         <p>
-          The person, the job post, the notes, the question, the answer and the review were written
-          by hand. In a real interview a model reads the answer to find what has been said. Here a
-          person marked that beforehand.
+          The person, the job post, the notes, the question, the answer, the comments and the better
+          answer were written by hand. In a real interview a model reads the answer to find what has
+          been said. Here a person marked that beforehand.
         </p>
         <p>
           The nudge is not prepared. The rules that choose it and its moment are those of a real
