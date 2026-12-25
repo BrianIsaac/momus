@@ -27,6 +27,7 @@ function answerTo(question: number): KeptAnswer {
     delivery: null,
     feedback: null,
     isTimeUp: false,
+    isSaved: true,
   };
 }
 

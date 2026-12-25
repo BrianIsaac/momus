@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import { createElement } from 'react';
+import { afterEach, describe, expect, it } from 'vitest';
 import { measureDelivery } from '../../../shared/delivery/measure';
 import { buildReport, writeAnswer } from '../../../src/report/buildReport';
+import { BetterAnswer } from '../../../src/review/BetterAnswer';
 
 const WORDS = 'I led it and maybe it helped.'
   .split(' ')
@@ -25,6 +28,8 @@ const ANSWER = {
   },
 };
 
+afterEach(cleanup);
+
 describe('writeAnswer', () => {
   it('writes the question, the words, the review and what could be heard', () => {
     expect(writeAnswer(ANSWER)).toBe(`Question 2: What have you built?
@@ -42,8 +47,8 @@ A better answer
 - I led it. (from your answer)
 - It ran in two towns. (from your notes)
 - It ended with [what was the result?]. (missing, for you to add)
-- momus left out part of it.
-momus can miss things that are not true, so read this and change them.
+momus left out part of it.
+After each sentence is the source it is meant to come from. momus looked there for its numbers, dates and capitalised names. It can miss some, and it checks nothing else, so read this and change what is not true.
 
 Delivery
 - Pace: 7 words in 2.7 seconds of speaking, which is 156 words a minute.
@@ -64,7 +69,33 @@ Review
 There is no review of this answer.
 
 Delivery
-The timings of this answer were lost when the page was loaded again.`);
+There are no words of this answer, so there are no timings.`);
+  });
+
+  it('says that the timings were lost of an answer that has words and no measures', () => {
+    expect(writeAnswer({ ...ANSWER, delivery: null })).toMatch(
+      /\n\nDelivery\nAny timings of this answer were lost when the page was loaded again\.$/,
+    );
+    expect(writeAnswer(ANSWER)).not.toContain('loaded again');
+  });
+
+  it('says of a better answer what its screen says, but for where the source stands', () => {
+    const { betterAnswer } = ANSWER.feedback;
+    render(createElement(BetterAnswer, { sentences: betterAnswer }));
+    const onScreen = screen.getByText(/^Under each sentence is the source/).textContent ?? '';
+
+    expect(writeAnswer(ANSWER)).toContain(
+      `\n${onScreen.replace('Under each sentence', 'After each sentence')}\n`,
+    );
+  });
+
+  it('names no source for a better answer that is a note alone', () => {
+    const betterAnswer = [{ text: 'momus left out part of it.', source: 'gap' as const }];
+
+    const text = writeAnswer({ ...ANSWER, feedback: { comments: [], betterAnswer } });
+
+    expect(text).toContain('A better answer\nmomus could not build one from what you said.');
+    expect(text).not.toContain('After each sentence');
   });
 
   it('says so when the review holds no comment and no better answer', () => {

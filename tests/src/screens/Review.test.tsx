@@ -49,6 +49,7 @@ const ANSWER: KeptAnswer = {
   }),
   feedback: null,
   isTimeUp: false,
+  isSaved: true,
 };
 
 /** Puts an answer into the record of the tab, as the interview screen does. */
@@ -193,6 +194,36 @@ describe('the review', () => {
     expect(screen.getByRole('status').textContent).toBe('');
   });
 
+  it('is not said to be written before there is an answer', async () => {
+    await show();
+
+    expect(screen.getByRole('status').textContent).toBe('');
+    expect(listCalls()).toEqual([]);
+  });
+
+  it('is not asked for when the backend has no words, and the person is told why', async () => {
+    keep({ ...ANSWER, isSaved: false });
+    await show();
+
+    expect(screen.getByRole('status').textContent).toBe(
+      `This answer was not saved when you pressed “Stop the interview”, so momus cannot review it. Only this tab has its words. ${GO_ON}`,
+    );
+    expect(listCalls()).toEqual([]);
+    expect(screen.getByRole('heading', { name: 'Delivery' })).toBeDefined();
+  });
+
+  it('has the words of the answer under their name, when there are any', async () => {
+    keep(ANSWER);
+    await show();
+    expect(screen.getByRole('group').textContent).toBe('The words of your answerI led it.');
+    cleanup();
+
+    keep({ ...ANSWER, transcript: '' });
+    await show();
+
+    expect(screen.queryByText('The words of your answer')).toBeNull();
+  });
+
   it('is not asked for without words', async () => {
     keep({ ...ANSWER, transcript: ' - ' });
     await show();
@@ -242,6 +273,18 @@ describe('the way on', () => {
       ['sessions:move', done],
       ['sessions:move', { stage: 'finished' }],
     ]);
+  });
+
+  it('says what "Finish" does for as long as it can be pressed', async () => {
+    const sentence =
+      "“Finish” ends the interview and deletes it from momus's server. After that you can save a summary.";
+    await show();
+    expect(screen.getByText(sentence)).toBeDefined();
+    backend.calls.mockReturnValueOnce(new Promise(() => {}));
+
+    await press('Finish');
+
+    expect(screen.queryByText(sentence)).toBeNull();
   });
 
   it('is open again when the end could not be reached', async () => {

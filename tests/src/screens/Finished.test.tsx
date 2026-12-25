@@ -29,7 +29,7 @@ function keepOne(): void {
   act(() =>
     keepAnswer('the secret', {
       ...{ question: 0, text: 'What have you built?', transcript: 'I led it.' },
-      ...{ delivery: null, feedback: null, isTimeUp: false },
+      ...{ delivery: null, feedback: null, isTimeUp: false, isSaved: true },
     }),
   );
 }
@@ -66,6 +66,39 @@ it('deletes the session, says so, and takes every yes back', async () => {
   expect(backend.calls).toHaveBeenCalledWith('retention:end', { secret: 'the secret' });
   expect(screen.getByText("The interview is deleted from momus's server.")).toBeDefined();
   expect(readConsent()).toEqual({ microphone: false, camera: false });
+});
+
+it('says that it is deleting the interview until the backend has done it', async () => {
+  let answer: (value: unknown) => void = () => {};
+  backend.calls.mockReturnValue(
+    new Promise((resolve) => {
+      answer = resolve;
+    }),
+  );
+  await show();
+  expect(screen.getByRole('status').textContent).toBe(
+    "Deleting the interview from momus's server.",
+  );
+
+  await act(async () => answer(null));
+
+  expect(screen.getByRole('status').textContent).toBe(
+    "The interview is deleted from momus's server.",
+  );
+});
+
+it('says what the summary holds beside its button, and only when there is one', async () => {
+  const sentence =
+    'The summary holds your questions, your answers and their reviews. It is made on this device and sent nowhere. This tab forgets it when you leave, so save it before.';
+  await show();
+  expect(screen.queryByText(sentence)).toBeNull();
+  cleanup();
+
+  keepOne();
+  await show();
+
+  expect(screen.getByText(sentence)).toBeDefined();
+  expect(screen.getByRole('button', { name: 'Save the summary' })).toBeDefined();
 });
 
 it('deletes the session after a reload as well, and has nothing to save then', async () => {

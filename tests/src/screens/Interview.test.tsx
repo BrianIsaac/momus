@@ -1,5 +1,13 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { type FunctionReference, getFunctionName } from 'convex/server';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  within,
+} from '@testing-library/react';
+import { type FunctionArgs, type FunctionReference, getFunctionName } from 'convex/server';
 import { convexTest, type TestConvex } from 'convex-test';
 import { useEffect, useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,7 +20,8 @@ import { WithErrorScreen } from '../../../src/errors/ErrorScreen';
 import { reportFailure } from '../../../src/errors/sentry';
 import { sayPlainly } from '../../../src/screens/Interview';
 import { withdrawConsent } from '../../../src/session/consent';
-import { forgetTab } from '../../../src/session/tabRecord';
+import { CameraSentences } from '../../../src/session/OnDevice';
+import { forgetTab, useTabRecord } from '../../../src/session/tabRecord';
 import { modules } from '../../convex/modules';
 import { recorded } from '../../fixtures/feedback/load';
 import { hedraBody } from '../../fixtures/jobPosts/load';
@@ -34,11 +43,15 @@ const fake = vi.hoisted(() => ({
   /** The names of what was asked of the backend, in order. */
   asked: [] as string[],
   /** What a function does in place of running, by its name. */
-  instead: {} as Record<string, () => unknown>,
+  instead: {} as Record<string, (args: never) => unknown>,
+  /** What was sent with each of these. */
+  given: [] as unknown[],
   running: 0,
   /** The name of a function that takes long, which `pass` does not wait for. */
   slow: '',
   followers: new Set<() => Promise<void>>(),
+  /** Goes up when the page is loaded again. What the page before it had asked for never reaches it. */
+  loads: 0,
 }));
 
 vi.mock('convex/react', () => {
@@ -49,19 +62,24 @@ vi.mock('convex/react', () => {
     try {
       if (kind !== 'query') {
         fake.asked.push(name);
+        fake.given.push(args);
       }
       return await (fake.instead[name]
-        ? fake.instead[name]()
+        ? fake.instead[name](args)
         : (backend()[kind] as (of: never, args: never) => Promise<unknown>)(of, args));
     } finally {
       fake.running -= weight;
     }
   };
   const call = (kind: 'mutation' | 'action', of: never) => async (args: never) => {
+    const { loads } = fake;
     try {
       return await run(kind, of, args);
     } finally {
       await Promise.all([...fake.followers].map((ask) => ask()));
+      if (loads !== fake.loads) {
+        await new Promise(() => {});
+      }
     }
   };
   return {
@@ -120,6 +138,7 @@ const NOTHING_HEARD = 'momus heard no words. You can answer again, or type your 
 const waitForReal = globalThis.setTimeout;
 
 const send = vi.fn<typeof fetch>();
+type Move = FunctionArgs<typeof api.sessions.move>;
 let speaker: FakeSpeaker;
 /** Every track the page was given, and whether it was a camera's. */
 let tracks: { readonly isVideo: boolean; readonly track: FakeTrack }[];
@@ -161,6 +180,45 @@ async function press(name: string): Promise<void> {
   await pass();
 }
 
+/**
+ * Has the backend refuse one step of the interview, and take every other.
+ *
+ * @param refused - The step.
+ */
+function refuseStep(refused: string): void {
+  fake.instead['sessions:move'] = async (args: Move) => {
+    if (('step' in args.to ? args.to.step : args.to.stage) === refused) {
+      throw new Error('Server Error');
+    }
+    return await backend().mutation(api.sessions.move, args);
+  };
+}
+
+/** Presses "Stop the interview", and lets the transcriber say that every word has come. */
+async function stopInterview(): Promise<void> {
+  await press('Stop the interview');
+  act(() => FakeSocket.made.at(-1)?.tell({ type: 'Termination' }));
+  await pass();
+}
+
+/** Reads the words that the backend has of the first question. */
+async function readSaved(): Promise<string | undefined> {
+  const [kept] = await backend().run((ctx) => ctx.db.query('answers').collect());
+  return kept?.transcript;
+}
+
+/** Saves the summary, and reads the file. */
+async function readSummary(): Promise<string> {
+  const readFile = catchFile();
+  await press('Save the summary');
+  return await readFile();
+}
+
+/** Reads the title of the screen. */
+function readTitle(): string | null {
+  return screen.getByRole('heading', { level: 1 }).textContent;
+}
+
 /** Lists the words on the buttons. */
 function listButtons(): (string | null)[] {
   return screen.getAllByRole('button').map(({ textContent }) => textContent);
@@ -200,7 +258,17 @@ async function agree({ camera = false } = {}): Promise<void> {
  *
  * @param given - Whether the camera is agreed to, and what the first question asks for.
  */
-async function startInterview({
+async function startInterview(given: Parameters<typeof prepare>[0] = {}): Promise<void> {
+  await prepare(given);
+  await press('Start the interview');
+}
+
+/**
+ * Does everything that comes before the first question.
+ *
+ * @param given - Whether the camera is agreed to, and what the first question asks for.
+ */
+async function prepare({
   camera = false,
   asks = REVIEW.asks,
 }: {
@@ -215,7 +283,6 @@ async function startInterview({
   await press('Start an interview');
   await agree({ camera });
   await writeQuestions(asks);
-  await press('Start the interview');
 }
 
 /**
@@ -247,6 +314,7 @@ async function writeQuestions(asks: readonly AskedPart[]): Promise<void> {
 /** Loads the page again: what was in memory is gone, and the storage of the tab stays. */
 async function reload(): Promise<void> {
   page.unmount();
+  fake.loads += 1;
   await pass(1000);
   withdrawConsent();
   forgetTab();
@@ -377,6 +445,7 @@ beforeEach(() => {
   sessionStorage.clear();
   fake.followers.clear();
   fake.asked.length = 0;
+  fake.given.length = 0;
   fake.instead = {};
   fake.running = 0;
   fake.slow = '';
@@ -794,6 +863,165 @@ describe('stopping in the middle of an answer', () => {
   });
 });
 
+describe('a stop that fails on its way', () => {
+  const STOPPED =
+    'This answer was not saved when you pressed “Stop the interview”, so momus cannot review it. Only this tab has its words. You can go on with the interview.';
+  const STILL_HERE = 'momus could not stop the interview yet. Your answer is still here.';
+
+  it('keeps the answer in hand when the first step fails, and can be pressed again', async () => {
+    await startInterview();
+    await startAnswer();
+    await say('I led it.', 2_000);
+    refuseStep('reviewing');
+    await stopInterview();
+
+    expect(readTitle()).toBe('Interview');
+    expect(screen.getByText(STILL_HERE)).toBeDefined();
+    expect(readPage()).not.toContain('go on to the review yet');
+    expect(fake.asked).not.toContain('answers:save');
+    expect(listButtons()).toEqual(['Go on to the review', 'Stop the interview']);
+    fake.instead = {};
+    await press('Stop the interview');
+
+    expect(readTitle()).toBe('Finished');
+    expect(readPage()).toContain('This tab holds no answers');
+    expect(await countKept()).toEqual(NOTHING_KEPT);
+  });
+
+  it.each(['done', 'finished'])(
+    'keeps the words and the timings when the step "%s" fails, and can be pressed again',
+    async (step) => {
+      await startInterview();
+      await startAnswer();
+      await say(REVIEW.transcript, 45_000);
+      refuseStep(step);
+      await stopInterview();
+
+      expect(readTitle()).toBe('Review');
+      expect(screen.getByRole('alert').textContent).toBe('Something went wrong. Try again.');
+      expect(screen.getByText(STOPPED)).toBeDefined();
+      expect(screen.getByText(REVIEW.transcript)).toBeDefined();
+      expect(screen.getByRole('heading', { name: 'Delivery' })).toBeDefined();
+      expect(await readSaved()).toBe('');
+      expect(fake.asked).not.toContain('answers:save');
+      expect(fake.asked).not.toContain('feedback:write');
+      fake.instead = {};
+      await press('Finish');
+
+      expect(await countKept()).toEqual(NOTHING_KEPT);
+      const text = await readSummary();
+      expect(text).toContain(`Your answer\n${REVIEW.transcript}`);
+      expect(text).toContain('\n- Pace: ');
+      expect(text).not.toContain('loaded again');
+    },
+  );
+
+  it('keeps the last words too, which come after the press', async () => {
+    await startInterview();
+    await startAnswer();
+    await say('I led the move', 2_000);
+    refuseStep('done');
+    await press('Stop the interview');
+    expect(countOpen(false)).toBe(0);
+    expect(readPage()).toContain('Stopping the interview.');
+    act(() => {
+      FakeSocket.made.at(-1)?.tell({
+        ...{ type: 'Turn', turn_order: 1, end_of_turn: true, turn_is_formatted: true },
+        words: [{ text: 'and it worked.', start: 2_000, end: 2_400 }],
+      });
+      FakeSocket.made.at(-1)?.tell({ type: 'Termination' });
+    });
+    await pass();
+
+    expect(readTitle()).toBe('Review');
+    expect(screen.getByText('I led the move and it worked.')).toBeDefined();
+  });
+
+  it('keeps what was typed', async () => {
+    await startInterview();
+    await startAnswer();
+    await finishAnswer();
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'I led it.' } });
+    refuseStep('done');
+    await press('Stop the interview');
+
+    expect(screen.getByText(STOPPED)).toBeDefined();
+    expect(screen.getByText('I led it.')).toBeDefined();
+  });
+
+  it('keeps an answer that could not be saved before, and says so', async () => {
+    await startInterview();
+    await startAnswer();
+    await say('I led it.', 2_000);
+    fake.instead['answers:save'] = () => Promise.reject(new Error('Server Error'));
+    await finishAnswer();
+    refuseStep('done');
+    await press('Stop the interview');
+
+    expect(screen.getByText(STOPPED)).toBeDefined();
+    expect(screen.getByText('I led it.')).toBeDefined();
+  });
+
+  it('has an answer reviewed that was saved before', async () => {
+    await startInterview();
+    await startAnswer();
+    await say(REVIEW.transcript, 20_000);
+    refuseStep('reviewing');
+    await finishAnswer();
+    refuseStep('done');
+    await press('Stop the interview');
+
+    expect(readTitle()).toBe('Review');
+    expect(
+      screen.getByText('You stopped before saying how it ended for the builder.'),
+    ).toBeDefined();
+    expect(fake.asked.filter((name) => name === 'answers:save')).toHaveLength(1);
+  });
+
+  it('keeps an answer that was sent before one in which nothing was said', async () => {
+    await startInterview();
+    await startAnswer();
+    await finishAnswer();
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'I led it.' } });
+    refuseStep('reviewing');
+    await press('Go on to the review');
+    await startAnswer('Answer again');
+    refuseStep('done');
+    await stopInterview();
+
+    expect(readTitle()).toBe('Review');
+    expect(screen.getByText('I led it.')).toBeDefined();
+  });
+
+  it.each([
+    ['answering', 'Interview'],
+    ['reviewing', 'Interview'],
+    ['done', 'Review'],
+    ['finished', 'Review'],
+  ])(
+    'says nothing of a reload when nothing was said before the step "%s" failed',
+    async (step, title) => {
+      await startInterview();
+      refuseStep(step);
+      await press('Stop the interview');
+      expect(readTitle()).toBe(title);
+      expect(screen.getByRole('alert').textContent).toBe('Something went wrong. Try again.');
+      expect(readPage()).not.toContain('still here');
+      expect(listButtons()).toContain(title === 'Review' ? 'Finish' : 'Start my answer');
+      fake.instead = {};
+      await press(title === 'Review' ? 'Finish' : 'Stop the interview');
+
+      expect(readTitle()).toBe('Finished');
+      expect(await countKept()).toEqual(NOTHING_KEPT);
+      if (title === 'Review') {
+        const text = await readSummary();
+        expect(text).toContain('There are no words of this answer, so there are no timings.');
+        expect(text).not.toContain('loaded again');
+      }
+    },
+  );
+});
+
 describe('a reload in the middle', () => {
   const TOLD =
     'This page was loaded again, so momus asks you again before it opens the microphone or the camera.';
@@ -829,6 +1057,8 @@ describe('a reload in the middle', () => {
       await reload();
 
       expect(readPage()).toContain(TOLD);
+      expect(readPage()).toContain('The interview is still here.');
+      expect(readPage()).not.toContain('Your answer to this question is saved.');
       expect(readPage().includes('What you had said to this question is lost.')).toBe(
         _when === 'is being answered',
       );
@@ -885,7 +1115,7 @@ describe('a reload in the middle', () => {
     const text = await readFile();
     expect(text).toContain(`Question 1: ${FIRST}\n\nYour answer\n${REVIEW.transcript}`);
     expect(text).toContain('You stopped before saying how it ended for the builder.');
-    expect(text).toContain('The timings of this answer were lost when the page was loaded again.');
+    expect(text).toContain('Any timings of this answer were lost when the page was loaded again.');
     expect(text).toContain('Question 2');
   });
 
@@ -902,6 +1132,163 @@ describe('a reload in the middle', () => {
       screen.getByText('You stopped before saying how it ended for the builder.'),
     ).toBeDefined();
     expect(send.mock.calls.filter(([, init]) => readJob(init) === 'review')).toHaveLength(1);
+  });
+
+  it.each(['Go on to the review', 'Answer again', 'Stop the interview'])(
+    'finds an answer that was saved before it, and "%s" works',
+    async (way) => {
+      await startInterview();
+      await startAnswer();
+      await say(REVIEW.transcript, 20_000);
+      refuseStep('reviewing');
+      await finishAnswer();
+      fake.instead = {};
+      await reload();
+      expect(readPage()).toContain('Your answer to this question is saved.');
+      expect(readPage()).not.toContain('is lost.');
+      await press('Go on');
+      await agree();
+      expect(
+        screen.getByText(
+          'Your answer to this question is saved. You can go on to the review, or answer again.',
+        ),
+      ).toBeDefined();
+      expect(listButtons()).toEqual(['Go on to the review', 'Answer again', 'Stop the interview']);
+
+      if (way === 'Answer again') {
+        await startAnswer(way);
+        expect(readPage()).not.toContain('Your answer to this question is saved.');
+        await say('I would listen first.', 2_000);
+        await finishAnswer();
+        expect(await readSaved()).toBe('I would listen first.');
+      } else {
+        await press(way);
+        expect(fake.asked).not.toContain('answers:save');
+      }
+      if (way !== 'Stop the interview') {
+        expect(readTitle()).toBe('Review');
+        await press('Finish');
+      }
+
+      const text = await readSummary();
+      expect(text.includes(REVIEW.transcript)).toBe(way !== 'Answer again');
+      expect(text.includes('Any timings of this answer were lost')).toBe(way !== 'Answer again');
+    },
+  );
+
+  it('does not say that words are lost when a stop fails after it, before any were said', async () => {
+    await startInterview();
+    await reload();
+    refuseStep('reviewing');
+    await press('Stop the interview');
+
+    expect(readPage()).toContain('The interview is still here.');
+    expect(readPage()).not.toContain('is lost.');
+  });
+
+  it('puts a review in the summary that was still being written', async () => {
+    let write: () => void = () => {};
+    const written = new Promise<void>((resolve) => {
+      write = resolve;
+    });
+    send.mockImplementation(async (url) => {
+      if (String(url).startsWith('https://token.assemblyai.com/')) {
+        return new Response('{"token":"a token"}');
+      }
+      await written;
+      return new Response(hedraBody(REVIEW.reply));
+    });
+    await startInterview();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show nudges while I answer' }));
+    await startAnswer();
+    await say(REVIEW.transcript, 20_000);
+    fake.slow = 'feedback:write';
+    await finishAnswer();
+    await press('Next question');
+    await reload();
+    await press('Go on');
+    await agree();
+    write();
+    await pass(100);
+    await press('Stop the interview');
+
+    expect(await readSummary()).toContain(
+      'You stopped before saying how it ended for the builder.',
+    );
+  });
+
+  it('loses the words of a stopped answer that only the tab had', async () => {
+    await startInterview();
+    await startAnswer();
+    await say('I led it.', 2_000);
+    refuseStep('done');
+    await stopInterview();
+    fake.instead = {};
+    await reload();
+    await press('Go on');
+    await agree();
+
+    expect(readPage()).toContain('There are no words of this answer');
+    await press('Finish');
+    expect(await readSummary()).not.toContain('I led it.');
+  });
+
+  const NAME_BOX = 'Your name, if you gave it before';
+  const FORGOTTEN =
+    'momus has forgotten it. It stays in this tab, and momus uses it to take your name out of your text.';
+  const NOTED =
+    'momus has noted the name you gave here. It stays in this tab, and momus uses it to take your name out of your text, also when you leave the box empty.';
+
+  it('keeps the name that was given after it, also when the box is then left empty', async () => {
+    await startInterview();
+    await reload();
+    expect(screen.getByText(FORGOTTEN)).toBeDefined();
+    fireEvent.change(screen.getByLabelText(NAME_BOX), { target: { value: 'Wren Ode' } });
+    await press('Go on');
+    await press('See the sample instead');
+    await press('Back to the start');
+
+    expect(screen.getByLabelText(NAME_BOX)).toHaveProperty('value', 'Wren Ode');
+    expect(screen.getByText(NOTED)).toBeDefined();
+    expect(screen.queryByText(FORGOTTEN)).toBeNull();
+    fireEvent.change(screen.getByLabelText(NAME_BOX), { target: { value: ' ' } });
+    await press('Go on');
+    await agree();
+    await startAnswer();
+    await say('They call me wren and I led it.', 3_000);
+    await finishAnswer();
+
+    expect(await readSaved()).toBe('They call me [name] and I led it.');
+  });
+
+  it('takes another name in the place of the one that was given after it', async () => {
+    await startInterview();
+    await reload();
+    for (const name of ['Wren Ode', 'Lark Vane']) {
+      fireEvent.change(screen.getByLabelText(NAME_BOX), { target: { value: name } });
+      await press('Go on');
+      if (name === 'Wren Ode') {
+        await press('See the sample instead');
+        await press('Back to the start');
+      }
+    }
+    await agree();
+    await startAnswer();
+    await say('They call me lark and I led it.', 3_000);
+    await finishAnswer();
+
+    expect(await readSaved()).toBe('They call me [name] and I led it.');
+  });
+
+  it('keeps the name in the box when a stop fails on its way', async () => {
+    await startInterview();
+    await reload();
+    fireEvent.change(screen.getByLabelText(NAME_BOX), { target: { value: 'Wren Ode' } });
+    refuseStep('done');
+    await press('Stop the interview');
+
+    expect(screen.getByLabelText(NAME_BOX)).toHaveProperty('value', 'Wren Ode');
+    expect(screen.getByText(NOTED)).toBeDefined();
   });
 
   it('takes the name out of the words again once it is given again', async () => {
@@ -964,6 +1351,47 @@ describe('the camera', () => {
     expect(screen.getByLabelText('Your answer')).toBeDefined();
     expect(countOpen(true)).toBe(0);
     expect(screen.queryByRole('region', { name: 'Camera' })).toBeNull();
+  });
+
+  it('sends nothing of what it counted when the only answer is stopped', async () => {
+    await startInterview({ camera: true });
+    await press('Go on to the question');
+    await startAnswer();
+    await say('I led it.', 2_000);
+    const doors = [vi.fn(), vi.fn()];
+    vi.stubGlobal('XMLHttpRequest', doors[0]);
+    Object.assign(navigator, { sendBeacon: doors[1] });
+    const secret = sessionStorage.getItem('momus.secret');
+    const sockets = FakeSocket.made.length;
+    fake.asked.length = fake.given.length = 0;
+    send.mockClear();
+    await stopInterview();
+    await pass(60_000);
+
+    expect(readTitle()).toBe('Finished');
+    expect(screen.queryByRole('button', { name: 'Save the summary' })).toBeNull();
+    // The count is there: it came as the camera went off.
+    const { interview } = renderHook(() => useTabRecord()).result.current;
+    render(<CameraSentences interview={interview} question={0} />);
+    expect(screen.getByRole('heading', { name: 'Body language' })).toBeDefined();
+    const at = { stage: 'live', question: 0 };
+    // Closing the nudges sends the place of the question. The rest are the steps and the deletion.
+    expect(fake.given).toHaveLength(5);
+    expect(new Set(fake.given)).toEqual(
+      new Set([
+        { secret, question: 0 },
+        { secret, to: { ...at, step: 'reviewing' } },
+        { secret, to: { ...at, step: 'done' } },
+        { secret, to: { stage: 'finished' } },
+        { secret },
+      ]),
+    );
+    expect(send).not.toHaveBeenCalled();
+    expect(FakeSocket.made).toHaveLength(sockets);
+    expect(FakeSocket.made.at(-1)?.said).toEqual(['Terminate', 'close']);
+    for (const door of doors) {
+      expect(door).not.toHaveBeenCalled();
+    }
   });
 
   it('is never asked for without a yes to it', async () => {
@@ -1085,30 +1513,64 @@ describe('when something fails in the middle', () => {
     expect(screen.getByText(SECOND)).toBeDefined();
   });
 
-  it('an answer that could not be saved can be sent again', async () => {
+  it.each([
+    ['could not be saved can be sent again', 'answers:save', '', 2],
+    ['was saved goes on when the step after that failed, and is sent once', '', 'I led it.', 1],
+  ])('an answer that %s', async (_what, refused, saved, sendings) => {
     await startInterview();
     await startAnswer();
     await say('I led it.', 2_000);
-    fake.instead['answers:save'] = () => Promise.reject(new Error('Server Error: I led it.'));
+    if (refused) {
+      fake.instead[refused] = () => Promise.reject(new Error('Server Error: I led it.'));
+    } else {
+      refuseStep('reviewing');
+    }
     await finishAnswer();
     expect(screen.getByRole('alert').textContent).toBe('Something went wrong. Try again.');
-    expect(screen.getByText('Your answer is not saved yet.')).toBeDefined();
+    expect(screen.getByText('momus could not go on to the review yet.')).toBeDefined();
+    expect(readPage()).not.toContain('not saved');
+    expect(await readSaved()).toBe(saved);
     fake.instead = {};
 
     await press('Go on to the review');
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Review' })).toBeDefined();
+    expect(readTitle()).toBe('Review');
+    expect(await readSaved()).toBe('I led it.');
+    expect(fake.asked.filter((name) => name === 'answers:save')).toHaveLength(sendings);
+  });
+
+  it('a typed answer that was changed after it was saved is saved again', async () => {
+    await startInterview();
+    await startAnswer();
+    await finishAnswer();
+    refuseStep('reviewing');
+    for (const value of ['I led it.', 'I led it twice.']) {
+      fireEvent.change(screen.getByLabelText('Your answer'), { target: { value } });
+      await press('Go on to the review');
+      expect(await readSaved()).toBe(value);
+      fake.instead = {};
+    }
+
+    expect(readTitle()).toBe('Review');
   });
 
   it('an answer that could not be started opens no microphone, and can be started again', async () => {
     await startInterview();
     fake.instead['sessions:move'] = () => Promise.reject(new Error('Server Error'));
+    act(() => FakeAudio.made[0]?.sound());
     await press('Start my answer');
     expect(getUserMedia).not.toHaveBeenCalled();
+    // The question is asked again, and can be heard as before.
+    act(() => FakeAudio.made.at(-1)?.sound());
+    act(() => FakeAudio.made.at(-1)?.finish());
+    await press('Hear it again');
+    act(() => FakeAudio.made.at(-1)?.sound());
+    expect(countVoices()).toBe(1);
     fake.instead = {};
 
     await startAnswer();
 
+    expect(countVoices()).toBe(0);
     expect(screen.getByRole('button', { name: 'Done' })).toBeDefined();
   });
 
@@ -1125,6 +1587,95 @@ describe('when something fails in the middle', () => {
     expect(readPage()).not.toContain('I led it.');
     expect(countOpen(false) + countOpen(true)).toBe(0);
     expect(FakeSocket.open).toEqual([]);
+  });
+});
+
+describe('what the page says on the way through a question', () => {
+  const CHECK = 'Check your camera before the question. You can also go on without it.';
+  const LOADING = 'Loading the question.';
+  const RULES =
+    'You have up to three minutes. Press “Done” when you have finished. A silence does not end your answer.';
+  const LINES = [
+    'Turning the microphone on. Your browser may ask you to allow it.',
+    'Connecting. You can speak already.',
+    'Listening.',
+    'Waiting for your last words.',
+    'Saving your answer.',
+  ];
+
+  /** Lists which of the lines about the answer are on the page. */
+  function listLines(): string[] {
+    return LINES.filter((line) => screen.queryByText(line) !== null);
+  }
+
+  it('is about the camera during its check, and then about the answer', async () => {
+    await startInterview({ camera: true });
+    expect(screen.getByText(CHECK)).toBeDefined();
+    expect(screen.queryByText(RULES)).toBeNull();
+
+    await press('Go on to the question');
+
+    expect(screen.queryByText(CHECK)).toBeNull();
+    expect(screen.getByText(RULES)).toBeDefined();
+    await startAnswer();
+    expect(screen.queryByText(RULES)).toBeNull();
+  });
+
+  it('is that the question is loading, until it is there', async () => {
+    await prepare();
+    let give: () => void = () => {};
+    const given = new Promise<void>((resolve) => {
+      give = resolve;
+    });
+    fake.slow = 'questions:list';
+    fake.instead['questions:list'] = async (args: { secret: string }) => {
+      await given;
+      return await backend().query(api.questions.list, args);
+    };
+    await press('Start the interview');
+    expect(screen.getByText(LOADING)).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Start my answer' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+
+    fake.slow = '';
+    give();
+    await pass();
+
+    expect(screen.queryByText(LOADING)).toBeNull();
+    expect(screen.getByText(FIRST)).toBeDefined();
+  });
+
+  it('is how far the answer is, one line at a time', async () => {
+    await startInterview();
+    let allow: () => void = () => {};
+    const allowed = new Promise<void>((resolve) => {
+      allow = resolve;
+    });
+    const give = getUserMedia.getMockImplementation() ?? expect.fail('there is no microphone');
+    getUserMedia.mockImplementation(async (wanted) => {
+      await allowed;
+      return await give(wanted);
+    });
+    expect(listLines()).toEqual([]);
+
+    await press('Start my answer');
+    expect(listLines()).toEqual([LINES[0]]);
+    allow();
+    await pass();
+    expect(listLines()).toEqual([LINES[1]]);
+    act(() => FakeSocket.made.at(-1)?.accept());
+    await pass();
+    expect(listLines()).toEqual([LINES[2]]);
+    await say('I led it.', 2_000);
+    await press('Done');
+    expect(listLines()).toEqual([LINES[3]]);
+    fake.slow = 'answers:save';
+    fake.instead['answers:save'] = () => new Promise(() => {});
+    act(() => FakeSocket.made.at(-1)?.tell({ type: 'Termination' }));
+    await pass();
+    expect(listLines()).toEqual([LINES[4]]);
   });
 });
 
