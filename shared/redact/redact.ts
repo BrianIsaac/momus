@@ -111,6 +111,11 @@ const CODE = /^(?:java|system|config|settings|env|messages|locale|application|ap
  * it from the rules.
  */
 const UNSEEN = /(?:[\p{Cf}\p{Default_Ignorable_Code_Point}]|(?![\s\u0085])\p{Cc})+/gu;
+/** One that stands between a letter and its accent, which are then not read as one letter. */
+const BEFORE_ACCENT = new RegExp(
+  `(\\p{Script=Latin})(${UNSEEN.source})((?:(?!\\p{Default_Ignorable_Code_Point})\\p{M})+)`,
+  'gu',
+);
 /** A blank of any width, for which the rules read a plain space. */
 const BLANK = /[\p{Zs}\u2800]/gu;
 /** Stands for a character that is not drawn while the copies of a text are made. */
@@ -704,7 +709,7 @@ export function settle(
   { ownName = '' }: RedactOptions = {},
 ): { readonly text: string; readonly passes: number } {
   const own = ownNamePattern(ownName);
-  let before = text.normalize('NFC');
+  let before = text.replace(BEFORE_ACCENT, '$1$3$2').normalize('NFC');
   let read = 0;
   for (let passes = 1; ; passes += 1) {
     const readings = readingsOf(before);
