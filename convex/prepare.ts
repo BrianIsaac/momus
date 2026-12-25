@@ -1,5 +1,5 @@
 import { ConvexError, v } from 'convex/values';
-import { parseQuestions, type NewQuestion, UnreadableReply } from '../shared/questions/parse';
+import { type NewQuestion, parseQuestions } from '../shared/questions/parse';
 import {
   buildInstructions,
   MAX_POST_LENGTH,
@@ -12,7 +12,6 @@ import { readJobPost } from './lib/firecrawl';
 import { hedraText, TextFailure, type TextRequest } from './lib/hedraText';
 import { requireSession } from './lib/owner';
 import { toRedacted } from './lib/redacted';
-import { ProviderFailure, reportFailedCall } from './lib/report';
 import { questionFields, round, service } from './schema';
 import { LIMITS } from './spend';
 
@@ -204,34 +203,23 @@ async function askForQuestions(
 ): Promise<NewQuestion[]> {
   const hasTryLeft = (): Promise<boolean> =>
     ctx.runQuery(internal.prepare.hasCallLeft, request.job);
-  const ask = async (): Promise<NewQuestion[]> => {
-    const reply = await hedraText(ctx, request);
-    try {
-      return parseQuestions(reply, { post, instructions: request.instructions });
-    } catch (error) {
-      if (error instanceof UnreadableReply) {
-        // The call itself went well and is settled, so `paidCall` has nothing to report.
-        await reportFailedCall(
-          request.job.service,
-          new ProviderFailure('Hedra', 'unreadable', null),
-        );
-      }
-      throw error;
-    }
-  };
+  const ask = (): Promise<NewQuestion[]> =>
+    hedraText(ctx, request, (reply) =>
+      parseQuestions(reply, { post, instructions: request.instructions }),
+    );
   if (!(await hasTryLeft())) {
     throw new ConvexError(`This interview ${START_AGAIN}`);
   }
   let questions: NewQuestion[];
   try {
     questions = await ask().catch(async (error: unknown) => {
-      if (isUnreadable(error) && (await hasTryLeft())) {
+      if (error instanceof TextFailure && error.kind === 'unreadable' && (await hasTryLeft())) {
         return await ask();
       }
       throw error;
     });
   } catch (error) {
-    if (error instanceof TextFailure || error instanceof UnreadableReply) {
+    if (error instanceof TextFailure) {
       console.error(error.message);
       throw new ConvexError(
         (await hasTryLeft())
@@ -249,16 +237,4 @@ async function askForQuestions(
     );
   }
   return questions;
-}
-
-/**
- * Tells whether a call was answered with something that is no list of questions.
- *
- * @param error - What was thrown.
- */
-function isUnreadable(error: unknown): boolean {
-  return (
-    error instanceof UnreadableReply ||
-    (error instanceof TextFailure && error.kind === 'unreadable')
-  );
 }

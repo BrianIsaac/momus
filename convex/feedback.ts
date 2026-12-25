@@ -1,5 +1,5 @@
 import { ConvexError, v } from 'convex/values';
-import { type Feedback, parseFeedback, sayCut, UnreadableFeedback } from '../shared/feedback/parse';
+import { type Feedback, parseFeedback, sayCut } from '../shared/feedback/parse';
 import { buildInstructions, buildSchema } from '../shared/feedback/prompt';
 import { internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
@@ -7,7 +7,6 @@ import { type ActionCtx, action, internalMutation, internalQuery } from './_gene
 import { hedraText, TextFailure, type TextRequest } from './lib/hedraText';
 import { requireSession } from './lib/owner';
 import { type RedactedText, toRedacted } from './lib/redacted';
-import { ProviderFailure, reportFailedCall } from './lib/report';
 import { feedback, questionFields } from './schema';
 import { LIMITS } from './spend';
 
@@ -166,21 +165,11 @@ async function askForFeedback(
 ): Promise<Feedback> {
   const [, answer = '', notes = ''] = request.given;
   try {
-    const reply = await hedraText(ctx, request);
-    try {
-      return sayCut(parseFeedback(reply, { answer, notes }));
-    } catch (error) {
-      if (error instanceof UnreadableFeedback) {
-        // `hedraText` gives the text once its call is settled, so `paidCall` cannot report this.
-        await reportFailedCall(
-          request.job.service,
-          new ProviderFailure('Hedra', 'unreadable', null),
-        );
-      }
-      throw error;
-    }
+    return await hedraText(ctx, request, (reply) =>
+      sayCut(parseFeedback(reply, { answer, notes })),
+    );
   } catch (error) {
-    if (error instanceof TextFailure || error instanceof UnreadableFeedback) {
+    if (error instanceof TextFailure) {
       console.error(error.message);
       throw new ConvexError(
         `momus could not write a review of this answer, and it has one try for each. ${GO_ON}`,
