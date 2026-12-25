@@ -1453,6 +1453,35 @@ describe('a room with steady noise', { timeout: 4 * SWEEP_TIMEOUT_MS }, () => {
       expect(await countLostToClicks(lasts, { sounds, level }, takesMs)).toBe(0);
     },
   );
+
+  it.each([
+    ['below 100 Hz', 0.008, 0, 50],
+    ['below 100 Hz', 0.0085, 10, 83],
+    ['below 100 Hz', 0.009, 51, 99],
+    ['below 500 Hz', 0.0085, 0, 2],
+    ['below 500 Hz', 0.009, 1, 43],
+  ] as const)(
+    'has a known limit where some of its 50 ms are as loud as 0.01: %s at %f, which costs %i of %i such silences the nudge',
+    async (sounds, level, lost, count) => {
+      const { quiet, lostInOthers } = await playSilences({ sounds, level });
+
+      expect([lostInOthers, 100 - quiet]).toEqual([lost, count]);
+    },
+  );
+
+  it.each([
+    ['below 100 Hz', 0.0065, 50, 2],
+    ['below 100 Hz', 0.0065, 60, 5],
+    ['below 100 Hz', 0.008, 20, 8],
+    ['below 100 Hz', 0.008, 60, 39],
+    ['below 500 Hz', 0.008, 60, 9],
+    ['below 500 Hz', 0.009, 60, 44],
+  ] as const)(
+    'has a known limit when a click is made longer by it: %s at %f, where a click of %i ms costs %i nudges of 100',
+    async (sounds, level, lasts, lost) => {
+      expect(await countLostToClicks(lasts, { sounds, level })).toBe(lost);
+    },
+  );
 });
 
 describe('the call to the judge, wherever in 50 ms of the microphone a click begins', {
@@ -1835,6 +1864,40 @@ describe('the known limits of the silence', () => {
 
     expect(listLost(outcomes)).toEqual([]);
   });
+
+  it.each([
+    [80, [0, 20, 30, 40]],
+    [90, [0, 10, 15, 20, 25, 30, 35, 40, 45]],
+    [100, STARTS],
+  ])(
+    'are that a flat word of %i ms that is no louder than 0.0105 gets a nudge over it, but for some starts: %j',
+    async (lasts, lost) => {
+      const word = { from: 900, to: 900 + lasts, loudness: 0.0105 };
+
+      expect(await listLostStarts([word])).toEqual(lost);
+    },
+  );
+
+  it.each([
+    [201, [0, 1, 2, 3, 4, 5, 7, 8, 9]],
+    [202, [0, 1, 2, 3, 8, 9]],
+    [203, []],
+  ])(
+    'are that two sounds of 60 ms as loud as 0.6, with %i ms of quiet between them, cost the nudge at some of ten starts, 1 ms apart: %j',
+    async (quiet, lost) => {
+      const starts: number[] = [];
+      for (let start = 0; start < 10; start++) {
+        const row = [900, 960 + quiet].map(
+          (from): Noise => ({ from: from + start, to: from + start + 60, loudness: 0.6 }),
+        );
+        if ((await hearNoises(row, { room: SILENT_ROOM })).delayMs === null) {
+          starts.push(start);
+        }
+      }
+
+      expect(starts).toEqual(lost);
+    },
+  );
 
   it('are that a word that has not reached 0.01 when the nudge is due gets a nudge over it', async () => {
     const word = (from: number): Noise => ({ from, to: from + 200, shape: 'smooth' });

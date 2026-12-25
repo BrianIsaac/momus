@@ -393,9 +393,10 @@ interface Row extends Stretch {
  *   follows a voice after 40 ms of quiet begins a new row.
  * - Any other row is one click or two.
  *
- * A sound seldom begins where 10 ms do, and those at its edges count whole. So one that lasts between 60
- * and 80 ms can be either, by where it begins. The limit is well below the shortest word, because a word
- * is softer at its edges and is not heard for as long as it lasts: silence beats a wrong nudge.
+ * A sound seldom begins where 10 ms do, and those at its edges count whole. So a flat one that lasts
+ * between about 60 and 70 ms can be either, by where it begins. The limit is well below the shortest
+ * word, because a word is softer at its edges and is not heard for as long as it lasts: silence beats a
+ * wrong nudge.
  *
  * The engine is told of voices alone, because it counts silence from the last thing it is told.
  */

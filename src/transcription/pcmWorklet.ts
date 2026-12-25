@@ -25,7 +25,7 @@ declare function registerProcessor(name: string, processor: new () => AudioWorkl
 
 const PCM_RATE = 16_000;
 const FRAME_SAMPLES = 800;
-/** 10 ms. That is about one wave of the deepest voices, so a level does not swing with each wave. */
+/** 10 ms. A voice under 100 Hz has a longer wave than 10 ms, and noise does swing it. */
 const FINE_SAMPLES = 160;
 const LOUDEST = 32_767;
 /** How many samples of the slower rate the filter reaches to each side. More is sharper. */
