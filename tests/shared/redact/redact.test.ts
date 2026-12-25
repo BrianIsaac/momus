@@ -525,7 +525,13 @@ describe('redact', () => {
   it.each([
     ...['jo.smith@gmail|com', 'jo@Gmail|Com', 'jo-smith@163|com', 'jo@mail.gmail|com'],
     ...['jo@acme-labs|org', 'jo@acme|co|uk', 'jo@acme|co.uk', 'jo@acme.co|uk', 'jo@acme.com|sg'],
-    ...['jo.smith@acme|net', 'jo_smith@acme|de', 'jo.smith@mail|acme|io'],
+    ...[
+      'jo@my.site|com',
+      'jo@my.site&shop|com',
+      'jo.smith@acme|net',
+      'jo_smith@acme|de',
+      'jo.smith@mail|acme|io',
+    ],
     ...['jo @ gmail|com', 'jo@ gmail|com', 'jo @gmail|com', 'jo [at] gmail|com'],
     ...['jo.smith @ acme|net', 'jo.smith @ gmail|example.com', 'jo @ gmail|example.com'],
     ...['jo @ acme|example.co|uk', 'jo@acme|example.com', 'jo@acme|labs|com'],
@@ -535,6 +541,15 @@ describe('redact', () => {
       expect(redact(given), given).toBe('Mail [contact] now.');
     }
   });
+
+  it.each([',', ';', '!', '?', '|', '&', '*', '\u3002', '\uff0c', '\u2026'])(
+    'takes one with one word before the "@" whole with "%s" before an ending that is a word or a place',
+    (mark) => {
+      for (const ending of ['net', 'io', 'de', 'app', 'sg']) {
+        expect(redact(`Mail jo@acme${mark}${ending} now.`)).toBe('Mail [contact] now.');
+      }
+    },
+  );
 
   it.each([',', ';', ':', '!', '-', '\u2013', '/', '&'])(
     'takes an address whose ending is in capitals after "%s"',
@@ -547,7 +562,11 @@ describe('redact', () => {
     ...['kwabena.tan@acme&co.com|jo@example.org', 'jo.smith@gmail,com|kim@acme;com'],
     ...['jo@gmail,com|kim.tan@acme.org', 'jo @ gmail,com|kim @ acme/org'],
     ...['jo@gmail,com|kim @ acme,com', 'jo @ gmail,com|kim@acme,com'],
-    ...['jo @ acme.com|kim@example.org', 'jo.smith @ acme-labs.co.uk|kim@gmail,com'],
+    ...[
+      'jo@acme.com|kim.tan@acme,net',
+      'jo @ acme.com|kim@example.org',
+      'jo.smith @ acme-labs.co.uk|kim@gmail,com',
+    ],
     ...['jo@acme:org|kim@acme,com', 'jo.smith@acme=net|kim@acme-com'],
   ])('takes both of two addresses that a mark parts without a blank: %s', (both) => {
     for (const mark of [...MARKS, '.']) {

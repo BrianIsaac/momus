@@ -389,9 +389,6 @@ const FRONT = '(?<![\\p{L}\\p{N}])';
 /** What stands before the "@". No long dash, because one mostly parts a word from the address. */
 const MAILBOX = `${FRONT}[\\p{L}\\p{N}\\p{M}._%+'\u2019\\u2010-\\u2013-]{1,64}`;
 
-/** The rest of a domain with a mark in it that no domain has, up to an ending that is well known. */
-const ODD_DOMAIN = `[^\\s@]{0,255}\\.${anyCase(`(?:${ENDINGS})`)}(?:\\.\\p{L}{2})?${END}(?!\\S{0,64}@)`;
-
 /** What somebody may type in the place of a full stop: no letter, no figure, no blank and no "@". */
 const SLIP = '[^\\s@.\\p{L}\\p{M}\\p{N}]';
 /** The same without the marks that a path or the name of a machine holds, as in "ops@host:app". */
@@ -421,7 +418,7 @@ const SLIPPED =
 const SLIPPED_WORD =
   `${NO_FIGURE}[^\\s@]{0,255}${PLAIN_SLIP}${anyCase(`(?:${ENDINGS})`)}${DOMAIN_END}` +
   '(?!-\\p{L}+(?![\\p{L}\\p{N}._%+@-]))';
-/** A domain with a mark elsewhere in it, which another address may follow. */
+/** A domain with a mark in it that no domain has, up to an ending that is well known. */
 const MARKED =
   `(?!\\d+\\.\\d)[^\\s@]{0,255}\\.${anyCase(`(?:${ENDINGS})`)}` +
   `(?:\\.\\p{L}{2}|${SLIPPED_COUNTRY})?${DOMAIN_END}`;
@@ -436,9 +433,7 @@ const APART = `${FRONT}[\\p{L}\\p{N}]+(?:(?:[_+-]|${HIDDEN_DOT})[\\p{L}\\p{N}]+)
  * What may follow it when a mark is wrong. "Thanks @jane,example.com is up" speaks to somebody and
  * gives a web address, so there a word alone before the "@" is not enough.
  */
-const APART_WRONG =
-  `(?:(?<!(?<![\\p{L}\\p{N}._%+-])\\p{L}+${S}@)${NO_FIGURE}(?!${RIGHT_DOMAIN}${END}(?!\\S{0,64}@))${MARKED}|` +
-  `${SLIPPED})`;
+const APART_WRONG = `(?:(?<!(?<![\\p{L}\\p{N}._%+-])\\p{L}+${S}@)${NO_FIGURE}${MARKED}|${SLIPPED})`;
 
 const EMAILS: readonly Rule[] = [
   // Not after another address, whose end the front of this one would take with it.
@@ -446,7 +441,7 @@ const EMAILS: readonly Rule[] = [
   rule(
     CONTACT_MARK,
     `${MAILBOX}@(?:${RIGHT_DOMAIN}(?:(?<!\\.${anyCase(`(?:${ENDINGS})`)})${WRONG_DOMAIN}|` +
-      `(?:${ODD_DOMAIN}|${SLIPPED_COM}|${SLIPPED_COUNTRY})?${DOMAIN_END})|${WRONG_DOMAIN}|${RIGHT_DOMAIN})`,
+      `(?:${MARKED}|${SLIPPED_COM}|${SLIPPED_COUNTRY})?${DOMAIN_END})|${WRONG_DOMAIN}|${RIGHT_DOMAIN})`,
   ),
   rule(CONTACT_MARK, `${APART}${APART_WRONG}`),
   rule(
