@@ -5,9 +5,20 @@ import type { Id } from '../../convex/_generated/dataModel';
 import { VOICE_MS } from '../../convex/lib/hedraSpeech';
 import schema from '../../convex/schema';
 import { STRAY_MS } from '../../convex/voice';
-import { MAX_QUESTIONS, SESSION_LIFETIME_MS } from '../../shared/interview/types';
+import {
+  JUDGE_CALLS_PER_ANSWER,
+  MAX_QUESTIONS,
+  SESSION_LIFETIME_MS,
+} from '../../shared/interview/types';
 import type { Price, Service } from '../../shared/spend/prices';
-import { type Course, type FakeSpeech, fakeSpeech } from '../fixtures/speech/fakeSpeech';
+import {
+  type Course,
+  EXAMPLE_LIMIT,
+  type FakeSpeech,
+  fakeSpeech,
+  type Limit,
+  type Sent,
+} from '../fixtures/speech/fakeSpeech';
 import { modules } from './modules';
 
 /** A made-up price, so that these tests hold whatever the real one becomes. */
@@ -44,9 +55,10 @@ let log: ReturnType<typeof vi.spyOn>;
  * Starts an interview with six questions on a backend of its own.
  *
  * @param courseOf - What becomes of the job of a text.
+ * @param limit - How many requests the key may make.
  */
-async function openInterview(courseOf?: (text: string) => Course) {
-  service = fakeSpeech(courseOf);
+async function openInterview(courseOf?: (text: string) => Course, limit?: Limit) {
+  service = fakeSpeech(courseOf, limit);
   vi.stubGlobal('fetch', service.fetch);
   const backend = convexTest(schema, modules);
   const addSession = async () => {
@@ -374,4 +386,66 @@ describe('voice.keep and voice.giveUp', () => {
 
     expect((await readVoices())[0]).toBe('making');
   });
+});
+
+describe('the voices of an interview under a limit on requests', () => {
+  const LIMITS: readonly Limit[] = [
+    { ...EXAMPLE_LIMIT, window: 'fixed' },
+    { ...EXAMPLE_LIMIT, window: 'sliding' },
+  ];
+  /** What one interview may send with the same key besides: the writing, the nudges and a feedback. */
+  const OTHER_CALLS = 2 + JUDGE_CALLS_PER_ANSWER + 1;
+
+  /** Counts the requests with the key in the fullest minute. */
+  function countFullestMinute(sent: readonly Sent[]): number {
+    const times = sent.filter(({ headers }) => headers.has('Authorization')).map(({ at }) => at);
+    return Math.max(
+      ...times.map((from) => times.filter((at) => at >= from && at < from + 60_000).length),
+    );
+  }
+
+  it.each(
+    LIMITS.flatMap((limit) =>
+      [3, 8, 12, 20, 40, 54].map((seconds) => ({ limit, window: limit.window, seconds })),
+    ),
+  )(
+    'are all made when the jobs end after $seconds s and the window is $window',
+    async ({ limit, seconds }) => {
+      const { start, pass, readVoices, readHolds } = await openInterview(
+        () => ({ ends: 'ready', afterMs: seconds * 1000 }),
+        limit,
+      );
+
+      await start();
+      await pass(VOICE_MS + 5000);
+
+      expect(await readVoices()).toEqual(TEXTS.map(() => 'ready'));
+      expect(service.sent.filter(({ isOverLimit }) => isOverLimit)).toEqual([]);
+      expect((await readHolds()).map(({ settledMicros }) => settledMicros)).toEqual(
+        TEXTS.map(() => TEXT_LENGTH * 10),
+      );
+    },
+  );
+
+  it.each(LIMITS)(
+    'leave room for all else that one interview sends in the minute when the window is $window',
+    async (limit) => {
+      const { start, pass, readVoices } = await openInterview(
+        () => ({ ends: 'ready', afterMs: 54_000 }),
+        limit,
+      );
+
+      await start();
+      const others: boolean[] = [];
+      for (let call = 0; call < OTHER_CALLS; call += 1) {
+        others.push(service.callElsewhere());
+        await pass(3000);
+      }
+      await pass(VOICE_MS);
+
+      expect(others).toEqual(Array(OTHER_CALLS).fill(true));
+      expect(await readVoices()).toEqual(TEXTS.map(() => 'ready'));
+      expect(countFullestMinute(service.sent)).toBe(EXAMPLE_LIMIT.requests - OTHER_CALLS);
+    },
+  );
 });
