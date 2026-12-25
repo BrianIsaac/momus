@@ -16,7 +16,7 @@ const LENGTH = Math.floor(SAMPLE_ANSWER.answerEndsAt / 1_000);
 const DELIVERY = measureDelivery({
   words: SAMPLE_ANSWER.words,
   specifics: FIRST_POINT,
-  countFillers: true,
+  countFillers: false,
 });
 
 /**
