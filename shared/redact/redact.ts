@@ -305,7 +305,9 @@ const SMALL =
 const LABEL = '[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]{0,62})';
 const DOT = `(?:\\.|${S}${anyCase('dot')}${S})`;
 const SPOKEN_DOT = `${S}${anyCase('dot')}${S}`;
-const DOMAIN = `${LABEL}(?:${DOT}${LABEL}){0,4}?${DOT}${anyCase(`(?:${ENDINGS})`)}(?:${DOT}${anyCase('(?:uk|sg|au|nz|za|jp|kr|br)')})?`;
+/** A part of a domain as it is said, as in "acme dash labs". */
+const SAID_LABEL = `${LABEL}(?:${S}${anyCase('(?:dash|hyphen|underscore)')}${S}${LABEL}){0,3}`;
+const DOMAIN = `${SAID_LABEL}(?:${DOT}${SAID_LABEL}){0,4}?${DOT}${anyCase(`(?:${ENDINGS})`)}(?:${DOT}${anyCase('(?:uk|sg|au|nz|za|jp|kr|br)')})?`;
 const LOCAL_JOIN = `(?:[._+-]|${S}${anyCase('(?:dot|underscore|dash|hyphen|plus)')}${S})`;
 /** The rest of a web address, without the punctuation that ends a sentence. */
 const PATH = '(?:[/?#](?:[^\\s<>"]*[^\\s<>".,;:!?)\\]\'’])?)?';
@@ -382,12 +384,28 @@ const HIDDEN_DOT = `(?:${S0}[\\[({<]${S0}${anyCase('dot')}${S0}[\\])}>]${S0}|${D
 /** An ending starts with a letter. After an `@`, digits are the version of a package. */
 const ENDING = '\\p{L}[\\p{L}\\p{N}-]{1,62}';
 
+/**
+ * What may stand in an address of mail beside letters and digits: an underscore, an accent that is not
+ * one with its letter, a hyphen, and the dashes that a program puts in the place of one.
+ */
+const MAIL_MARKS = '\\p{M}_\\u2010-\\u2014-';
+const MAIL_LABEL = `[\\p{L}\\p{N}${MAIL_MARKS}]{1,63}`;
+/** What stands before the "@". No long dash, because one mostly parts a word from the address. */
+const MAILBOX = `${START}[\\p{L}\\p{N}\\p{M}._%+'\u2019\\u2010-\\u2013-]{1,64}`;
+
+/** The rest of a domain with a mark in it that no domain has, up to an ending that is well known. */
+const ODD_DOMAIN = `[^\\s@]{0,255}\\.${anyCase(`(?:${ENDINGS})`)}(?:\\.\\p{L}{2})?${END}(?!\\S{0,64}@)`;
+
 const EMAILS: readonly Rule[] = [
-  rule(CONTACT_MARK, `${START}[\\p{L}\\p{N}._%+'-]{1,64}@(?:${LABEL}\\.)+${ENDING}`),
+  rule(
+    CONTACT_MARK,
+    // After an "@", figures with a full stop between them are the version of a package.
+    `${MAILBOX}@(?:(?:${MAIL_LABEL}\\.)+${ENDING}(?:${ODD_DOMAIN})?|(?!\\d+\\.\\d)${ODD_DOMAIN})`,
+  ),
   rule(
     CONTACT_MARK,
     `${START}[\\p{L}\\p{N}]+(?:(?:[_+-]|${HIDDEN_DOT})[\\p{L}\\p{N}]+){0,5}${HIDDEN_AT}` +
-      `${LABEL}(?:${HIDDEN_DOT}${LABEL}){0,3}${HIDDEN_DOT}${ENDING}${END}`,
+      `${MAIL_LABEL}(?:${HIDDEN_DOT}${MAIL_LABEL}){0,3}${HIDDEN_DOT}${ENDING}${END}`,
   ),
   rule(
     CONTACT_MARK,
