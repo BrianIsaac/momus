@@ -1,0 +1,44 @@
+.on-device .camera {
+  margin-top: 1.5rem;
+}
+
+/* Beside a question the picture is small, so that the question, the nudge and "Done" fit on a phone. */
+.on-device-small .camera {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 1rem;
+  align-items: center;
+}
+
+.on-device-small .camera-picture {
+  grid-row: span 2;
+  width: 7rem;
+}
+
+.on-device-small .camera-picture[hidden] + .camera-line {
+  grid-column: 1 / -1;
+}
+
+.on-device-small .camera-line {
+  margin: 0;
+  color: var(--muted);
+}
+
+.on-device-small .camera button {
+  justify-self: start;
+}
+
+.save-summary {
+  margin-top: 2rem;
+}
+
+.save-summary button {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* The line keeps its place while it is empty, so that nothing moves when the file is saved. */
+.save-summary p {
+  min-height: 1.5em;
+  margin: 0.75rem 0 0;
+}
