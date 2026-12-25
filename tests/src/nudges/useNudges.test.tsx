@@ -1329,8 +1329,8 @@ describe('the quiet between two sounds, to the millisecond', { timeout: SWEEP_TI
    * @param count - How many sounds.
    * @param lasts - How long each lasts.
    * @param quiet - How long it is quiet between two.
-   * @param sound - How loud they are and how high, when it is not the usual, how each dies away after
-   *   it, in the quiet, and at how many milliseconds it is played.
+   * @param sound - How loud they are and how high, when it is not the usual, how each begins softly
+   *   before it and dies away after it, in the quiet, and at how many milliseconds it is played.
    */
   async function playRow(
     count: number,
@@ -1340,12 +1340,14 @@ describe('the quiet between two sounds, to the millisecond', { timeout: SWEEP_TI
       loudness = LOUDNESS,
       pitch,
       room = SILENT_ROOM,
+      begin,
       end,
       starts = 10,
     }: {
       loudness?: number;
       pitch?: Pitch;
       room?: Room;
+      begin?: { readonly loudness: number; readonly lasts: number } | undefined;
       end?: { readonly loudness: number; readonly lasts: number };
       starts?: number;
     } = {},
@@ -1356,6 +1358,7 @@ describe('the quiet between two sounds, to the millisecond', { timeout: SWEEP_TI
         const from = 900 + start + index * (lasts + quiet);
         const to = from + lasts;
         return [
+          ...(begin ? [{ from: from - begin.lasts, to: from, loudness: begin.loudness }] : []),
           { from, to, loudness },
           ...(end ? [{ from: to, to: to + end.lasts, loudness: end.loudness }] : []),
         ];
@@ -1479,6 +1482,25 @@ describe('the quiet between two sounds, to the millisecond', { timeout: SWEEP_TI
       const sound = { pitch: 150, loudness: 0.015, end, starts: 20 };
 
       expect(listLost(await playRow(2, 60, quiet, sound))).toHaveLength(lost);
+    },
+  );
+
+  it.each([
+    [440, 0.02, 'ends', [201, 203, 205]],
+    [440, 0.015, 'begins and ends', [201, 203, 205, 207, 210]],
+    [440, 0.02, 'begins and ends', [201, 203, 205, 207, 210]],
+    [440, 0.04, 'begins and ends', [201, 203, 205, 207, 210]],
+    [1_000, 0.02, 'begins and ends', [201, 203, 205, 207, 210]],
+  ] as const)(
+    'has a known limit: two faint ones of 60 ms at %i Hz and %f, of which each %s softly, 40 ms at 0.006, cost the nudge at 20 starts of 20 with %j ms between them in which nothing is as loud as 0.01',
+    async (pitch, loudness, softly, quiets) => {
+      const soft = { loudness: 0.006, lasts: 40 };
+      const begin = softly === 'ends' ? undefined : soft;
+      const sound = { pitch, loudness, begin, end: soft, starts: 20 };
+
+      for (const quiet of quiets) {
+        expect(listLost(await playRow(2, 60, quiet, sound)), `${quiet} ms`).toHaveLength(20);
+      }
     },
   );
 
