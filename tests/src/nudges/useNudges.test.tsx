@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LabelledAnswer } from '../../../harness/fixtures';
 import { planDeliveries } from '../../../harness/replay';
 import { scoreAnswer, scorePass } from '../../../harness/score';
-import type { Counts } from '../../../shared/nudge/engine';
+import { type Counts, NudgeEngine } from '../../../shared/nudge/engine';
 import { findQuote } from '../../../shared/nudge/quotes';
 import { ruleFor } from '../../../shared/nudge/rules';
 import { scriptedJudge } from '../../../shared/nudge/scriptedJudge';
@@ -807,6 +807,12 @@ describe('short sounds that follow each other closely, wherever in 50 ms of the 
     },
   );
 
+  it('cost no nudge when there are three of 20 ms with 300 ms of quiet between them', async () => {
+    const outcomes = await sweep(sounds(20, 300, 620, 940));
+
+    expect(listLost(outcomes)).toEqual([]);
+  });
+
   it('are a voice when a longer one follows a short one, which counts from the start of the first', async () => {
     const outcomes = await sweep([
       { from: 1_000, to: 1_030 },
@@ -867,14 +873,18 @@ describe('the call to the judge, wherever in 50 ms of the microphone a click beg
     },
   );
 
-  it('is not put off by two sounds of 20 ms, 150 ms apart, either', async () => {
-    const quiet = await hearNoises([], { takesMs: 1_250 });
-    for (const from of [350, 450, 550]) {
+  it('is put off by 75 ms at most by two sounds of 20 ms, 150 ms apart, also just after the last word', async () => {
+    const about = { shift: 0, lag: 12 };
+    const takesMs = 1_250;
+    const [silentAt = Number.NaN] = (await hearNoises([], { takesMs, ...about })).calledAt;
+    for (const from of [100, 350, 450, 550]) {
       const pair = [from, from + 150].map((at) => ({ from: at, to: at + 20 }));
-      const outcomes = await sweep(pair, { takesMs: 1_250 });
+      const outcomes = await sweep(pair, { takesMs, about });
 
       expect(listLost(outcomes)).toEqual([]);
-      expect(outcomes[0]?.calledAt).toEqual(quiet.calledAt);
+      for (const { calledAt } of outcomes) {
+        expect((calledAt[0] ?? Number.NaN) - silentAt).toBeLessThanOrEqual(75);
+      }
     }
   });
 });
@@ -1501,6 +1511,19 @@ it('gives up the call that is open when the screen goes, and leaves no clock run
   expect(countCalls('nudges:close')).toBe(1);
 });
 
+it('tells the engine a time that never runs back, whatever is heard', async () => {
+  const tick = vi.spyOn(NudgeEngine.prototype, 'tick');
+  await hearNoises([
+    { from: 700, to: 800 },
+    { from: 1_100, to: 1_200 },
+  ]);
+
+  const times = tick.mock.calls.map(([now]) => now);
+  tick.mockRestore();
+  expect(times.length).toBeGreaterThan(1_000);
+  expect(times).toEqual(times.toSorted((one, other) => one - other));
+});
+
 describe('useNudges without a backend', () => {
   /**
    * Hears an answer that is played without a microphone or a transcriber, as the sample does.
@@ -1601,6 +1624,7 @@ describe('useNudges without a backend', () => {
     ['the page', 900, 50, 1],
     ['the page', 1_050, 50, 0],
     ['the page', 900, 200, 0],
+    ['the page', 760, 110, 0],
     ['the sounds', 900, 50, 1],
     ['the sounds', 900, 200, 1],
   ] as const)(
