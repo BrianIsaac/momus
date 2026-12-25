@@ -221,6 +221,20 @@ describe('a comment', () => {
     "You said 'everybody loved it' at the end.",
     'You said \u2018everybody loved it\u2019 at the end.',
     'You said "the queue was long. I moved the count" there.',
+    'You said \u00abeverybody loved it\u00bb at the end.',
+    'You said \u00bbeverybody loved it\u00ab at the end.',
+    'You said \u2039everybody loved it\u203a at the end.',
+    'You said \u201eeverybody loved it\u201c at the end.',
+    'You said \u201aeverybody loved it\u2018 at the end.',
+    'You said `everybody loved it` at the end.',
+    "You said ``everybody loved it'' at the end.",
+    'You said \u00b4everybody loved it\u00b4 at the end.',
+    'You said \u300ceverybody loved it\u300d at the end.',
+    'You said \u2033everybody loved it\u2033 at the end.',
+    'You said \u275deverybody loved it\u275e at the end.',
+    'You said \uff02everybody loved it\uff02 at the end.',
+    'You said <<everybody loved it>> at the end.',
+    'You said "everybody loved it at the end.',
   ])('is dropped when it puts words in quotation marks that were not said: %s', (text) => {
     expect(read([{ text }]).comments).toEqual([]);
   });
@@ -229,6 +243,13 @@ describe('a comment', () => {
     'You said "the queue" early.',
     'You said \u2018the queue went\u2019 at the end.',
     "You didn't say why it's better.",
+    'You said \u00abthe queue\u00bb early.',
+    'You said \u00abSo we kept it\u00bb at the end.',
+    'You said \u201eThe queue was long\u201c early.',
+    'You said `the queue went` at the end.',
+    "You said ``the queue went'' at the end.",
+    'You said "the queue" early and \u00abkept it\u00bb late.',
+    "You named your colleagues' part and 'the queue'.",
   ])('is kept when the words it puts in quotation marks were said: %s', (text) => {
     expect(read([{ text }]).comments).toHaveLength(1);
   });
