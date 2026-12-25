@@ -803,6 +803,55 @@ describe('short sounds that follow each other closely, wherever in 50 ms of the 
   });
 });
 
+describe('the call to the judge, wherever in 50 ms of the microphone a click begins', () => {
+  it.each([400, 1_150, 1_300])(
+    'is not put off by a click, and a judge that takes %i ms gives the nudge',
+    async (takesMs) => {
+      const silent = new Map<number, readonly number[]>();
+      for (const shift of [0, 20]) {
+        silent.set(shift, (await hearNoises([], { shift, takesMs })).calledAt);
+      }
+      for (const from of [100, 350, 400, 450, 500, 550]) {
+        const outcomes = await sweep([{ from, to: from + 50 }], { takesMs });
+
+        expect(listLost(outcomes)).toEqual([]);
+        for (const { place, calledAt } of outcomes) {
+          expect([place, calledAt]).toEqual([place, silent.get(place.endsWith(' 20') ? 20 : 0)]);
+        }
+      }
+    },
+  );
+
+  it.each([
+    [1_150, 350],
+    [1_150, 450],
+    [1_150, 500],
+    [1_300, 350],
+    [1_300, 450],
+    [1_300, 500],
+  ])(
+    'loses nothing with a judge that takes %i ms and a click %i ms after the last word',
+    async (takesMs, from) => {
+      const quiet = await hearNoises([], { takesMs });
+      const clicked = await hearNoises([{ from, to: from + 50 }], { takesMs });
+
+      expect(clicked).toEqual(quiet);
+      expect(clicked.counts).toEqual({ ...CLEAN, calls: 1 });
+    },
+  );
+
+  it('is not put off by two sounds of 20 ms, 150 ms apart, either', async () => {
+    const quiet = await hearNoises([], { takesMs: 1_300 });
+    for (const from of [350, 450, 550]) {
+      const pair = [from, from + 150].map((at) => ({ from: at, to: at + 20 }));
+      const outcomes = await sweep(pair, { takesMs: 1_300 });
+
+      expect(listLost(outcomes)).toEqual([]);
+      expect(outcomes[0]?.calledAt).toEqual(quiet.calledAt);
+    }
+  });
+});
+
 describe('a voice in the silence', () => {
   it.each([850, 900, 950, 1_000, 1_050, 1_100])(
     'of 150 ms, %i ms after the last word and without a word yet, is no silence',
