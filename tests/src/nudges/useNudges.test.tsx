@@ -1421,13 +1421,21 @@ describe('a room with steady noise', { timeout: 4 * SWEEP_TIMEOUT_MS }, () => {
    * @param lasts - How long the click lasts.
    * @param room - What the rooms sound like.
    * @param takesMs - How long the judge takes.
+   * @param quiet - How long it is quiet before another such click, if there is one.
    * @returns How many of the nudges were lost.
    */
-  async function countLostToClicks(lasts: number, room: Omit<Room, 'seed'>, takesMs = 400) {
+  async function countLostToClicks(
+    lasts: number,
+    room: Omit<Room, 'seed'>,
+    takesMs = 400,
+    quiet: number | null = null,
+  ) {
     let lost = 0;
     for (let seed = 0; seed < 100; seed++) {
       const from = 450 + 5 * seed + (seed % 2) * 200;
-      const { delayMs } = await hearNoises([{ from, to: from + lasts }], {
+      const click = { from, to: from + lasts };
+      const clicks = quiet === null ? [click] : [click, moveBy(click, lasts + quiet)];
+      const { delayMs } = await hearNoises(clicks, {
         ...placeOf(seed),
         takesMs,
         room: { ...room, seed },
@@ -1480,6 +1488,19 @@ describe('a room with steady noise', { timeout: 4 * SWEEP_TIMEOUT_MS }, () => {
     'has a known limit when a click is made longer by it: %s at %f, where a click of %i ms costs %i nudges of 100',
     async (sounds, level, lasts, lost) => {
       expect(await countLostToClicks(lasts, { sounds, level })).toBe(lost);
+    },
+  );
+
+  it.each([
+    [205, 12],
+    [210, 10],
+    [250, 1],
+  ])(
+    'has a known limit when it fills the quiet between two clicks of 40 ms: below 100 Hz at 0.0065, where %i ms of quiet cost %i nudges of 100',
+    async (quiet, lost) => {
+      const room = { sounds: 'below 100 Hz', level: 0.0065 } as const;
+
+      expect(await countLostToClicks(40, room, 400, quiet)).toBe(lost);
     },
   );
 });
@@ -1541,6 +1562,9 @@ describe('the call to the judge, wherever in 50 ms of the microphone a click beg
     [50, 400],
     [50, 1_150],
     [50, 1_300],
+    [60, 400],
+    [60, 1_150],
+    [60, 1_300],
   ])(
     'is put off by 50 ms at most by a click of %i ms at every 5 ms from 300 to 600 after the last word, with a judge that takes %i ms',
     async (lasts, takesMs) => {
@@ -1849,6 +1873,32 @@ describe('the known limits of the silence', () => {
     expect(listShownOver(await sweep([knock], { takesMs: 1_150 }))).toEqual([]);
   });
 
+  it('are that a knock of 100 ms, at every 5 ms from 300 to 600 after the last word, costs 196 nudges of 244 when the judge takes 1150 ms', async () => {
+    let lost = 0;
+    for (const shift of [0, 20]) {
+      for (const lag of [0, 12]) {
+        for (let from = 300; from <= 600; from += 5) {
+          const knock = { from, to: from + 100 };
+          const { delayMs } = await hearNoises([knock], { shift, lag, takesMs: 1_150 });
+          lost += delayMs === null ? 1 : 0;
+        }
+      }
+    }
+
+    expect(lost).toBe(196);
+  });
+
+  it('are that a click of 60 ms puts the call off by 100 ms when it begins within 40 ms of the last word, and not when it begins 40 ms after it', async () => {
+    const { calledAt: silent } = await hearNoises([]);
+    const putOffBy = async (from: number) =>
+      (await hearNoises([{ from, to: from + 60 }])).calledAt.map((at) => at - (silent[0] ?? 0));
+
+    expect(await putOffBy(0)).toEqual([100]);
+    expect(await putOffBy(20)).toEqual([100]);
+    expect(await putOffBy(39)).toEqual([100]);
+    expect(await putOffBy(40)).toEqual([0]);
+  });
+
   it('are that a sound of 40 ms, 150 ms after a voice, is a click, so the nudge comes 1.2 seconds after the voice', async () => {
     const voice = { from: 300, to: 400 };
 
@@ -1905,6 +1955,20 @@ describe('the known limits of the silence', () => {
     expect((await hearNoises([word(1_195)])).delayMs).toBe(1_250);
     expect((await hearNoises([word(1_180)])).delayMs).toBeNull();
   });
+
+  it.each([
+    ['sine', 1_180],
+    ['swell', 1_180],
+    ['ramp', 1_190],
+  ] as const)(
+    'are that a %s word of 300 ms that begins %i ms after the last word gets a nudge over it when its rise is soft enough',
+    async (shape, from) => {
+      const word = (loudness: number): Noise => ({ from, to: from + 300, shape, loudness });
+
+      expect((await hearNoises([word(0.05)])).delayMs).toBe(1_250);
+      expect((await hearNoises([word(0.6)])).delayMs).toBeNull();
+    },
+  );
 
   it('are that a call is made when a voice began less than 50 ms before it, and is lost', async () => {
     const page = await playStall({ noises: [{ from: 575, to: 1_000 }] });
