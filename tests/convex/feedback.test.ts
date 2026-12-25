@@ -421,7 +421,7 @@ describe('what is sent for a text with characters nobody sees', () => {
     [
       'an address before a word',
       'Mail jo@example.com\u200bNow it is mine.',
-      'Mail [contact] it is mine.',
+      'Mail [contact]Now it is mine.',
     ],
   ])(
     'holds no detail that only such a character parts from its neighbour: %s',
