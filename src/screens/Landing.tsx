@@ -122,7 +122,11 @@ export function Landing({
           </li>
           <li>
             <h3>Invent facts</h3>
-            <p>Where your better answer needs a fact you have not given, it leaves a gap.</p>
+            <p>
+              It leaves a gap in your better answer for a number, a date or a capitalised name that
+              it does not find in what you said or noted. It can miss some, and it can get other
+              things wrong, so read the answer before you use it.
+            </p>
           </li>
         </ul>
       </section>

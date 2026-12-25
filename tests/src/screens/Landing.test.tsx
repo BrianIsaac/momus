@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { groundSentence, readSources } from '../../../shared/feedback/grounding';
 import { NudgeEngine } from '../../../shared/nudge/engine';
 import { ruleFor } from '../../../shared/nudge/rules';
 import { SAMPLE_ANSWER } from '../../../shared/sample/answer';
@@ -11,6 +13,8 @@ import fixture from '../../fixtures/nudges/06-stalls-before-the-result.json';
 
 const SENTENCE =
   'Practise the interview out loud. momus tells you what is missing while you are still talking.';
+
+const LANDING_SHEET = 'src/screens/Landing.css';
 
 /** The setting of the device for less motion, and who wants to know when it changes. */
 const motion = { matches: false, followers: new Set<() => void>() };
@@ -188,6 +192,37 @@ describe('the landing page', () => {
   });
 });
 
+describe('what is said of invented facts', () => {
+  it('says that a number, a date and a name can become a gap, and that more can be wrong', () => {
+    show();
+    const heading = screen.getByRole('heading', { level: 3, name: 'Invent facts' });
+
+    expect(flatten(heading.nextElementSibling?.textContent ?? '')).toBe(
+      'It leaves a gap in your better answer for a number, a date or a capitalised name that it ' +
+        'does not find in what you said or noted. It can miss some, and it can get other things ' +
+        'wrong, so read the answer before you use it.',
+    );
+  });
+
+  // The sentence above rests on these. When the check learns more, it can say more.
+  it.each([
+    ['a number', 'I closed 38 tickets.', 'I closed [how many?] tickets.'],
+    ['a date', 'We finished in June 2020.', 'We finished in [when?].'],
+    ['a capitalised name', 'I moved it to Hartwell.', 'I moved it to [who or what?].'],
+    ['a number that is missed', 'I trained one engineer.', 'I trained one engineer.'],
+    ['a name that is missed', 'I moved it to hartwell.', 'I moved it to hartwell.'],
+    ['another thing', 'Everybody loved it.', 'Everybody loved it.'],
+  ])('is what the check does with %s', (_, written, shown) => {
+    const sources = readSources({
+      answer: 'We sorted the calls.',
+      notes: 'I look after the depot.',
+    });
+
+    expect(groundSentence(written, 'answer', sources)?.text).toBe(shown);
+    expect(groundSentence(written, 'notes', sources)?.text).toBe(shown);
+  });
+});
+
 describe('the small replay', () => {
   it('shows the nudge that the engine gives for fixture 06, by itself and within ten seconds', async () => {
     render(
@@ -214,6 +249,21 @@ describe('the small replay', () => {
       expect(readNudge()).toBe('');
     }
     expect(screen.getByText('The answer is over. It took 64 seconds.')).toBeDefined();
+  });
+
+  it('says that the answer is over, for a moment before it stands still', async () => {
+    show();
+    const over = 'The answer is over. It took 64 seconds.';
+    await pass(20_000);
+    expect(readExample()).not.toContain(over);
+
+    await pass(2_000);
+    expect(readExample()).toContain(over);
+    expect(findButton('Stop the example')).not.toBeNull();
+
+    await pass(4_000);
+    expect(readExample()).not.toContain(over);
+    expect(findButton('Play the example')).not.toBeNull();
   });
 
   it('plays once, stands still after it, and plays again when asked to', async () => {
@@ -316,6 +366,77 @@ describe('the small replay for a person who asked for less motion', () => {
 
     expect(findButton('Play the example')).not.toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
+  });
+});
+
+describe('the landing page with a keyboard', () => {
+  beforeEach(() => {
+    for (const path of ['src/styles.css', 'src/sample/SampleInterview.css', LANDING_SHEET]) {
+      const sheet = document.createElement('style');
+      sheet.textContent = readFileSync(path, 'utf8');
+      document.head.append(sheet);
+    }
+  });
+
+  afterEach(() => document.head.replaceChildren());
+
+  /**
+   * Lists what Tab stops at, in its order: what takes the focus by itself, and every box that a
+   * person can scroll, which some browsers make a stop. No element here sets an order of its own.
+   */
+  function listStops(): HTMLElement[] {
+    return Array.from(document.body.querySelectorAll<HTMLElement>('*')).filter((element) => {
+      const { overflowX, overflowY } = getComputedStyle(element);
+      return element.tabIndex >= 0 || /auto|scroll/.test(`${overflowX} ${overflowY}`);
+    });
+  }
+
+  /** Names the stops. One that is no button is given by its tag, for it has no name. */
+  function nameStops(): (string | null)[] {
+    return listStops().map(({ tagName, textContent }) =>
+      tagName === 'BUTTON' ? textContent : tagName,
+    );
+  }
+
+  it('stops at the three buttons and nowhere else, from the top of the page down', async () => {
+    show();
+    expect(nameStops()).toEqual(['Stop the example', 'Watch the sample', 'Start with my job post']);
+
+    await pass(26_000);
+
+    expect(nameStops()).toEqual(['Play the example', 'Watch the sample', 'Start with my job post']);
+  });
+
+  it('keeps every stop in the page, and the focus on it, when the replay ends', async () => {
+    show();
+    const stops = listStops();
+    for (const stop of stops) {
+      stop.focus();
+      expect(document.activeElement).toBe(stop);
+      await pass(26_000);
+      expect(document.activeElement).toBe(stop);
+      press('Play the example');
+    }
+    expect(stops.every(({ isConnected }) => isConnected)).toBe(true);
+  });
+
+  it('keeps every stop in the page when less motion is asked for while it plays', () => {
+    show();
+    const stops = listStops();
+
+    motion.matches = true;
+    act(() => motion.followers.forEach((follow) => void follow()));
+
+    expect(findButton('Play the example')).not.toBeNull();
+    expect(stops.filter(({ isConnected }) => !isConnected)).toEqual([]);
+  });
+
+  it('keeps the newest words at the foot of a box that nobody scrolls', () => {
+    show();
+    const box = document.querySelector('.sample-words') ?? expect.fail('there is no box');
+    const { flexDirection, overflowX, overflowY } = getComputedStyle(box);
+
+    expect([flexDirection, overflowX, overflowY]).toEqual(['column-reverse', 'hidden', 'hidden']);
   });
 });
 

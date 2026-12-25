@@ -56,15 +56,14 @@
   margin-top: 0.75rem;
 }
 
+/*
+ * Nobody can scroll this box. Some browsers make a box that scrolls a stop for the keyboard, and this
+ * one has no name, stands below the button that comes after it, and goes when the replay ends.
+ */
 .landing .sample-words {
   height: 6rem;
   margin-top: 0.25rem;
-}
-
-/* Some browsers let a keyboard reach a box that scrolls. */
-.landing .sample-words:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
+  overflow: hidden;
 }
 
 .landing .nudge {
