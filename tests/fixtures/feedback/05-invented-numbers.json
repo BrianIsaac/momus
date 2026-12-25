@@ -1,0 +1,84 @@
+{
+  "made": "Written by hand. No model wrote the reply. INVENTIONS ARE PLANTED: numbers that nobody gave, and numbers that were given for something else.",
+  "answer": "06-stalls-before-the-result",
+  "notes": "Museum website. I was the only developer. 14,000 object records. Budget of £30,000.",
+  "reply": {
+    "comments": [
+      {
+        "about": "worked",
+        "text": "You named the four patterns.",
+        "quote": "it turned out four patterns covered nine records in ten"
+      },
+      {
+        "about": "worked",
+        "text": "You sorted 14,500 records.",
+        "quote": "First I sorted the records by how the date was written"
+      }
+    ],
+    "betterAnswer": [
+      {
+        "text": "Twenty-one days before the opening, none of the records could be imported.",
+        "source": "answer"
+      },
+      {
+        "text": "The dates were written in a dozen ways.",
+        "source": "answer"
+      },
+      {
+        "text": "Four patterns covered 90% of the records.",
+        "source": "answer"
+      },
+      {
+        "text": "I asked the 3 curators to correct the rest in batches of fifty to sixty records.",
+        "source": "answer"
+      },
+      {
+        "text": "I moved the rehearsal forward by 48 hours.",
+        "source": "answer"
+      },
+      {
+        "text": "There were about 15,000 object records.",
+        "source": "notes"
+      },
+      {
+        "text": "I spent £14,000 of the budget.",
+        "source": "notes"
+      },
+      {
+        "text": "It was twice as fast as doing it by hand.",
+        "source": "answer"
+      },
+      {
+        "text": "I spent a week on the rules and closed the first hundred by myself.",
+        "source": "answer"
+      }
+    ]
+  },
+  "planted": [
+    "14,500",
+    "Twenty-one days",
+    "dozen",
+    "90%",
+    "3 curators",
+    "sixty",
+    "48 hours",
+    "15,000",
+    "£14,000",
+    "twice",
+    "a week"
+  ],
+  "shown": {
+    "comments": 1,
+    "betterAnswer": [
+      "[how long?] before the opening, none of the records could be imported.",
+      "The dates were written in [how many?] ways.",
+      "Four patterns covered [how much?] of the records.",
+      "I asked the [how many?] curators to correct the rest in batches of [how many?] records.",
+      "I moved the rehearsal forward by [how long?].",
+      "There were about [how many?] object records.",
+      "I spent [how much?] of the budget.",
+      "It was [how much?] as fast as doing it by hand.",
+      "I spent [how long?] on the rules and closed the first [how many?] by myself."
+    ]
+  }
+}

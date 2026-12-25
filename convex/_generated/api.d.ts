@@ -16,6 +16,7 @@ import type {
 import type * as answers from "../answers.js";
 import type * as crons from "../crons.js";
 import type * as errorCheck from "../errorCheck.js";
+import type * as feedback from "../feedback.js";
 import type * as health from "../health.js";
 import type * as lib_firecrawl from "../lib/firecrawl.js";
 import type * as lib_hedraSpeech from "../lib/hedraSpeech.js";
@@ -45,6 +46,7 @@ declare const fullApi: ApiFromModules<{
   answers: typeof answers;
   crons: typeof crons;
   errorCheck: typeof errorCheck;
+  feedback: typeof feedback;
   health: typeof health;
   "lib/firecrawl": typeof lib_firecrawl;
   "lib/hedraSpeech": typeof lib_hedraSpeech;

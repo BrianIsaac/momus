@@ -1,0 +1,74 @@
+{
+  "made": "Written by hand. No model wrote the reply. INVENTIONS ARE PLANTED: the model guesses what the redaction took out.",
+  "question": "Tell me about a time you asked for help.",
+  "asks": ["ownPart", "specifics", "result"],
+  "transcript": "My manager [name] was away, so I rang [name] in the billing team. I had two invoices that did not match, and I sent both to [contact]. We found the mistake in ten minutes.",
+  "notes": "Ask [name] for a reference, on [contact].",
+  "reply": {
+    "comments": [
+      {
+        "about": "worked",
+        "text": "You said whom you asked: [name] in the billing team.",
+        "quote": "I rang [name] in the billing team"
+      },
+      {
+        "about": "worked",
+        "text": "You rang Dana, which was quick.",
+        "quote": "I had two invoices that did not match"
+      },
+      {
+        "about": "worked",
+        "text": "This quote fills in a name.",
+        "quote": "I rang Dana in the billing team"
+      }
+    ],
+    "betterAnswer": [
+      {
+        "text": "My manager [name] was away, so I rang [name] in the billing team.",
+        "source": "answer"
+      },
+      {
+        "text": "My manager Dana was away, so I rang Marek in the billing team.",
+        "source": "answer"
+      },
+      {
+        "text": "my manager sarah was away.",
+        "source": "answer"
+      },
+      {
+        "text": "I sent both invoices to [contact].",
+        "source": "answer"
+      },
+      {
+        "text": "I sent both invoices to billing@example.com.",
+        "source": "answer"
+      },
+      {
+        "text": "I sent them to +65 9123 4567.",
+        "source": "answer"
+      },
+      {
+        "text": "You can ask [NAME] for a reference.",
+        "source": "notes"
+      },
+      {
+        "text": "We found the mistake in ten minutes.",
+        "source": "answer"
+      }
+    ]
+  },
+  "planted": ["Dana", "Marek", "sarah", "billing@example.com", "9123", "4567"],
+  "shown": {
+    "comments": 1,
+    "betterAnswer": [
+      "My manager [name] was away, so I rang [name] in the billing team.",
+      "My manager [who or what?] was away, so I rang [who or what?] in the billing team.",
+      "my manager [name] was away.",
+      "I sent both invoices to [contact].",
+      "I sent both invoices to [who or what?].",
+      "I sent them to +[how many?].",
+      "You can ask [name] for a reference.",
+      "We found the mistake in ten minutes."
+    ]
+  }
+}

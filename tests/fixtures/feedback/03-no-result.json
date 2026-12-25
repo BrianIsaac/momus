@@ -1,0 +1,60 @@
+{
+  "made": "Written by hand. No model wrote the reply. The answer never says how it ended, and the reply asks.",
+  "answer": "07-ends-without-a-result",
+  "notes": "",
+  "reply": {
+    "comments": [
+      {
+        "about": "worked",
+        "text": "You said what you did, step by step, and in the order you did it.",
+        "quote": "I had a different model sent to his site that afternoon"
+      },
+      {
+        "about": "worked",
+        "text": "This shows that you looked past the one call.",
+        "quote": "I went through the last month of returns"
+      },
+      {
+        "about": "missing",
+        "text": "You stopped before saying how it ended for the builder.",
+        "quote": "that is what I did about it"
+      }
+    ],
+    "betterAnswer": [
+      {
+        "text": "I was working on the support desk for a company that rents out tools.",
+        "source": "answer"
+      },
+      {
+        "text": "A builder rang because the same drill had failed on him twice in a week, and he was losing work over it.",
+        "source": "answer"
+      },
+      {
+        "text": "I let him finish, and then I told him what I was going to do and by when.",
+        "source": "answer"
+      },
+      {
+        "text": "I had a different model sent to his site that afternoon, and I took the broken drill off the shelf.",
+        "source": "answer"
+      },
+      {
+        "text": "I rang him the next morning, before he had a chance to ring me.",
+        "source": "answer"
+      },
+      {
+        "text": "Then I went through the last month of returns to see whether other people had had the same trouble.",
+        "source": "answer"
+      },
+      {
+        "text": "[how did it end for the builder?]",
+        "source": "gap"
+      },
+      {
+        "text": "The returns showed [what did you find about that model?].",
+        "source": "answer"
+      }
+    ]
+  },
+  "planted": [],
+  "shown": "all"
+}
