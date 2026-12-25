@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <title>momus - bench: voice</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- biome-ignore lint/a11y/useMediaCaption: it is a plain tone, with no words in it. -->
+    <audio id="made-up-sound" src="/tests/fixtures/speech/voice.wav" preload="none"></audio>
+    <script type="module" src="/src/bench/voice.tsx"></script>
+  </body>
+</html>

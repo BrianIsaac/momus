@@ -93,6 +93,7 @@ describe('the built page', () => {
       'bench/failure.html',
       'bench/nudges.html',
       'bench/transcription.html',
+      'bench/voice.html',
       'index.html',
     ]);
     for (const name of names) {
