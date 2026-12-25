@@ -1,5 +1,5 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
-import { StrictMode, useEffect } from 'react';
+import { StrictMode, useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type AskedQuestion,
@@ -330,12 +330,12 @@ describe('when the voice stops', () => {
     expect(countVoices()).toBe(0);
   });
 
-  it('is silent before the other hooks of the screen act on the same change', async () => {
+  it('is silent before the change is drawn, and so before a microphone is opened for it', async () => {
     const heard: number[] = [];
     const { rerender } = renderHook(
       ({ isAsking }) => {
-        // Stands for the microphone, which a screen opens in an effect of its own.
-        useEffect(() => {
+        // It runs before the browser draws, and before anything a screen does in `useEffect`.
+        useLayoutEffect(() => {
           heard.push(isAsking ? 0 : countVoices());
         }, [isAsking]);
         return useQuestionVoice(WITH_FILE, isAsking);

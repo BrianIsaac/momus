@@ -43,7 +43,7 @@ const SILENT: VoiceState = { name: 'silent' };
  *
  * What says it is settled when the question is shown: the file if it is there, and otherwise the
  * browser's speech at once. A file that arrives later is used only when `play` is called. It stops
- * before the browser draws the change, ahead of what other hooks do in `useEffect`.
+ * before the browser draws the change, and so before anything a screen does in `useEffect`.
  *
  * It calls no backend.
  *

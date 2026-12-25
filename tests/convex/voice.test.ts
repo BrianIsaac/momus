@@ -156,13 +156,16 @@ describe('voice.start', () => {
   });
 
   it('starts nothing the second time', async () => {
-    const { start, pass, readHolds } = await openInterview();
+    const { start, pass, readHolds, readPlanned, readVoices } = await openInterview();
     await start();
     await start();
     await pass(5000);
     await start();
     await pass(5000);
 
+    const started = (await readPlanned()).filter(({ name }) => name === 'voice:make');
+    expect(started).toHaveLength(MAX_QUESTIONS);
+    expect(await readVoices()).toEqual(TEXTS.map(() => 'ready'));
     expect(service.spoken()).toHaveLength(MAX_QUESTIONS);
     expect(await readHolds()).toHaveLength(MAX_QUESTIONS);
   });
