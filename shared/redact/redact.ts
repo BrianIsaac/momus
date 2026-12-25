@@ -384,22 +384,75 @@ const ENDING = '\\p{L}[\\p{L}\\p{N}-]{1,62}';
  */
 const MAIL_MARKS = '\\p{M}_\\u2010-\\u2014-';
 const MAIL_LABEL = `[\\p{L}\\p{N}${MAIL_MARKS}]{1,63}`;
+/** Where an address starts. An underscore may part it from another address before it. */
+const FRONT = '(?<![\\p{L}\\p{N}])';
 /** What stands before the "@". No long dash, because one mostly parts a word from the address. */
-const MAILBOX = `${START}[\\p{L}\\p{N}\\p{M}._%+'\u2019\\u2010-\\u2013-]{1,64}`;
+const MAILBOX = `${FRONT}[\\p{L}\\p{N}\\p{M}._%+'\u2019\\u2010-\\u2013-]{1,64}`;
 
 /** The rest of a domain with a mark in it that no domain has, up to an ending that is well known. */
 const ODD_DOMAIN = `[^\\s@]{0,255}\\.${anyCase(`(?:${ENDINGS})`)}(?:\\.\\p{L}{2})?${END}(?!\\S{0,64}@)`;
 
+/** What somebody may type in the place of a full stop: no letter, no figure, no blank and no "@". */
+const SLIP = '[^\\s@.\\p{L}\\p{M}\\p{N}]';
+/** The same without the marks that a path or the name of a machine holds, as in "ops@host:app". */
+const PLAIN_SLIP = '[^\\s@.\\p{L}\\p{M}\\p{N}/\\\\:#=_\\u2010-\\u2015-]';
+/** Where a domain ends. Another address of mail may follow it, with any mark between the two. */
+const DOMAIN_END = `(?![\\p{L}\\p{N}@]|_(?![\\p{L}\\p{N}\\p{M}._%+'\u2019\\u2010-\\u2013-]{0,64}${S0}@))`;
+const COUNTRY = anyCase('(?:uk|sg|au|nz|za|jp|kr|br)');
+/** As in "acme.co,uk". */
+const SLIPPED_COUNTRY =
+  `(?:(?<=\\.${anyCase('co')})${SLIP}${anyCase('(?:uk|nz|za|jp|kr)')}|` +
+  `(?<=\\.${anyCase('com')})${SLIP}${anyCase('(?:sg|au|br)')})`;
+/** No price and no time, as in "4 boxes@$5,net 30 days". */
+const NO_FIGURE = '(?!\\p{Sc}?\\d)';
+/** What stands before the "@" has two parts, as "jo.smith" has. */
+const TWO_PARTS = `(?<=\\p{L}\\p{N}{0,4}[._]\\p{L}[\\p{L}\\p{N}-]{0,62}${S0}@${S0})`;
+/** "Com" is no word, so it ends a domain after any mark. */
+const SLIPPED_COM = `[^\\s@]{0,255}${SLIP}${anyCase('com')}(?:(?:\\.|${SLIP})${COUNTRY})?${DOMAIN_END}`;
+/**
+ * A domain with a mark in the place of its last full stop, as in "gmail,com", whatever stands before
+ * the "@". Most other endings are words or places as well, so they need two parts before the "@".
+ */
+const SLIPPED =
+  `(?:${SLIPPED_COM}|${NO_FIGURE}[^\\s@]{0,255}${SLIP}(?:${anyCase('(?:org|edu|gov|biz)')}(?!/(?!\\S{0,64}@))|` +
+  `${anyCase('co')}(?:\\.|${SLIP})${COUNTRY})${DOMAIN_END}|` +
+  `${TWO_PARTS}${NO_FIGURE}[^\\s@]{0,255}${SLIP}${anyCase(`(?:${ENDINGS})`)}${DOMAIN_END})`;
+/** The same after an "@" without a blank, where the other endings need only a mark of no path. */
+const SLIPPED_WORD =
+  `${NO_FIGURE}[^\\s@]{0,255}${PLAIN_SLIP}${anyCase(`(?:${ENDINGS})`)}${DOMAIN_END}` +
+  '(?!-\\p{L}+(?![\\p{L}\\p{N}._%+@-]))';
+/** A domain with a mark elsewhere in it, which another address may follow. */
+const MARKED =
+  `(?!\\d+\\.\\d)[^\\s@]{0,255}\\.${anyCase(`(?:${ENDINGS})`)}` +
+  `(?:\\.\\p{L}{2}|${SLIPPED_COUNTRY})?${DOMAIN_END}`;
+const WRONG_DOMAIN = `(?:${MARKED}|${SLIPPED}|${SLIPPED_WORD})`;
+
+/** A domain as it should be. After an "@", figures with a full stop are the version of a package. */
+const RIGHT_DOMAIN = `(?:${MAIL_LABEL}\\.)+${ENDING}`;
+/** The front of an address with blanks at its "@", or with "at" written to hide it. */
+const APART = `${FRONT}[\\p{L}\\p{N}]+(?:(?:[_+-]|${HIDDEN_DOT})[\\p{L}\\p{N}]+){0,5}${HIDDEN_AT}`;
+
+/**
+ * What may follow it when a mark is wrong. "Thanks @jane,example.com is up" speaks to somebody and
+ * gives a web address, so there a word alone before the "@" is not enough.
+ */
+const APART_WRONG =
+  `(?:(?<!(?<![\\p{L}\\p{N}._%+-])\\p{L}+${S}@)${NO_FIGURE}(?!${RIGHT_DOMAIN}${END})${MARKED}|` +
+  `${SLIPPED})`;
+
 const EMAILS: readonly Rule[] = [
+  // Not after another address, whose end the front of this one would take with it.
+  rule(CONTACT_MARK, `(?<!@[^\\s@]{0,255})${APART}${APART_WRONG}`),
   rule(
     CONTACT_MARK,
-    // After an "@", figures with a full stop between them are the version of a package.
-    `${MAILBOX}@(?:(?:${MAIL_LABEL}\\.)+${ENDING}(?:${ODD_DOMAIN})?|(?!\\d+\\.\\d)${ODD_DOMAIN})`,
+    `${MAILBOX}@(?:${RIGHT_DOMAIN}(?:(?<!\\.${anyCase(`(?:${ENDINGS})`)})${WRONG_DOMAIN}|` +
+      `(?:${ODD_DOMAIN}|${SLIPPED_COM}|${SLIPPED_COUNTRY})?${DOMAIN_END})|${WRONG_DOMAIN}|${RIGHT_DOMAIN})`,
   ),
+  rule(CONTACT_MARK, `${APART}${APART_WRONG}`),
   rule(
     CONTACT_MARK,
-    `${START}[\\p{L}\\p{N}]+(?:(?:[_+-]|${HIDDEN_DOT})[\\p{L}\\p{N}]+){0,5}${HIDDEN_AT}` +
-      `${MAIL_LABEL}(?:${HIDDEN_DOT}${MAIL_LABEL}){0,3}${HIDDEN_DOT}${ENDING}${END}`,
+    `${APART}${MAIL_LABEL}(?:${HIDDEN_DOT}${MAIL_LABEL}){0,3}${HIDDEN_DOT}${ENDING}` +
+      `(?:${SLIPPED_COUNTRY})?${END}`,
   ),
   rule(
     CONTACT_MARK,
