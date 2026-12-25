@@ -19,6 +19,7 @@ import './Review.css';
 
 const GO_ON = 'You can go on with the interview.';
 const NO_REVIEW = `momus could not write a review of this answer. ${GO_ON}`;
+const NOT_SAVED = `This answer was not saved when you pressed “Stop the interview”, so momus cannot review it. Only this tab has its words. ${GO_ON}`;
 const NO_WORDS = `There are no words of this answer, so there is nothing to review. ${GO_ON}`;
 
 /**
@@ -76,7 +77,9 @@ function Reviewed({ secret, state, questionCount, session }: OpenScreen): ReactE
         </>
       )}
       <p className="review-status" role="status">
-        {!answer?.feedback && (problem ?? 'momus is writing the review. It can take 20 seconds.')}
+        {answer &&
+          !answer.feedback &&
+          (problem ?? 'momus is writing the review. It can take 20 seconds.')}
       </p>
       {answer?.feedback && (
         <>
@@ -98,7 +101,7 @@ function Reviewed({ secret, state, questionCount, session }: OpenScreen): ReactE
             Next question
           </button>
         )}
-        <button type="button" disabled={session.busy} onClick={end}>
+        <button type="button" disabled={session.busy} onClick={() => void end()}>
           Finish
         </button>
       </div>
@@ -113,8 +116,8 @@ function Reviewed({ secret, state, questionCount, session }: OpenScreen): ReactE
 /**
  * Has the review of an answer written, and puts it into the record of the tab whenever it comes.
  *
- * It is asked for once. After a reload the first request may still be running, and a second is then
- * refused, so what the backend keeps is followed as well.
+ * It is asked for once, and not without words that the backend has. After a reload the first request may
+ * still be running, and a second is then refused, so what the backend keeps is followed as well.
  *
  * @param secret - The secret of the session.
  * @param answer - The answer, or nothing as long as there is none to review.
@@ -126,7 +129,7 @@ function useFeedback(secret: string, answer: KeptAnswer | undefined): string | n
   const wasAsked = useRef(false);
   const question = answer?.question;
   const hasWords = /[\p{L}\p{N}]/u.test(answer?.transcript ?? '');
-  const isWanted = answer !== undefined && hasWords && answer.feedback === null;
+  const isWanted = answer?.isSaved === true && hasWords && answer.feedback === null;
   const kept = useQuery(
     api.answers.get,
     isWanted && question !== undefined ? { secret, question } : 'skip',
@@ -148,7 +151,10 @@ function useFeedback(secret: string, answer: KeptAnswer | undefined): string | n
     }
   }, [kept, question, secret]);
 
-  return answer && !hasWords ? NO_WORDS : problem;
+  if (answer && !hasWords) {
+    return NO_WORDS;
+  }
+  return answer && !answer.isSaved ? NOT_SAVED : problem;
 }
 
 /**

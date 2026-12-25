@@ -17,6 +17,8 @@ export interface KeptAnswer {
   readonly feedback: Feedback | null;
   /** Whether the three minutes ended it. */
   readonly isTimeUp: boolean;
+  /** Whether the backend has these words. Without them it can write no review. */
+  readonly isSaved: boolean;
 }
 
 /** What the tab knows about the interview in hand and the backend does not. */

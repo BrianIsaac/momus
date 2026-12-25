@@ -18,7 +18,13 @@ import { useNudges } from '../nudges/useNudges';
 import { SampleInterview } from '../sample/SampleInterview';
 import { readConsent } from '../session/consent';
 import { CameraWatch } from '../session/OnDevice';
-import { keepAnswer, noteInTab, useTabRecord } from '../session/tabRecord';
+import {
+  type KeptAnswer,
+  keepAnswer,
+  keepFeedback,
+  noteInTab,
+  useTabRecord,
+} from '../session/tabRecord';
 import type { SessionHandle } from '../session/useSession';
 import { LONGEST_ANSWER_MS } from '../transcription/assemblyai';
 import { type Transcript, useTranscript } from '../transcription/useTranscript';
@@ -59,7 +65,11 @@ const PHASES: Readonly<Record<Transcript['phase'], string>> = {
 };
 const CONNECTING = 'Connecting. You can speak already.';
 const NOTHING_HEARD = 'momus heard no words. You can answer again, or type your answer.';
-const NOT_SAVED = 'Your answer is not saved yet.';
+/** What is said when a press did not do what it was for, while the answer is still in hand. */
+const STUCK = {
+  review: 'momus could not go on to the review yet.',
+  stop: 'momus could not stop the interview yet. Your answer is still here.',
+} as const;
 const TIME_UP = 'Your three minutes are up.';
 const NO_TRANSCRIBER =
   'momus cannot turn speech into text at the moment. You can type your answer.';
@@ -101,6 +111,9 @@ export function Agreed({
 /**
  * The part of `Agreed` that has an open session.
  *
+ * A question that is at `answering` as this comes up was being answered when the page was loaded again.
+ * Its words are lost, unless they were saved and only the step after that had failed.
+ *
  * @param props.children - Draws the screen, given the secret of the session.
  */
 function Gate({
@@ -110,24 +123,33 @@ function Gate({
   const { secret, state } = screen;
   const { answers, isEnding } = useTabRecord(secret);
   const questions = useQuery(api.questions.list, { secret });
+  const [wasAnswering] = useState(state.step === 'answering');
+  const begun = useQuery(
+    api.answers.get,
+    wasAnswering ? { secret, question: state.question } : 'skip',
+  );
+  const said = begun && (begun.transcript === '' ? 'lost' : 'saved');
   const [place, setPlace] = useState<'told' | 'consent' | 'sample' | 'agreed'>(() =>
     readConsent().microphone ? 'agreed' : 'told',
   );
   useFocusOnHeading(place);
 
-  const isPast = (order: number): boolean =>
-    order < state.question || (order === state.question && !isEnding && isAnswered(state));
-  const lost = (questions ?? []).filter(
-    ({ order }) => isPast(order) && !answers.some(({ question }) => question === order),
-  );
+  const isGiven = !isEnding && (isAnswered(state) || said === 'saved');
+  const given = (questions ?? [])
+    .filter(({ order }) => order < state.question || (order === state.question && isGiven))
+    .map((each) => ({ ...each, answer: answers.find(({ question }) => question === each.order) }));
 
   return (
     <>
-      {lost.map(({ order, text }) => (
-        <Recall key={order} secret={secret} question={order} text={text} />
-      ))}
+      {given.map(({ order, text, answer }) =>
+        answer?.feedback || answer?.isSaved === false ? null : (
+          <Recall key={order} {...{ secret, text }} question={order} isMissing={!answer} />
+        ),
+      )}
       {place === 'agreed' && children(secret)}
-      {place === 'told' && <AskAgain {...screen} onGoOn={() => setPlace('consent')} />}
+      {place === 'told' && (
+        <AskAgain {...screen} said={said ?? null} onGoOn={() => setPlace('consent')} />
+      )}
       {place === 'consent' && (
         <Consent
           busy={screen.session.busy}
@@ -141,37 +163,45 @@ function Gate({
 }
 
 /**
- * Reads one answer back from the backend into the tab, and draws nothing.
+ * Reads one answer back from the backend into the tab, with its review whenever that comes. It draws
+ * nothing.
  *
  * @param props.question - The place of the question.
  * @param props.text - The question.
+ * @param props.isMissing - Whether the tab has nothing of the answer.
  */
 function Recall({
   secret,
   question,
   text,
+  isMissing,
 }: {
   secret: string;
   question: number;
   text: string;
+  isMissing: boolean;
 }): null {
   const kept = useQuery(api.answers.get, { secret, question });
 
   useEffect(() => {
-    if (kept) {
+    if (kept && isMissing) {
       const { transcript, feedback } = kept;
       keepAnswer(secret, {
         ...{ question, text, transcript, feedback },
-        ...{ delivery: null, isTimeUp: false },
+        ...{ delivery: null, isTimeUp: false, isSaved: true },
       });
+    } else if (kept?.feedback) {
+      keepFeedback(secret, question, kept.feedback);
     }
-  }, [kept, secret, question, text]);
+  }, [kept, isMissing, secret, question, text]);
   return null;
 }
 
 /**
- * What a person sees after a reload in the middle of the interview, before anything is opened.
+ * What a person sees after a reload in the middle of the interview, before anything is opened. A name
+ * that is given here is kept until another one is given, also when the box is left empty.
  *
+ * @param props.said - What became of an answer that was being given, or null when there was none.
  * @param props.onGoOn - Called when the person wants to be asked for consent again.
  */
 function AskAgain({
@@ -179,16 +209,30 @@ function AskAgain({
   state,
   questionCount,
   session,
+  said,
   onGoOn,
-}: OpenScreen & { readonly onGoOn: () => void }): ReactElement {
+}: OpenScreen & {
+  readonly said: 'lost' | 'saved' | null;
+  readonly onGoOn: () => void;
+}): ReactElement {
   const end = useEnding({ secret, state, session });
-  const [ownName, setOwnName] = useState('');
+  const noted = useTabRecord(secret).ownName;
+  const [ownName, setOwnName] = useState(noted);
   const id = useId();
 
+  const noteName = (): void => {
+    if (ownName.trim() !== '') {
+      noteInTab(secret, { ownName });
+    }
+  };
   const goOn = (event: FormEvent): void => {
     event.preventDefault();
-    noteInTab(secret, { ownName });
+    noteName();
     onGoOn();
+  };
+  const stop = (): void => {
+    noteName();
+    void end();
   };
 
   return (
@@ -201,7 +245,8 @@ function AskAgain({
       </p>
       <p>
         The interview is still here.
-        {state.step === 'answering' && ' What you had said to this question is lost.'}
+        {said === 'lost' && ' What you had said to this question is lost.'}
+        {said === 'saved' && ' Your answer to this question is saved.'}
       </p>
       <form onSubmit={goOn}>
         <div className="interview-field">
@@ -215,15 +260,16 @@ function AskAgain({
             onChange={(event) => setOwnName(event.target.value)}
           />
           <p id={`${id}-hint`} className="interview-hint">
-            momus has forgotten it. It stays in this tab, and momus uses it to take your name out of
-            your text.
+            {noted === ''
+              ? 'momus has forgotten it. It stays in this tab, and momus uses it to take your name out of your text.'
+              : 'momus has noted the name you gave here. It stays in this tab, and momus uses it to take your name out of your text, also when you leave the box empty.'}
           </p>
         </div>
         <div className="actions">
           <button type="submit" disabled={session.busy}>
             Go on
           </button>
-          <button type="button" disabled={session.busy} onClick={end}>
+          <button type="button" disabled={session.busy} onClick={stop}>
             Stop the interview
           </button>
         </div>
@@ -239,7 +285,8 @@ function AskAgain({
  */
 function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElement {
   const order = state.question;
-  const { interview, checkedUnder, wantsNudges, isEnding, ...record } = useTabRecord(secret);
+  const { interview, checkedUnder, wantsNudges, isEnding, answers, ...record } =
+    useTabRecord(secret);
   const ownName = readOwnName(secret) || record.ownName || undefined;
   const question =
     useQuery(api.questions.list, { secret })?.find((each) => each.order === order) ?? null;
@@ -257,6 +304,11 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
   /** When the answer started. The three minutes of the transcriber count from there. */
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [isTimeUp, setIsTimeUp] = useState(false);
+  /** The words of this answer that the backend has, so that they are not sent twice. */
+  const saved = useRef<string | null>(null);
+  /** What the last press was for, if it could not be done. */
+  const [stuck, setStuck] = useState<keyof typeof STUCK | null>(null);
+  const [wantsStop, setWantsStop] = useState(false);
 
   const needsCheck = readConsent().camera && checkedUnder !== readConsent();
   const isBefore = phase === 'idle' && !needsCheck && !isEnding;
@@ -265,7 +317,11 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
   const isHeard = phase === 'listening' || phase === 'reconnecting';
   const hasWords = words.length > 0;
   const needsTyping = isOver && (problem !== null || !hasWords);
-  const hasFailed = isOver && !session.busy && session.failure !== null;
+  /** Whether an answer to this question was saved before the page was loaded again. */
+  const wasSaved =
+    isBefore &&
+    state.step === 'answering' &&
+    answers.some((each) => each.question === order && each.isSaved);
 
   const isAsking = state.step === 'asking' && isBefore && !hasBegun;
   const voice = useQuestionVoice(question, isAsking);
@@ -295,6 +351,8 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
     // The question is not asked any more, so the voice stops before anything below is done.
     setHasBegun(true);
     ending.current = GOING_ON;
+    saved.current = null;
+    setStuck(null);
     setStartedAt(null);
     setIsTimeUp(false);
     let isOpen = state.step === 'answering';
@@ -303,6 +361,10 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
         await move({ secret, to: { ...state, step: 'answering' } });
         isOpen = true;
       });
+    }
+    if (!isOpen) {
+      // The question is still being asked, so it can be heard again.
+      setHasBegun(false);
     }
     // Once this screen is gone, nobody would close the microphone again.
     if (isOpen && isHere.current) {
@@ -316,32 +378,49 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
     void transcript.finish();
   };
 
+  /** Puts together what the tab keeps of the answer that has just ended. */
+  const readAnswer = (): KeptAnswer => {
+    const kept = transcript.readRedacted(ownName);
+    return {
+      question: order,
+      text: question?.text ?? '',
+      transcript: kept,
+      delivery: measureDelivery({ words, specifics: 'notChecked', countFillers: COUNTS_FILLERS }),
+      feedback: null,
+      isTimeUp: ending.current.isTimeUp,
+      isSaved: saved.current === kept,
+    };
+  };
+
+  const goOn = async (): Promise<void> => {
+    await move({ secret, to: { ...state, step: 'reviewing' } });
+  };
+
   const submit = (): Promise<void> =>
     session.attempt(async () => {
-      const kept = transcript.readRedacted(ownName);
-      keepAnswer(secret, {
-        question: order,
-        text: question?.text ?? '',
-        transcript: kept,
-        delivery: measureDelivery({
-          words,
-          specifics: 'notChecked',
-          countFillers: COUNTS_FILLERS,
-        }),
-        feedback: null,
-        isTimeUp: ending.current.isTimeUp,
-      });
-      await save({
-        ...{ secret, question: order, transcript: kept },
-        nudges: account.shown.map(({ kind, shownAtMs }) => ({ kind, shownAtMs })),
-      });
-      await move({ secret, to: { ...state, step: 'reviewing' } });
+      try {
+        const answer = readAnswer();
+        keepAnswer(secret, answer);
+        if (!answer.isSaved) {
+          await save({
+            ...{ secret, question: order, transcript: answer.transcript },
+            nudges: account.shown.map(({ kind, shownAtMs }) => ({ kind, shownAtMs })),
+          });
+          saved.current = answer.transcript;
+          keepAnswer(secret, { ...answer, isSaved: true });
+        }
+        await goOn();
+      } catch (error) {
+        setStuck('review');
+        throw error;
+      }
     });
 
   const stop = (): void => {
     noteInTab(secret, { isEnding: true });
+    ending.current = { ...ending.current, isDone: true };
+    setWantsStop(true);
     void transcript.finish();
-    void end();
   };
 
   // The transcriber ends an answer after three minutes without saying why.
@@ -363,6 +442,17 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
       void submit();
     }
   }, [phase]);
+
+  // The microphone is closed by now. The last words are waited for, so that a step that fails loses none.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the press and the last words matter.
+  useEffect(() => {
+    if (wantsStop && (phase === 'idle' || phase === 'over')) {
+      setWantsStop(false);
+      // It is seen only if the interview does not end.
+      setStuck('stop');
+      void end(phase === 'over' ? readAnswer() : null);
+    }
+  }, [wantsStop, phase]);
 
   return (
     <main className="page interview">
@@ -409,7 +499,7 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
       {isOver && (
         <p className="interview-said" role="status">
           {isTimeUp && `${TIME_UP} `}
-          {needsTyping ? (problem ?? NOTHING_HEARD) : hasFailed ? NOT_SAVED : PHASES.over}
+          {needsTyping ? (problem ?? NOTHING_HEARD) : stuck ? STUCK[stuck] : PHASES.over}
         </p>
       )}
       {needsTyping && (
@@ -418,6 +508,11 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
           typed={typed}
           onType={transcript.type}
         />
+      )}
+      {wasSaved && (
+        <p className="interview-said">
+          Your answer to this question is saved. You can go on to the review, or answer again.
+        </p>
       )}
       {isEnding && (
         <p className="interview-said" role="status">
@@ -434,9 +529,18 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
               Go on to the question
             </button>
           )}
+          {wasSaved && (
+            <button
+              type="button"
+              disabled={session.busy}
+              onClick={() => void session.attempt(goOn)}
+            >
+              Go on to the review
+            </button>
+          )}
           {isBefore && (
             <button type="button" disabled={session.busy || !question} onClick={begin}>
-              Start my answer
+              {wasSaved ? 'Answer again' : 'Start my answer'}
             </button>
           )}
           {isLive && (
@@ -444,7 +548,7 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
               Done
             </button>
           )}
-          {(needsTyping || hasFailed) && (
+          {(needsTyping || (isOver && stuck)) && (
             <button type="button" disabled={session.busy} onClick={submit}>
               {hasWords || typed.trim() !== '' ? 'Go on to the review' : 'Go on without an answer'}
             </button>
@@ -553,25 +657,34 @@ function TypedAnswer({
  * then deletes it. When a step fails, the person is told and the interview is where it got to.
  *
  * @param screen - The question in hand and its session.
- * @returns A function that does it. It never rejects.
+ * @returns A function that does it. It never rejects. It is given the answer that goes with the
+ *   interview, if there is one. When the interview gets past that answer but not to its end, the tab
+ *   keeps the answer.
  */
 export function useEnding({
   secret,
   state,
   session,
-}: Pick<OpenScreen, 'secret' | 'state' | 'session'>): () => Promise<void> {
+}: Pick<OpenScreen, 'secret' | 'state' | 'session'>): (
+  inHand?: KeptAnswer | null,
+) => Promise<void> {
   const move = useMutation(api.sessions.move);
 
-  return () =>
+  return (inHand = null) =>
     session.attempt(async () => {
       noteInTab(secret, { isEnding: true });
+      let isPast = false;
       try {
         const steps = ['asking', 'answering', 'reviewing', 'done'] as const;
         for (const step of steps.slice(steps.indexOf(state.step) + 1)) {
           await move({ secret, to: { ...state, step } });
+          isPast ||= step === 'reviewing';
         }
         await move({ secret, to: { stage: 'finished' } });
       } catch (error) {
+        if (isPast && inHand && inHand.transcript !== '') {
+          keepAnswer(secret, inHand);
+        }
         noteInTab(secret, { isEnding: false });
         throw error;
       }
