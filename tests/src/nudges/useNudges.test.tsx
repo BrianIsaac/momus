@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { act, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook } from '@testing-library/react';
 import { useAction, useMutation } from 'convex/react';
 import { getFunctionName } from 'convex/server';
 import { ConvexError } from 'convex/values';
@@ -538,6 +538,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // Every page that was drawn is kept until then, with all the sound it heard.
+  cleanup();
   withdrawConsent();
   vi.useRealTimers();
   vi.unstubAllGlobals();
