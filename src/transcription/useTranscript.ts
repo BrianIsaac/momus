@@ -23,6 +23,8 @@ const PART_MS = 10;
 const FAINT_LEVEL = 5 * VOICE_LEVEL;
 /** What is less loud than this is silence. */
 const SILENT_LEVEL = 0.3 * VOICE_LEVEL;
+/** How long a faint sound may be less loud than a voice before it is over: a dip of a low tone is shorter. */
+const DIP_MS = 4;
 /** Of how many milliseconds the levels are kept. Sounds that are further apart are not one voice. */
 const KEPT_MS = 500;
 
@@ -140,8 +142,10 @@ class LoudnessLog {
    * Finds the first or the last millisecond of a sound that is loudest in some 10 ms.
    *
    * A loud sound ends where it is first less loud than a voice. A faint one dips under that inside, as
-   * a low tone does twice in every wave, and may begin or end in a dip. So it is followed to where it
-   * is silent for 10 ms. In a room with noise that may not be, and then it ends as a loud one does.
+   * a low tone does twice in every wave, and may begin or end in a dip. So it is followed over its dips,
+   * and for as long as one after it was last loud, but no further down a soft end. That is done only
+   * where 10 ms of silence come after it. In a room with noise they may not, and then it ends as a loud
+   * one does.
    *
    * @param from - When the 10 ms begin.
    * @param step - Minus one for the first millisecond, one for the last.
@@ -155,10 +159,13 @@ class LoudnessLog {
     if (loudness < VOICE_LEVEL) {
       return step < 0 ? from : from + PART_MS - 1;
     }
-    const follow = (level: number): number => {
-      let edge = from + levels.indexOf(loudness);
-      while ((levelAt(edge + step) ?? 0) >= level) {
+    const loudest = from + levels.indexOf(loudness);
+    const follow = (level: number, longest = Number.POSITIVE_INFINITY): number => {
+      let edge = loudest;
+      let lastLoud = loudest;
+      while ((levelAt(edge + step) ?? 0) >= level && Math.abs(edge - lastLoud) < longest) {
         edge += step;
+        lastLoud = (levelAt(edge) ?? 0) >= VOICE_LEVEL ? edge : lastLoud;
       }
       return edge;
     };
@@ -169,7 +176,7 @@ class LoudnessLog {
         (_, ms) => (levelAt(edge + step * (ms + 1)) ?? 1) < SILENT_LEVEL,
       );
       if (isSilentBeyond) {
-        return edge;
+        return follow(SILENT_LEVEL, DIP_MS);
       }
     }
     return follow(VOICE_LEVEL);
