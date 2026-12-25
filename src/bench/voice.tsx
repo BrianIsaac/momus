@@ -234,7 +234,7 @@ function Trial({
             <span>
               Question {order + 1}: {describeWait(state, seconds[order])}
             </span>
-            <button type="button" onClick={() => ask(order)}>
+            <button type="button" style={{ flex: 'none' }} onClick={() => ask(order)}>
               Ask it
             </button>
           </li>
