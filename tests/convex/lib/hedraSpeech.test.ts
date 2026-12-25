@@ -2,11 +2,16 @@ import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
-import { hedraSpeech, LOOK_MS, VOICE_MS } from '../../../convex/lib/hedraSpeech';
+import { hedraSpeech, VOICE_MS } from '../../../convex/lib/hedraSpeech';
 import { toRedacted } from '../../../convex/lib/redacted';
 import schema from '../../../convex/schema';
 import type { Price, Service } from '../../../shared/spend/prices';
-import { type FakeSpeech, fakeSpeech, REPLIES } from '../../fixtures/speech/fakeSpeech';
+import {
+  EXAMPLE_LIMIT,
+  type FakeSpeech,
+  fakeSpeech,
+  REPLIES,
+} from '../../fixtures/speech/fakeSpeech';
 import { modules } from '../modules';
 
 /** A made-up price, so that these tests hold whatever the real one becomes. */
@@ -24,7 +29,12 @@ const FULL = TEXT.length * 10;
 /** Nothing of this may be in a report. */
 const PRIVATE = /Bronagh|built|YOUR_KEY_HERE|a-voice|files\.example|job_/;
 
+/** When a job is looked at, counted from asking for it. */
+const LOOKS_AT = [2000, 6000, 14_000, 30_000, 55_000] as const;
+
 let service: FakeSpeech;
+/** How often a call was settled. */
+let settlements: number;
 /** Each report to Sentry, with how many calls were not settled yet as it left. */
 let reports: { readonly text: string; readonly open: number }[];
 
@@ -65,7 +75,11 @@ async function speak({ backend, session }: Opened) {
   const from = Date.now();
   const made = backend
     .action(async (ctx) => {
-      const sound = await hedraSpeech(ctx, session, toRedacted(TEXT));
+      const runMutation: typeof ctx.runMutation = (mutation, ...args) => {
+        settlements += args[0] && 'used' in args[0] ? 1 : 0;
+        return ctx.runMutation(mutation, ...args);
+      };
+      const sound = await hedraSpeech({ runMutation }, session, toRedacted(TEXT));
       return { type: sound.type, text: await sound.text() };
     })
     .then(
@@ -80,6 +94,7 @@ async function speak({ backend, session }: Opened) {
 async function readCost({ readHolds }: Opened): Promise<number | undefined> {
   const [hold] = await readHolds();
   expect(hold).toMatchObject({ service: 'hedra_speech', calls: 1, callsOpen: [] });
+  expect(settlements).toBe(1);
   return hold?.settledMicros;
 }
 
@@ -109,6 +124,13 @@ function reply(body: unknown, status = 200): () => Response {
   return () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
 }
 
+/** Turns a request away as Hedra's reference shows it, when there have been too many. */
+const tooMany = (): Response =>
+  new Response('', { status: 429, headers: { 'Retry-After': EXAMPLE_LIMIT.retryAfter } });
+
+/** Reads when each request was sent, counted from the first. */
+const readTimes = (): number[] => service.sent.map(({ at }) => at - (service.sent[0]?.at ?? 0));
+
 /**
  * Makes the reply about a finished job with another first output.
  *
@@ -126,6 +148,7 @@ beforeEach(() => {
   vi.stubEnv('SENTRY_DSN', 'https://abc123@o1.ingest.example.com/42');
   service = fakeSpeech();
   reports = [];
+  settlements = 0;
 });
 
 afterEach(() => {
@@ -135,7 +158,7 @@ afterEach(() => {
 });
 
 describe('a voice that is made', () => {
-  it('is asked for once, looked at every second and fetched, and costs its characters', async () => {
+  it('is asked for once, looked at after 2, 6 and 14 seconds and fetched, and costs its characters', async () => {
     service = fakeSpeech(() => ({ ends: 'ready', looks: 2 }));
     const opened = await openBackend();
     const from = Date.now();
@@ -145,11 +168,11 @@ describe('a voice that is made', () => {
     expect(sound).toEqual({ type: 'audio/mpeg', text: 'the sound' });
     expect(service.sent.map(({ method, url, at }) => [method, url, at - from])).toEqual([
       ['POST', 'https://api.hedra.com/v3/models/elevenlabs-v3', 0],
-      ['GET', 'https://api.hedra.com/v3/jobs/job_1/status', LOOK_MS],
-      ['GET', 'https://api.hedra.com/v3/jobs/job_1/status', 2 * LOOK_MS],
-      ['GET', 'https://api.hedra.com/v3/jobs/job_1/status', 3 * LOOK_MS],
-      ['GET', 'https://api.hedra.com/v3/jobs/job_1', 3 * LOOK_MS],
-      ['GET', REPLIES.completed.outputs[0]?.url, 3 * LOOK_MS],
+      ['GET', 'https://api.hedra.com/v3/jobs/job_1/status', LOOKS_AT[0]],
+      ['GET', 'https://api.hedra.com/v3/jobs/job_1/status', LOOKS_AT[1]],
+      ['GET', 'https://api.hedra.com/v3/jobs/job_1/status', LOOKS_AT[2]],
+      ['GET', 'https://api.hedra.com/v3/jobs/job_1', LOOKS_AT[2]],
+      ['GET', REPLIES.completed.outputs[0]?.url, LOOKS_AT[2]],
     ]);
     expect(await readCost(opened)).toBe(FULL);
     expect(reports).toEqual([]);
@@ -192,20 +215,33 @@ describe('a voice that is made', () => {
     expect(sound?.type).toBe('audio/mpeg');
   });
 
+  const [first, second, third] = LOOKS_AT;
+  const lookedAtAgain = [0, first, first + 1000, second, second, second];
   it.each([
-    ['a look cannot connect', 'status', () => Promise.reject(new TypeError('No.'))],
-    ['a look meets a fault of the server', 'status', reply('', 503)],
-    ['a look times out at the gateway', 'status', reply('', 504)],
-    ['the job cannot be read at first', 'job', reply('', 500)],
-    ['the download meets a fault', 'file', reply('', 500)],
-  ] as const)('is still made when %s, a second later', async (_, kind, fault) => {
+    ['a look cannot connect', 'status', () => Promise.reject(new TypeError('No.')), lookedAtAgain],
+    ['a look meets a fault of the server', 'status', reply('', 503), lookedAtAgain],
+    ['a look times out at the gateway', 'status', reply('', 504), lookedAtAgain],
+    [
+      'the job cannot be read at first',
+      'job',
+      reply('', 500),
+      [0, first, second, second, second + 1000, second + 1000],
+    ],
+    [
+      'the download meets a fault',
+      'file',
+      reply('', 500),
+      [0, first, second, second, second, second + 1000],
+    ],
+  ] as const)('is still made when %s, a second later', async (_, kind, fault, times) => {
     service.interrupt(kind, fault);
     const opened = await openBackend();
 
     const { sound, tookMs } = await speak(opened);
 
     expect(sound?.text).toBe('the sound');
-    expect(tookMs).toBe(3 * LOOK_MS);
+    expect(readTimes()).toEqual(times);
+    expect(tookMs).toBe(times.at(-1));
     expect(await readCost(opened)).toBe(FULL);
     expect(reports).toEqual([]);
   });
@@ -219,7 +255,39 @@ describe('a voice that is made', () => {
     const { sound, tookMs } = await speak(await openBackend());
 
     expect(sound?.text).toBe('the sound');
-    expect(tookMs).toBe(9 * LOOK_MS);
+    expect(readTimes()).toEqual([0, first, first + 7000, third, third, third]);
+    expect(tookMs).toBe(third);
+  });
+
+  it.each([
+    ['a look', 'status', [0, first, first + 30_000, LOOKS_AT[4], LOOKS_AT[4], LOOKS_AT[4]]],
+    ['the read of the finished job', 'job', [0, first, second, second, 36_000, 36_000]],
+  ] as const)(
+    'is still made after 30 seconds when %s is one request too many, and is settled once',
+    async (_, kind, times) => {
+      service.interrupt(kind, tooMany);
+      const opened = await openBackend();
+
+      const { sound } = await speak(opened);
+
+      expect(sound?.text).toBe('the sound');
+      expect(readTimes()).toEqual(times);
+      expect(await readCost(opened)).toBe(FULL);
+      expect(reports).toEqual([]);
+    },
+  );
+
+  it('is looked at when it would have been had asking for it not taken 20 seconds', async () => {
+    service.interrupt('submit', async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20_000));
+      return new Response(JSON.stringify({ job_id: 'job_1' }), { status: 202 });
+    });
+    service.interrupt('status', reply({ status: 'COMPLETED' }));
+    service.interrupt('job', reply(REPLIES.completed));
+
+    expect((await speak(await openBackend())).sound?.text).toBe('the sound');
+
+    expect(readTimes()).toEqual([0, 30_000, 30_000, 30_000]);
   });
 });
 
@@ -232,10 +300,40 @@ describe('a voice that is not made', () => {
 
     expect(error).toMatchObject({ kind: 'timeout', message: 'Hedra did not reply in time.' });
     expect(tookMs).toBe(VOICE_MS);
-    expect(service.sent.length).toBeGreaterThan(55);
+    expect(readTimes()).toEqual([0, ...LOOKS_AT]);
     expect(await readCost(opened)).toBe(FULL);
     expectReport('call_timed_out');
   });
+
+  it('is lost, reported as a timeout and counted in full when its job ends after the last look', async () => {
+    service = fakeSpeech(() => ({ ends: 'ready', afterMs: LOOKS_AT[4] + 1 }));
+    const opened = await openBackend();
+
+    const { error, tookMs } = await speak(opened);
+
+    expect(error).toMatchObject({ kind: 'timeout' });
+    expect(tookMs).toBe(VOICE_MS);
+    expect(await readCost(opened)).toBe(FULL);
+    expectReport('call_timed_out');
+  });
+
+  it.each([
+    ['asking for it', 'submit', [0], 0],
+    ['every look', 'status', [0, 2000, 32_000], FULL],
+    ['every read of the finished job', 'job', [0, 2000, 6000, 6000, 36_000], FULL],
+  ] as const)(
+    'is settled once and reported once as refused when %s is one request too many',
+    async (_, kind, times, cost) => {
+      service.interrupt(kind, tooMany, tooMany, tooMany);
+      const opened = await openBackend();
+
+      expect((await speak(opened)).error).toMatchObject({ kind: 'refused', status: 429 });
+
+      expect(readTimes()).toEqual(times);
+      expect(await readCost(opened)).toBe(cost);
+      expectReport('call_refused');
+    },
+  );
 
   it.each(['submit', 'status', 'job', 'file'] as const)(
     'is cut off at 60 seconds when the request for the %s hangs',
@@ -278,7 +376,7 @@ describe('a voice that is not made', () => {
     const { error, tookMs } = await speak(opened);
 
     expect(error).toMatchObject({ kind: 'refused', message: 'Hedra refused the call.' });
-    expect(tookMs).toBe(LOOK_MS);
+    expect(tookMs).toBe(LOOKS_AT[0]);
     expect(await readCost(opened)).toBe(cost);
     expectReport('call_refused');
   });
