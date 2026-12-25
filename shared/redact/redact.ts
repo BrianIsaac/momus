@@ -1143,11 +1143,15 @@ function findNumbers(run: string, at: number, text: string): Cut[] {
     digits,
   }));
   if (THING.test(before)) {
-    return findAfterThing(groups, at);
+    return findAfterFigure(groups, at);
   }
   const marked = readWords(before, text.slice(at + run.length, at + run.length + 80), groups);
   if (isMachine(groups) || (marked !== 'contact' && isThousands(groups))) {
     return [];
+  }
+  const afterFigure = marked === 'figure' ? findAfterFigure(groups, at) : [];
+  if (afterFigure.length > 0) {
+    return afterFigure;
   }
   const cuts: Cut[] = [];
   let place = at;
@@ -1169,23 +1173,24 @@ function findNumbers(run: string, at: number, text: string): Cut[] {
 }
 
 /**
- * Finds a telephone number that stands after the number of a thing, as in "room 5 9123 4567". It has to
- * be all that is left of the run, because the number of a thing may be in groups as well.
+ * Finds a telephone number that stands after the figure that some words announce, as in "room 5 9123
+ * 4567" and "about 5 9123 4567". What the words say is said of the first group alone.
  *
- * @param groups - The run, which starts with the number of the thing.
+ * @param groups - The run, which starts with the figure.
  * @param at - Where the run starts.
  */
-function findAfterThing(groups: readonly Digits[], at: number): Cut[] {
+function findAfterFigure(groups: readonly Digits[], at: number): Cut[] {
   const [first, second] = groups;
   if (!first || !second || !/^[ \u00a0]/.test(second.gap)) {
     return [];
   }
-  if (countTaken(groups, 1, 'nothing') < groups.length - 1) {
+  const count = countTaken(groups, 1, 'nothing');
+  if (count === 0) {
     return [];
   }
   const ended = at + first.gap.length + first.digits.length;
   const end = groups
-    .slice(1)
+    .slice(1, 1 + count)
     .reduce((sum, { gap, digits }) => sum + gap.length + digits.length, ended);
   return [{ start: ended + second.gap.search(/[^ \u00a0]|$/), end, mark: CONTACT_MARK }];
 }
