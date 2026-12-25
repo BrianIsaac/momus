@@ -114,7 +114,12 @@ function LabelledBench({
       <p className="progress">
         <label>
           Answer{' '}
-          <select value={id} disabled={isPlaying} onChange={(event) => setId(event.target.value)}>
+          <select
+            value={id}
+            disabled={isPlaying}
+            onChange={(event) => setId(event.target.value)}
+            style={{ maxWidth: '100%', font: 'inherit' }}
+          >
             {ANSWERS.map((one) => (
               <option key={one.id} value={one.id}>
                 {one.id}
