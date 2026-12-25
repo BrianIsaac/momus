@@ -192,7 +192,7 @@ describe('a comment', () => {
   it.each([
     ['a number', 'You saved 40 hours here.'],
     ['a date', 'You did this in June.'],
-    ['a name', 'You did this at Amazon.'],
+    ['a name', 'You did this at Hartwell.'],
     ['a contact detail', 'You can write to jo@example.com.'],
     ['a name in small letters', 'You asked your manager sarah.'],
     ['a gap', 'You did not say [how long?].'],

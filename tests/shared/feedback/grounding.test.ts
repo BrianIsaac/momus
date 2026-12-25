@@ -12,8 +12,8 @@ import { ANSWERS } from '../../fixtures/feedback/load';
 const ANSWER = [
   'We moved the parcel feed to Kafka in March 2021. It took three months, and twelve engineers',
   'worked on it. The delay went from 50 minutes to 4. About 47% of the calls were about late',
-  'parcels. My manager [name] asked me to lead it. I called the depot at Boston College on a',
-  'Monday, and Kings Cross the next morning. Swaps were roughly halved. There was some slack in',
+  'parcels. My manager [name] asked me to lead it. I called the depot at Marrow College on a',
+  'Monday, and Quill Cross the next morning. Swaps were roughly halved. There was some slack in',
   'the plan. We had 120 customers and a thirty second timeout. I sorted the calls first.',
 ].join(' ');
 const NOTES = [
@@ -152,10 +152,10 @@ describe('a date that no source holds', () => {
 
 describe('a name that no source holds', () => {
   it.each([
-    ['a company', 'I moved it to Amazon.', 'I moved it to [who or what?].'],
-    ['a company that opens a sentence', 'Amazon asked.', '[who or what?] asked.'],
-    ['a company in capitals', 'I moved it to AMAZON.', 'I moved it to [who or what?].'],
-    ['a product', 'I used Apache Spark for it.', 'I used [who or what?] for it.'],
+    ['a company', 'I moved it to Hartwell.', 'I moved it to [who or what?].'],
+    ['a company that opens a sentence', 'Hartwell asked.', '[who or what?] asked.'],
+    ['a company in capitals', 'I moved it to HARTWELL.', 'I moved it to [who or what?].'],
+    ['a product', 'I used Bramble Spark for it.', 'I used [who or what?] for it.'],
     ['a tool in capitals', 'I wrote it in SQL.', 'I wrote it in [who or what?].'],
     ['a tool with a digit', 'I kept it in S3.', 'I kept it in [who or what?].'],
     ['a capital further on', 'I wrote it for iOS.', 'I wrote it for [who or what?].'],
@@ -163,14 +163,14 @@ describe('a name that no source holds', () => {
     ['a web address', 'I put it on my-tool.shop/win.', 'I put it on [who or what?].'],
     ['a job title', 'I was Head of Data.', 'I was [who or what?].'],
     ['a person', 'I asked Priya Raman.', 'I asked [who or what?].'],
-    ['a possessive', "I read Amazon's guide.", 'I read [whose?] guide.'],
-    ['initials and a surname', 'I called J. P. Morgan.', 'I called [who or what?].'],
+    ['a possessive', "I read Hartwell's guide.", 'I read [whose?] guide.'],
+    ['initials and a surname', 'I called J. P. Hallam.', 'I called [who or what?].'],
     ['the initials of a name', 'I joined FL.', 'I joined [who or what?].'],
-    ['two names in one', 'I called Boston Cross.', 'I called [who or what?].'],
-    ['a name with a word more', 'I called Boston College Hall.', 'I called [who or what?].'],
+    ['two names in one', 'I called Marrow Cross.', 'I called [who or what?].'],
+    ['a name with a word more', 'I called Marrow College Hall.', 'I called [who or what?].'],
     ['a name of a month and a word', 'I called March Networks.', 'I called March [who or what?].'],
     ['a department like a small word', 'I asked IT.', 'I asked [who or what?].'],
-    ['a tool like an ending of a verb', 'Grammarly was used.', '[who or what?] was used.'],
+    ['a tool like an ending of a verb', 'Spellerly was used.', '[who or what?] was used.'],
     [
       'a name in quotation marks',
       'They said "Spark is slow".',
@@ -196,7 +196,7 @@ describe('what the answer holds', () => {
     'I cut the delay from fifty minutes to four minutes.',
     'I cut the delay from 50 to 4 minutes.',
     'About forty-seven per cent of the calls were about late parcels.',
-    'I rang Kings Cross the following morning.',
+    'I rang Quill Cross the following morning.',
     'We cut the swaps by half.',
     'We had one hundred and twenty customers.',
     'The timeout was 30 seconds.',
@@ -303,7 +303,7 @@ describe('an invention that is let through, which is a known limit', () => {
     ['a claim with no number, date or name', 'Everybody loved it and it saved the firm.'],
     ['a true number in a false sentence', 'We lost 120 customers.'],
     ['a true name in a false sentence', 'I invented Kafka.'],
-    ['a part of a name', 'I worked in Boston.'],
+    ['a part of a name', 'I worked in Marrow.'],
     ['another thing counted, in a word that is no plural in "s"', 'I led 12 personnel.'],
     ['a sign before a number', 'It was -4 minutes.'],
     ['a claim inside the question of a gap', 'It ended [how, after you saved the firm?].'],
@@ -315,7 +315,7 @@ describe('an invention that is let through, which is a known limit', () => {
     ['amounts that are no number', 'I trained several teams, and most of them stayed.'],
     ['how often', 'I met them every week.'],
     ['a time told by another', 'I did it the day after.'],
-    ['a name in small letters', 'I moved it to amazon.'],
+    ['a name in small letters', 'I moved it to hartwell.'],
     ['a job in small letters', 'I was the head of data.'],
     ['a name that is a word of the source', 'I wrote to them on Slack.'],
     ['a name that is an ordinary word, opening a sentence', 'Next asked for it.'],
@@ -367,7 +367,7 @@ describe('the source of a sentence', () => {
   });
 
   it('is a gap when nothing but a question is left', () => {
-    expect(groundSentence('Amazon.', 'answer', SOURCES)).toEqual({
+    expect(groundSentence('Hartwell.', 'answer', SOURCES)).toEqual({
       text: '[who or what?].',
       source: 'gap',
     });
@@ -424,7 +424,7 @@ describe('a gap that the model wrote', () => {
 
   it.each([
     ['holds a number of its own', '[how much of the £40,000 was yours?]'],
-    ['holds a name of its own', '[what did Amazon say?]'],
+    ['holds a name of its own', '[what did Hartwell say?]'],
     ['holds a name in small letters', '[what did my manager sarah say?]'],
     ['tells and does not ask', '[it saved the firm]'],
     ['tells with a question mark', '[it saved the firm, right?]'],
@@ -445,7 +445,7 @@ describe('a sentence that only asks', () => {
     ['its brackets', '[how did it end?]', '[how did it end?]'],
     ['a question without brackets', 'How did it end?', '[How did it end?]'],
     ['a claim before the question', 'It went well. [how did it end?]', '[how did it end?]'],
-    ['a question with an invention', '[how did Amazon like it?]', PLAIN_GAP],
+    ['a question with an invention', '[how did Hartwell like it?]', PLAIN_GAP],
   ])('shows %s and nothing else', (_, text, shown) => {
     expect(groundGap(text, SOURCES)).toEqual({ text: shown, source: 'gap' });
   });
@@ -474,12 +474,12 @@ describe('isGrounded', () => {
 
 describe('findInventions', () => {
   it('gives each its place, from first to last and none over another', () => {
-    const text = 'Amazon paid £40,000 in June 2020.';
+    const text = 'Hartwell paid £40,000 in June 2020.';
 
     const found = findInventions(text, [SOURCES.answer]);
 
     expect(found.map(({ start, end }) => text.slice(start, end))).toEqual([
-      'Amazon',
+      'Hartwell',
       '£40,000',
       'June 2020',
     ]);
