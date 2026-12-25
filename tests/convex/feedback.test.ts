@@ -2,6 +2,7 @@ import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, internal } from '../../convex/_generated/api';
 import schema from '../../convex/schema';
+import { CUT_NOTE } from '../../shared/feedback/parse';
 import type { AskedPart } from '../../shared/interview/types';
 import type { Price, Service } from '../../shared/spend/prices';
 import { ANSWERS, hedraBody, RECORDED, recorded } from '../fixtures/feedback/load';
@@ -210,6 +211,28 @@ describe('feedback.write', () => {
     expect(await write()).toEqual(written);
 
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives and keeps a better answer that was cut with its gap and a sentence that says so', async () => {
+    const told = Array.from(
+      { length: 30 },
+      (_, index) => `I went on ${'and on '.repeat(index + 5)}.`,
+    );
+    const betterAnswer = [
+      ...told.map((text) => ({ text, source: 'answer' })),
+      { text: '[how did it end?]', source: 'gap' },
+    ];
+    replyWith(JSON.stringify({ comments: [], betterAnswer }));
+    const { write, readAnswer } = await startReview();
+
+    const written = await write();
+
+    expect(written.betterAnswer.slice(-2)).toEqual([
+      { text: '[how did it end?]', source: 'gap' },
+      { text: CUT_NOTE, source: 'gap' },
+    ]);
+    expect((await readAnswer())?.feedback).toEqual(written);
+    expect(await write()).toEqual(written);
   });
 
   it('makes one hold for the answer, settled at what the call cost', async () => {

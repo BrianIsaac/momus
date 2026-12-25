@@ -3,7 +3,7 @@ import { useAction, useMutation } from 'convex/react';
 import { getFunctionName } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseFeedback } from '../../../shared/feedback/parse';
+import { CUT_NOTE, parseFeedback } from '../../../shared/feedback/parse';
 import { drawBench, FeedbackBench, startBench } from '../../../src/bench/feedback';
 import { withdrawConsent } from '../../../src/session/consent';
 import { ANSWERS, RECORDED, recorded } from '../../fixtures/feedback/load';
@@ -100,6 +100,23 @@ describe('the bench page of the review', () => {
     expect(screen.getByRole('alert').textContent).toBe(
       'The reply does not hold comments and a better answer.',
     );
+  });
+
+  it('says that the better answer of a recorded reply was cut', async () => {
+    const betterAnswer = Array.from({ length: 30 }, (_, index) => ({
+      text: `I went on ${'and on '.repeat(index + 5)}.`,
+      source: 'answer',
+    }));
+    const long = { ...HONEST, reply: JSON.stringify({ comments: [], betterAnswer }) };
+    render(
+      <FeedbackBench
+        fixtures={{ answers: ANSWERS, recordings: [long] }}
+        problem="There is no address."
+      />,
+    );
+    await press('Show the review');
+
+    expect(screen.getByText(CUT_NOTE)).toBeDefined();
   });
 
   it('asks for consent before it starts a session', async () => {

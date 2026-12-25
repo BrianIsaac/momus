@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { findInventions, readSources } from '../../../shared/feedback/grounding';
 import {
   type Comment,
+  CUT_NOTE,
   countSpoken,
   parseFeedback,
+  sayCut,
   UnreadableFeedback,
 } from '../../../shared/feedback/parse';
 import {
@@ -334,6 +336,124 @@ describe('the better answer', () => {
     expect(spoken).toBeLessThanOrEqual(MAX_SPOKEN_WORDS);
     expect(spoken + countSpoken(next)).toBeGreaterThan(MAX_SPOKEN_WORDS);
     expect(betterAnswer).toEqual(sentences.slice(0, betterAnswer.length));
+  });
+});
+
+describe('a better answer that is longer than two minutes', () => {
+  /** A sentence of 25 words, told apart by a word of its own. */
+  const plain = (index: number) =>
+    `I ${'moved the count and '.repeat(5)}so ${'o'.repeat(index + 1)}.`;
+  const PLAIN = Array.from({ length: 12 }, (_, index) => plain(index));
+  /** Reads a better answer of these sentences. One in brackets alone is a gap. */
+  const cut = (texts: readonly string[]) =>
+    parseFeedback(
+      JSON.stringify({
+        comments: [],
+        betterAnswer: texts.map((text) => ({
+          text,
+          source: /^\[[^\]]*\]$/.test(text) ? 'gap' : 'answer',
+        })),
+      }),
+      { answer: ANSWER, notes: '' },
+    );
+  const textsOf = ({ betterAnswer }: { betterAnswer: readonly { text: string }[] }) =>
+    betterAnswer.map(({ text }) => text);
+  const spokenOf = (texts: readonly string[]) =>
+    texts.reduce((total, text) => total + countSpoken(text), 0);
+
+  it('says that it was cut, and says nothing when it was not', () => {
+    expect(cut(PLAIN).isCut).toBe(true);
+    expect(cut(PLAIN.slice(0, 3))).not.toHaveProperty('isCut');
+  });
+
+  it('keeps the gap at its end, and leaves out a sentence before it', () => {
+    const texts = textsOf(cut([...PLAIN, '[how did it end?]']));
+
+    expect(texts.at(-1)).toBe('[how did it end?]');
+    expect(texts.slice(0, -1)).toEqual(PLAIN.slice(0, texts.length - 1));
+    expect(spokenOf(texts)).toBeLessThanOrEqual(MAX_SPOKEN_WORDS);
+  });
+
+  it('keeps a sentence with a gap inside it whole, wherever it stands', () => {
+    const asking = 'In the end it took [how long?] and it held.';
+
+    expect(textsOf(cut([...PLAIN, asking, 'It was good.']))).toContain(asking);
+    expect(textsOf(cut([...PLAIN, asking, 'It was good.']))).not.toContain('It was good.');
+  });
+
+  it('keeps every gap when the sentences with one are too long together', () => {
+    const asking = PLAIN.map((text, index) => `${text} It took [how long${' so'.repeat(index)}?].`);
+    const result = cut(asking);
+    const texts = textsOf(result);
+
+    for (const [index] of asking.entries()) {
+      expect(texts.join(' ')).toContain(`[how long${' so'.repeat(index)}?]`);
+    }
+    expect(texts[0]).toBe(asking[0]);
+    expect(spokenOf(texts)).toBeLessThanOrEqual(MAX_SPOKEN_WORDS);
+    expect(result.isCut).toBe(true);
+    expect(result.betterAnswer.at(-1)?.source).toBe('gap');
+  });
+
+  it('keeps every gap when they are too long by themselves, and then runs over', () => {
+    const gaps = Array.from(
+      { length: 40 },
+      (_, index) =>
+        `[how did it go${' so'.repeat(index % 20)}${' on'.repeat(Math.floor(index / 20))}?]`,
+    );
+    const result = cut([...gaps, 'It was good.']);
+
+    expect(textsOf(result)).toEqual(gaps);
+    expect(spokenOf(textsOf(result))).toBeGreaterThan(MAX_SPOKEN_WORDS);
+  });
+
+  it('cuts one sentence that is too long after a word, and keeps the rest of its gaps', () => {
+    const long = `I moved the count ${'and moved it on '.repeat(80)}until [who?] asked [how long?].`;
+    const result = cut([long]);
+    const [text = ''] = textsOf(result);
+
+    expect(text).toMatch(/^I moved the count and moved .* \u2026 \[who\?\] \[how long\?\]$/);
+    expect(long.startsWith(text.split(' \u2026')[0] ?? '-')).toBe(true);
+    expect(countSpoken(text)).toBeLessThanOrEqual(MAX_SPOKEN_WORDS);
+    expect(countSpoken(text)).toBeGreaterThan(MAX_SPOKEN_WORDS - 10);
+    expect(result.isCut).toBe(true);
+  });
+
+  it('cuts a text of many sentences at the end of one', () => {
+    const [text = ''] = textsOf(cut([PLAIN.join(' ')]));
+
+    expect(text).toBe(PLAIN.slice(0, 9).join(' '));
+  });
+
+  it.each([
+    ['one word', 'a'.repeat(9000)],
+    ['words with no room between them', 'so,'.repeat(3000)],
+    ['a mark of the redaction and one word', `[name]${'a'.repeat(9000)}`],
+  ])('is still read when it is %s', (_, text) => {
+    const texts = textsOf(cut([text]));
+
+    expect(texts).toHaveLength(1);
+    expect(spokenOf(texts)).toBeLessThanOrEqual(MAX_SPOKEN_WORDS);
+  });
+
+  it('carries the sentence that says so to the page, in the shape that is kept', () => {
+    const { comments, betterAnswer } = cut(PLAIN);
+
+    expect(sayCut(cut(PLAIN))).toEqual({
+      comments,
+      betterAnswer: [...betterAnswer, { text: CUT_NOTE, source: 'gap' }],
+    });
+    expect(sayCut(cut(PLAIN))).not.toHaveProperty('isCut');
+    expect(CUT_NOTE).not.toMatch(/[[\]]/);
+  });
+
+  it('cannot be said by the model in place of momus', () => {
+    for (const source of ['answer', 'gap']) {
+      const reply = { comments: [], betterAnswer: [SENTENCE, { text: CUT_NOTE, source }] };
+      const { betterAnswer } = parseFeedback(JSON.stringify(reply), { answer: ANSWER, notes: '' });
+
+      expect(betterAnswer).not.toContainEqual({ text: CUT_NOTE, source: 'gap' });
+    }
   });
 });
 

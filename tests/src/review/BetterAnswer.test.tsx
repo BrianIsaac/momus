@@ -1,5 +1,6 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { CUT_NOTE } from '../../../shared/feedback/parse';
 import { BetterAnswer } from '../../../src/review/BetterAnswer';
 
 afterEach(cleanup);
@@ -72,6 +73,30 @@ describe('BetterAnswer', () => {
         exact: false,
       }),
     ).toBeDefined();
+  });
+
+  it('says in one sentence of its own that it was cut, and not as a gap to fill', () => {
+    const { container } = render(
+      <BetterAnswer
+        sentences={[
+          { text: 'I built it.', source: 'answer' },
+          { text: CUT_NOTE, source: 'gap' },
+        ]}
+      />,
+    );
+
+    expect(readItems()).toEqual([['I built it.', 'From your answer']]);
+    expect(screen.getByText(CUT_NOTE).className).toBe('better-answer-note');
+    expect(CUT_NOTE).toBe('This was longer than two minutes, so momus left out part of it.');
+    expect(readGaps(container)).toEqual([]);
+    expect(screen.queryByText(/Fill in/)).toBeNull();
+  });
+
+  it('says nothing of a cut when there was none', () => {
+    render(<BetterAnswer sentences={[{ text: '[how did it end?]', source: 'gap' }]} />);
+
+    expect(readItems()).toEqual([['[how did it end?]', 'Missing, for you to add']]);
+    expect(screen.queryByText(/two minutes/)).toBeNull();
   });
 
   it('says that there is none when nothing is left', () => {
