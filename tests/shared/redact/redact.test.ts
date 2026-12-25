@@ -830,6 +830,36 @@ describe('redact, on text with characters nobody sees', { timeout: 30_000 }, () 
       'See v2\u200bnine o\u200bne two th\u200bree\u200bfour five si\u200bx seven\u200bx now.',
       'See v2\u200bnine o\u200bne two th\u200bree\u200bfour five si\u200bx seven\u200bx now.',
     ],
+    [
+      'an identity number has seven in it and one in place of each blank beside it',
+      'It is\u200bS\u200b1\u200b2\u200b3\u200b4\u200b5\u200b67D\u200bnow.',
+      'It is\u200bS\u200b1\u200b2\u200b3\u200b4\u200b5\u200b67D\u200bnow.',
+    ],
+    [
+      'one with two capitals before it has them too',
+      'It is\u200bA\u200bB\u200b1\u200b2\u200b3\u200b4\u200b56C\u200bnow.',
+      'It is\u200bA\u200bB\u200b1\u200b2\u200b3\u200b4\u200b56C\u200bnow.',
+    ],
+    [
+      'a number in figures has nine in it and one in place of each blank beside it',
+      'It is\u200b0\u200b2\u200b0\u200b7\u200b9\u200b4\u200b6\u200b0\u200b958\u200bnow.',
+      'It is\u200b0\u200b2\u200b[contact]\u200bnow.',
+    ],
+    [
+      'a handle has six in it and one in place of the blank before it',
+      'It is\u200b@\u200bj\u200bo\u200bh\u200bn\u200b_\u200b99 now.',
+      'It is\u200b[contact]\u200b99 now.',
+    ],
+    [
+      'one stands in an address of mail right after what could be the end of it, before a capital',
+      'Mail jo@mail.example.co\u200bUK now.',
+      'Mail [contact]\u200bUK now.',
+    ],
+    [
+      'one stands there in the address of a profile',
+      'See linkedin.com/in/jane.de\u200bSouza now.',
+      'See [contact]\u200bSouza now.',
+    ],
   ])('leaves all or part of a detail, which is a known limit, when %s', (_, given, left) => {
     expect(redact(given)).toBe(left);
   });
