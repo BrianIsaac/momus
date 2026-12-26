@@ -137,7 +137,7 @@ largest tablets held upright, 1,024 wide or a little more, where the difference 
 | `grep` of this pass's added lines and commit messages for home and data paths, names, emails, keys, costs and attribution lines: no match | 1 |
 | The type check, the linter, the format check, the tests and the build | not run |
 
-No width was measured again: the figures in the corrections are those the two readings give.
+No width was measured again: the figures in the corrections are the first reading's, as the second pass's handover and its reading quote them.
 ## Noted by the reading and not applied
 
 - "'For his card': 'there is a little more room' understates it. True words: 'the room between the answer and the card has more than
