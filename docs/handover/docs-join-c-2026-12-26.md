@@ -157,3 +157,23 @@ Notes 4, 5 and 6 of the reading of the first pass, in the reader's words:
 - **A landing check can still go red on a busy disk with nothing wrong**, in the two cases of `tests/vite.config.test.ts` named
   under "Checks". Recommended for a later change: a longer limit for "the built page" alone, as here.
 - By a merge and never a squash: the build log's newest entry names the commit `bc3d88b`.
+
+## Sentences the third pass corrects
+
+| Where in `docs-join-b-2026-12-26.md` | As written | True words | How checked |
+|---|---|---|---|
+| "What may now differ", line 47 | "A case of this group that hangs is now reported after 60 seconds, not 5." | "A case of this group is now failed as too slow after 60 seconds, not 5. The limit is judged when the case comes back: the cases wait for git with `spawnSync`, so a command that never ends is not reported by this limit, before this change or after it." | Read: `tests/harness/deployCheck.test.ts`, lines 1019 to 1041, where `run` calls `spawnSync` with no `timeout`, and no case of the group is `async`. Ran: a case outside the repository with a limit of 1 second and a `spawnSync` of 3 seconds, on vitest 5.1.2, failed after 3,005 milliseconds with "Test timed out in 1000ms". Traced: a command that never ends |
+| "What may now differ", lines 50 to 51 | "and it is the limit that this file already gives to its other slow steps." | "and it is the limit that this file already gives to its preparation and to its cases that start Node afresh." | Read: the same file, line 233 (`beforeAll`, 60 seconds), lines 52, 694, 716 and 741 (`FRESH_NODE_MS`, 60 seconds) and line 465 (another slow case, 30 seconds) |
+
+## The third pass's own checks
+
+| Command | Exit code |
+|---|---|
+| `git merge --no-ff --no-edit` of the second pass, tip `50c9dbbc1`, onto `main` at `1d0fd39` (no conflict) | 0 |
+| `git diff --stat 50c9dbbc1 HEAD` (this handover, and the 11 files that `main` changed from `10cc590` to `1d0fd39`) | 0 |
+| `diff` of `git diff 10cc590 1d0fd39` and `git diff 50c9dbbc1 HEAD` without this handover (nothing) | 0 |
+| `git diff --stat 0d6e505 HEAD`, from the merge commit (this handover alone) | 0 |
+| `git merge-base --is-ancestor`, for `50c9dbbc1` and for `1d0fd39`, against `HEAD` | 0, 0 |
+| `pnpm install --frozen-lockfile --offline` | 0 |
+| `pnpm exec vitest run tests/harness/deployCheck.test.ts --maxWorkers=2`, once (131 passed) | 0 |
+| The search for what the public rule forbids, on every added line and commit message from `50c9dbbc1` | 1 from `grep`: nothing found |
