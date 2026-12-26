@@ -148,8 +148,7 @@ describe('the microphone', () => {
     expect(requestToken).not.toHaveBeenCalled();
     expect(page.now()).toMatchObject({
       phase: 'over',
-      problem:
-        'momus could not open the microphone. Allow it in your browser and start again. You can type your answer.',
+      problem: 'momus could not open the microphone. You can type your answer.',
     });
   });
 
@@ -159,7 +158,23 @@ describe('the microphone', () => {
     await page.start();
 
     expect(requestToken).not.toHaveBeenCalled();
-    expect(page.now().problem).toContain('could not open the microphone');
+    expect(page.now().problem).toContain('did not allow the microphone');
+  });
+
+  it.each([
+    [
+      'NotAllowedError',
+      'Your browser did not allow the microphone. To answer out loud, allow it for this page and answer again.',
+    ],
+    ['NotFoundError', 'No microphone was found.'],
+    ['NotReadableError', 'The microphone did not start. Another program may be using it.'],
+    ['TypeError', 'momus could not open the microphone.'],
+  ])('is told of by what the browser says: %s', async (name, sentence) => {
+    getUserMedia.mockRejectedValue(new DOMException('denied', name));
+    const page = open();
+    await page.start();
+
+    expect(page.now().problem).toBe(`${sentence} You can type your answer.`);
   });
 
   it.each([

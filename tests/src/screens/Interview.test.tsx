@@ -18,7 +18,6 @@ import type { Price, Service } from '../../../shared/spend/prices';
 import { App } from '../../../src/App';
 import { WithErrorScreen } from '../../../src/errors/ErrorScreen';
 import { reportFailure } from '../../../src/errors/sentry';
-import { sayPlainly } from '../../../src/screens/Interview';
 import { withdrawConsent } from '../../../src/session/consent';
 import { CameraSentences } from '../../../src/session/OnDevice';
 import { forgetTab, useTabRecord } from '../../../src/session/tabRecord';
@@ -1107,7 +1106,7 @@ describe('a step that fails once the person can type', () => {
   const LOST =
     'momus lost the connection to the transcriber. Your words so far are kept, and you can type the rest.';
   const REFUSED =
-    'momus could not open the microphone. Allow it in your browser and start again. You can type your answer.';
+    'Your browser did not allow the microphone. To answer out loud, allow it for this page and answer again. You can type your answer.';
 
   /** Reads the line that says how the answer stands. */
   function readLine(): string | null | undefined {
@@ -1999,7 +1998,7 @@ describe('when something fails in the middle', () => {
     getUserMedia.mockRejectedValue(new DOMException('Permission denied', 'NotAllowedError'));
     await startInterview();
     await press('Start my answer');
-    expect(readPage()).toContain('momus could not open the microphone.');
+    expect(readPage()).toContain('Your browser did not allow the microphone.');
     expect(readPage()).not.toContain('Permission denied');
 
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'I led it.' } });
@@ -2271,15 +2270,5 @@ describe('what the page says on the way through a question', () => {
     act(() => FakeSocket.made.at(-1)?.tell({ type: 'Termination' }));
     await pass();
     expect(listLines()).toEqual([LINES[4]]);
-  });
-});
-
-describe('sayPlainly', () => {
-  it.each([
-    ['HEDRA_API_KEY is not set, so momus cannot ask the text model.', 'instead'],
-    ['hedra_feedback has no price, so it cannot be called.', 'instead'],
-    ['momus has reached what it may spend today.', 'momus has reached what it may spend today.'],
-  ])('%s', (sentence, said) => {
-    expect(sayPlainly(sentence, 'instead')).toBe(said);
   });
 });
