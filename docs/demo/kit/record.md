@@ -15,7 +15,21 @@ of them in the repository:
 | OUT | The video, its `.srt`, its frames, and `readback.txt`: what was heard against the script |
 | MODELS | The weights of the recogniser that times the captions. They are fetched there once |
 
+The mock cut's `takes/` and `screens/` are kept together in a folder of their own that no clearing of caches
+touches. That folder is WORK. Without them neither command below can make a cut.
+
 Run every command in `docs/demo/kit`. Set `UV_PROJECT_ENVIRONMENT` to a folder outside the repository first.
+
+## Before the presenter records
+
+In rehearsal the nudge did not always come. One recording had none, and nobody found why. Another had it
+early, in a pause of about a second inside the last sentence before your stop. At the live address it also
+depends on the real transcriber and the real model answering within about 1.4 seconds. You may get no nudge, or
+an early one. You get two takes of a question, then you need a new interview. Never pause for a second except at
+the stop.
+
+Sentence 15 in the mock is shorter than the one you record: the mock has no camera, so it leaves out "and how
+much I faced the camera". Read it as `voice-over.md` has it.
 
 ## 1. The voice-over
 
@@ -41,6 +55,11 @@ stretches or shortens one. It refuses, by name and all at once, a file that is l
 missing, one that is there twice, and one in which it hears another sentence. Record those again and
 run the command again.
 
+Then read `OUT/readback.txt`. It names each sentence in which words were heard that differ from the script. A file
+with only a few words wrong is taken, and the captions still show the script's words, so this is where you find it.
+A name spelt otherwise, such as "moomus", is the recogniser's. Any other word: listen to the file, and record it
+again if you misread it.
+
 ## 2. The mock interview
 
 It is recorded once, at the live address, by the ten steps under "For whoever records it" in the script. Read
@@ -50,12 +69,27 @@ and what to do when the nudge does not come.
 1. Use a new browser profile with no other tab. Allow the microphone and the camera for the live address
    before the recording.
 2. Fill the screen with the browser window (F11 in most browsers), so that no address and no name is seen.
-   Set the zoom to 125%, or to 150% if the question, the place of the nudge and `Done` are all in sight.
+   Set the screen to 1920 by 1080 with no enlarging by the system, and the browser's zoom to 250%. Then the
+   type can be read on a phone. On any other screen, take the largest zoom at which your small picture, the place
+   of the nudge below it and `Done` fit in the window together.
 3. Record the whole screen with its sound: the presenter's voice and the voice of the app. Wear no
    headphones, or record both sounds.
-4. Go through the steps. Wait at least one second after each screen appears.
-5. When the review is written, stay at its top for five seconds. Then go down it slowly, over 25 seconds: the
-   comments, the better answer, the gap, `Delivery`, `Body language`. The video shows these 30 seconds as they are.
+
+   **The last word of your answer must come within 50 seconds of pressing Start my answer. Start speaking at
+   once, and say the result as soon as the nudge shows.** The kit counts from the mark `answer`, and refuses the
+   recording when the last word ends later than 51.9 seconds after it.
+4. Go through the steps. Wait at least one second after each screen appears. At this zoom a screen is taller than
+   the window, so scroll where these say so, and never leave a button half in sight:
+   - **The post and the notes.** Before you paste, bring the whole field into sight, and for the notes
+     `Write my questions` too.
+   - **The questions.** Stay at the top for three seconds, then go down once to `Start the interview`.
+   - **The question.** Keep it and `Start my answer` in sight while the voice reads.
+   - **The answer.** The page jumps to its top when you press `Start my answer`. As you begin to speak, scroll
+     until your small picture is at the top of the window. The place of the nudge and `Done` are then in sight, and
+     you do not scroll again until `Done` is pressed.
+5. While the review is being written, set the zoom to 300%: its smallest type is smaller than the rest. When it is
+   written, stay at its top for five seconds. Then go down it slowly, over 25 seconds: the comments, the better
+   answer, the gap, `Delivery`, `Body language`. The video shows these 30 seconds as they are.
 
 Write down when things happen in the recording, one to a line, in a text file, here called MARKS:
 
@@ -75,14 +109,19 @@ uv run python -m film.cut --work WORK --out OUT --models MODELS --voice-over VOI
 
 Without `--voice-over VOICE` the made voice still reads the voice-over. The kit hears the answer in the recording,
 times its captions by it, and finds the stop, which it lays at 0:07 of beat 1. It refuses the recording when a
-mark is missing or out of order, when the answer is not heard or runs past the end of beat 4, and when the stop is
-shorter than 1.2 seconds. It does not look for the nudge: see that it is in the picture.
+mark is missing or out of order, when less than 52 seconds lie between the marks `answer` and `review`, when it ends
+less than 30 seconds after `review`, when the answer is not heard or runs past the end of beat 4, and when the stop is
+shorter than 1.2 seconds. It does not look for the nudge: see that it is in the picture. Read
+`OUT/readback.txt` here too.
 
 ## 3. The other beats
 
 Beats 2 and 7 show a local build and beat 6 a run without a model until they are recorded again. Put each
 new recording in `WORK/screens/` under the name it has in `film/cuts.tsv`, with a file of marks beside
 it that has the line `start` and its time. Then take the last column, which names the stand-in, from its row.
+
+The script's last caption still says "the live address, once there is one." Write the address there before the
+last cut, because the caption is drawn as it stands.
 
 When no row and no voice stands in for anything, `--final` leaves out the DRAFT band. Until then it is refused, and
 says what still stands in.
@@ -105,6 +144,11 @@ uv run python -m film.record --work WORK --page PAGE --models MODELS interview
 uv run python -m film.record --work WORK --page PAGE --models MODELS pages
 uv run python -m film.cut --work WORK --out OUT --models MODELS
 ```
+
+The page is recorded in a window 768 points wide and 328 high, drawn two and a half times as large. That is how a
+browser 1920 pixels wide shows it at a zoom of 250%, and its layout is the one it has at that width.
+`film.record` lets the page rest where no edge of the picture cuts a line or a button. If one is cut for half a
+second or longer, it prints a line that begins with `CUT:`; move that shot in `film/record.py` and record it again.
 
 `--browser FILE` names a Chromium when Playwright has none of its own. When a take or a break of the answer
 changes, record `interview` again: its picture has the words when that voice said them. Look at

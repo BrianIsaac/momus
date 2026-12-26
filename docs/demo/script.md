@@ -24,8 +24,7 @@ the page changes, change this table. F3 is also what the interview itself shows 
 
 | Row | Words on the screen | File |
 |---|---|---|
-| F1, on `main` today | `Practise the interview out loud. momus tells you what is missing while you are still talking.` | `src/screens/Landing.tsx` |
-| F1, after the first page's second pass lands | `Practise the interview out loud. momus tells you what is missing as you talk, and can tell you about your body language.` | `src/screens/Landing.tsx` |
+| F1 | `Practise the interview out loud. momus tells you what is missing as you talk, and can tell you about your body language.` | `src/screens/Landing.tsx` |
 | F2 | `prepared example` | `src/sample/SampleInterview.tsx` |
 | F3 | `You have not said the result yet.` | `shared/nudge/rules.ts` |
 | F4 | `Watch the sample` | `src/screens/Landing.tsx` |
@@ -371,4 +370,5 @@ Only this changes:
   is started. No camera is needed, and the made voice stands in for the microphone. At the top, the made voice
   gives the answer too. The last sentence of beat 5 becomes "Then come counts: pace, pauses, and words such as
   maybe." That leaves 344 words.
-- **Not proven:** nobody has fed a made voice to a headless browser as its microphone.
+- **Not proven:** a made voice was fed to a headless browser as its microphone, and the page heard it. No
+  transcriber was given it.
