@@ -1,6 +1,7 @@
 """The rules of the kit, each held by a small made-up case."""
 
 import itertools
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
@@ -57,6 +58,16 @@ class SureListener(Listener):
             Word(word, start + index * step, start + (index + 1) * step)
             for index, word in enumerate(words)
         ]
+
+
+def give[Given](given: Given) -> Callable[..., Given]:
+    """Make a function that gives one thing, whatever it is called with."""
+
+    def giver(*_: object, **__: object) -> Given:
+        """Give it."""
+        return given
+
+    return giver
 
 
 def write_voice_over(folder: Path, lengths: dict[int, float] | None = None) -> None:
@@ -334,8 +345,8 @@ def hear_interview(
     marks = folder / "interview.marks"
     marks.write_text("post 1\nnotes 5\nquestions 9\nanswer 20\nreview 90", encoding="utf-8")
     # The voice never pauses here, so the times that count are the listener's.
-    patch.setattr("film.interview.read_sound", lambda _: make_voice(118, 1, 1))
-    patch.setattr("film.interview.measure_length", lambda _: 120.0)
+    patch.setattr("film.interview.read_sound", give(make_voice(118, 1, 1)))
+    patch.setattr("film.interview.measure_length", give(120.0))
     return read_interview(
         SCRIPT_READ, folder / "interview.mp4", marks, TimedListener(2, stop, ends)
     )
@@ -416,11 +427,11 @@ def test_a_video_that_is_too_long_is_not_kept(
     monkeypatch.setattr("film.cut.subprocess.run", write_no_film)
     voices = Voices([], [], [], Sound(np.zeros(FILM_RATE, np.float32), FILM_RATE))
     film = tmp_path / "film.mp4"
-    monkeypatch.setattr("film.cut.measure_length", lambda _: 177 + 1 / 30)
+    monkeypatch.setattr("film.cut.measure_length", give(177 + 1 / 30))
     with pytest.raises(CutError, match="past 177 s"):
         assemble(tmp_path / "pieces.txt", voices, "", tmp_path, film)
     assert list(tmp_path.glob("*.mp4")) == []
-    monkeypatch.setattr("film.cut.measure_length", lambda _: 177.0)
+    monkeypatch.setattr("film.cut.measure_length", give(177.0))
     assert assemble(tmp_path / "pieces.txt", voices, "", tmp_path, film) == 177
     assert film.is_file()
 
@@ -438,14 +449,14 @@ def test_only_a_final_video_has_no_draft_band(
         return voices.track.length
 
     answer = [make_spoken(number, each.slot) for number, each in enumerate(SCRIPT_READ.answer)]
-    monkeypatch.setattr("film.cut.lay_voice_over", lambda *_, **__: [])  # pyright: ignore
-    monkeypatch.setattr("film.cut.lay_answer", lambda *_: answer)
-    monkeypatch.setattr("film.cut.find_sources", lambda *_: {})
-    monkeypatch.setattr("film.cut.cut_picture", lambda *_: tmp_path / "pieces-out")
-    monkeypatch.setattr("film.cut.read_back", lambda *_, **__: "")  # pyright: ignore
+    monkeypatch.setattr("film.cut.lay_voice_over", give([]))
+    monkeypatch.setattr("film.cut.lay_answer", give(answer))
+    monkeypatch.setattr("film.cut.find_sources", give(dict[str, object]()))
+    monkeypatch.setattr("film.cut.cut_picture", give(tmp_path / "pieces-out"))
+    monkeypatch.setattr("film.cut.read_back", give(""))
     monkeypatch.setattr("film.cut.assemble", keep_bands)
     if final:
-        monkeypatch.setattr("film.cut.list_stand_ins", lambda *_, **__: [])  # pyright: ignore
+        monkeypatch.setattr("film.cut.list_stand_ins", give([]))
     (tmp_path / "pieces-out").mkdir()
     folders = ["--work", str(tmp_path), "--out", str(tmp_path / "out"), "--models", str(tmp_path)]
     assert main([*folders, "--no-frames", *(["--final"] if final else [])]) == 0
