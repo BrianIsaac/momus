@@ -5,8 +5,8 @@
 - **Spoken:** 346 words, counted at 140 words a minute: 2 minutes 28 seconds of speaking. That includes
   the 19 words of the answer that beat 1 plays before beat 4 does. The app's own voice also reads one
   question, for which six seconds are kept.
-- **Made up:** the job post, the notes and the answer. No firm, person, address or number in them is
-  real, and the video says so on the screen.
+- **Made up:** the job post, the notes and the answer, with the stop in it, which is deliberate. No firm,
+  person, address or number in them is real, and the captions say that they are made up.
 - **Real:** everything else. The interview, its nudge and its review come from the live address, in one
   interview. The one prepared thing is the example on the first page, which carries its own label.
 
