@@ -50,6 +50,7 @@ export function Consent({
   return (
     <main className="page consent">
       <h1>Before you start</h1>
+      <p className="lead">You need to be 18 or over.</p>
       <p className="lead">Here is where your voice, your words and your picture go.</p>
 
       <dl className="consent-facts">
