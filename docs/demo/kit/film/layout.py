@@ -21,12 +21,25 @@ STAGE_FOOT: Final = HEAD + STAGE[1]
 SCALE: Final = 2.5
 """How much larger than usual the page is drawn, as a browser's zoom of 250% does. The window is
 then as wide as one of 768 points, and the page has the layout of that width."""
+FIRST_PAGE_SCALE: Final = 20 / 9
+"""The same for the first page with its example. At `SCALE` its label and its nudge are too far
+apart to be in sight together. The window is then as wide as one of 864 points."""
 LEAST_TYPE: Final = 30
 """The smallest type that has to be read, by its em, in pixels of the picture. A phone held upright
 shows the picture about 390 points wide, so this is a type of 6 points there."""
 LEAST_PAGE_TYPE: Final = 14
 """The smallest type of the page itself, in its own points: the source under a sentence of the
 better answer."""
+LEAST_FIRST_PAGE_TYPE: Final = 17
+"""The smallest type of the first page at that width, in the page's own points: its label."""
+PAGE_TYPE: Final = 16
+"""The type of the app's text on every other screen but the review."""
+OWN_SCREEN: Final = (1920, 1080)
+"""The size of the presenter's own recording of a screen."""
+OWN_ZOOM: Final = 2.5
+"""The browser's zoom for it."""
+OWN_REVIEW_ZOOM: Final = 3.0
+"""The browser's zoom for its review, whose smallest type is smaller."""
 EM: Final = 0.859
 """The em of the font in what libass takes for its size, which is the whole height of the font."""
 
@@ -42,6 +55,11 @@ GROUND: Final = "15181C"
 AMBER: Final = "FFB52E"
 WHITE: Final = "FFFFFF"
 GREY: Final = "C9CED6"
+
+
+def find_fit(size: tuple[int, int]) -> float:
+    """Find how many times its own size a recording has in the picture, where it is fitted whole."""
+    return min(STAGE[0] / size[0], STAGE[1] / size[1])
 
 
 type Line = tuple[str, float, float, int, str]

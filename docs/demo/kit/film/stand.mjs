@@ -20,8 +20,11 @@ const { WebSocketServer } = createRequire(createRequire(import.meta.url).resolve
 );
 const STAND_INS = JSON.parse(readFileSync(new URL('stand-ins.json', import.meta.url), 'utf8'));
 const [dist, webPort, apiPort] = process.argv.slice(2);
-/** How long each prepared reply takes, in milliseconds. */
-const WAITS = { interview_questions: 400, interview_feedback: 400, said_so_far: 450 };
+/**
+ * How long each prepared reply takes, in milliseconds. The review is written once beat 4 is over, half a
+ * second after "Done".
+ */
+const WAITS = { interview_questions: 400, interview_feedback: 1200, said_so_far: 450 };
 /** How often a page is told what has changed. */
 const PUSH_MS = 100;
 const TYPES = {

@@ -51,6 +51,7 @@
     }
     watch('.landing', 'shown');
     watch('.nudge-line', 'nudge');
+    watch('.feedback-quote', 'written');
   }).observe(document, { childList: true, subtree: true });
 
   /**

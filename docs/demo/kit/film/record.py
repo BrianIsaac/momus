@@ -37,7 +37,7 @@ from playwright.async_api import (
 )
 
 from film.cuts import write_marks
-from film.layout import SCALE, STAGE
+from film.layout import FIRST_PAGE_SCALE, SCALE, STAGE
 from film.listen import Listener
 from film.script import SCRIPT, Script, read_script
 from film.sound import FILM_RATE, Sound, lay, write_sound
@@ -68,13 +68,18 @@ class RecordError(RuntimeError):
     """A screen could not be recorded; the message says which."""
 
 
-def list_flags(microphone: Path | None) -> list[str]:
-    """List what the browser is started with: no sound, no other host, and a made-up microphone."""
+def list_flags(microphone: Path | None, scale: float = SCALE) -> list[str]:
+    """List what the browser is started with: no sound, no other host, and a made-up microphone.
+
+    Args:
+        microphone: What the microphone hears, if anything.
+        scale: How much larger than usual the page is drawn. The window is as much smaller.
+    """
     width, height = STAGE
     flags = [
         "--mute-audio",
-        f"--force-device-scale-factor={SCALE}",
-        f"--window-size={round(width / SCALE)},{round(height / SCALE)}",
+        f"--force-device-scale-factor={scale}",
+        f"--window-size={round(width / scale)},{round(height / scale)}",
         "--hide-scrollbars",
         "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
         "--use-fake-ui-for-media-stream",
@@ -83,6 +88,16 @@ def list_flags(microphone: Path | None) -> list[str]:
     if microphone:
         flags.append(f"--use-file-for-fake-audio-capture={microphone}%noloop")
     return flags
+
+
+def list_out_of_sight(edges: dict[str, tuple[float, float]], height: float) -> list[str]:
+    """Name what is not wholly in the window.
+
+    Args:
+        edges: The upper and the lower edge of each thing, counted from the top of the window.
+        height: How high the window is.
+    """
+    return [name for name, (top, bottom) in edges.items() if top < 0 or bottom > height]
 
 
 class Film:
@@ -221,6 +236,26 @@ class Film:
         box = self.page.locator(selector).first
         top = await box.evaluate("(box) => box.getBoundingClientRect().top + window.scrollY")
         await self.scroll(float(top) - below, seconds)
+
+    async def expect_in_sight(self, **selectors: str) -> None:
+        """See that some boxes of the page are in the window together, each of them whole.
+
+        Args:
+            selectors: What finds each, by the name to call it.
+
+        Raises:
+            RecordError: If one is not.
+        """
+        edges: dict[str, tuple[float, float]] = {}
+        for name, selector in selectors.items():
+            box = await self.page.locator(selector).first.bounding_box()
+            if not box:
+                msg = f"the {name} is not on the page"
+                raise RecordError(msg)
+            edges[name] = (box["y"], box["y"] + box["height"])
+        if hidden := list_out_of_sight(edges, await self.page.evaluate("innerHeight")):
+            msg = f"out of sight at {self.now:.1f} s: the {', the '.join(hidden)}"
+            raise RecordError(msg)
 
     async def tell_cut(self) -> None:
         """Name what an edge of the picture cut in two while the page stood still."""
@@ -400,7 +435,25 @@ async def film_interview(
         await show_review(film, script)
         for name, at in (await page.evaluate("window.__noted")).items():
             film.mark(name, at / 1000)
+        see_review_is_late(script, film.marks)
     write_sound(work / "sent-by-page.wav", Sound(np.concatenate(transcriber.sounds), 16_000))
+
+
+def see_review_is_late(script: Script, marks: dict[str, float]) -> None:
+    """See that beat 4 shows nothing of the review, which has another label in the head band.
+
+    Args:
+        script: The script.
+        marks: The marks of the interview, with when the review was written.
+
+    Raises:
+        RecordError: If the review was written before beat 4 is over.
+    """
+    ends = next(beat.end for beat in script.beats if beat.number == 4)
+    early = marks["answer"] + ends - ANSWER_FROM - marks["written"]
+    if early > 0:
+        msg = f"the review was there {early:.2f} s before the end of beat 4"
+        raise RecordError(msg)
 
 
 async def film_set_up(film: Film, pasted: tuple[str, str]) -> None:
@@ -488,19 +541,26 @@ def read_pasted(path: Path = SCRIPT) -> tuple[str, str]:
 
 
 async def film_first_page(browser: Browser, work: Path) -> None:
-    """Open the first page and let its example play, as in beat 2."""
+    """Open the first page and let its example play, as in beat 2.
+
+    The example's label stays in sight for as long as any word of its answer does.
+    """
     async with open_film(browser, work, "first-page") as film:
         await film.begin()
         await film.page.goto(film.address)
         await film.page.get_by_role("button", name="Watch the sample").wait_for()
         shown = await film.page.evaluate("window.__noted['shown']")
         begun = film.mark("start", shown / 1000 + 0.05)
-        # A little down, so that the whole of the row with its label is in sight.
-        await film.scroll(24, 0)
+        await film.scroll(0, 0)
         await film.wait_until(begun + 4.4)
-        await film.scroll_to_box(".sample-words", 1.0, 8)
+        await film.scroll_to_box(".prepared-label", 1.0, 8)
+        await film.page.locator(".nudge-line").wait_for()
+        await film.expect_in_sight(label=".prepared-label", nudge=".nudge")
+        await film.page.locator(".nudge-line").wait_for(state="detached")
+        await film.expect_in_sight(label=".prepared-label", nudge=".nudge")
         await film.wait_until(begun + 17.4)
-        await film.scroll_to("Watch the sample", 0.9, 200)
+        # The answer leaves the picture with its label, and so does the empty card below it.
+        await film.scroll_to_box(".landing .actions", 0.9, 12)
         await film.point_at("Start with my job post", 0.6, role="button")
         await film.wait_until(begun + 21)
         for name, at in (await film.page.evaluate("window.__noted")).items():
@@ -623,27 +683,29 @@ async def record(options: argparse.Namespace) -> None:
     answer = lay_answer(script, work / "takes", Listener(options.models, work / "heard"))
     microphone = write_microphone(work, answer)
 
-    async def launch(playwright: Playwright, walk: Callable[[Browser], Awaitable[None]]) -> None:
+    async def launch(
+        playwright: Playwright, walk: Callable[[Browser], Awaitable[None]], scale: float
+    ) -> None:
         browser = await playwright.chromium.launch(
-            headless=True, executable_path=options.browser, args=list_flags(microphone)
+            headless=True, executable_path=options.browser, args=list_flags(microphone, scale)
         )
         try:
             await walk(browser)
         finally:
             await browser.close()
 
-    walks: dict[str, tuple[Callable[[Browser], Awaitable[None]], ...]] = {
-        "interview": (lambda browser: film_interview(browser, work, script, answer),),
+    walks: dict[str, tuple[tuple[Callable[[Browser], Awaitable[None]], float], ...]] = {
+        "interview": ((lambda browser: film_interview(browser, work, script, answer), SCALE),),
         "pages": (
-            lambda browser: film_first_page(browser, work),
-            lambda browser: film_consent(browser, work, script),
-            lambda browser: film_last_page(browser, work),
-            lambda browser: film_harness(browser, work),
+            (lambda browser: film_first_page(browser, work), FIRST_PAGE_SCALE),
+            (lambda browser: film_consent(browser, work, script), SCALE),
+            (lambda browser: film_last_page(browser, work), SCALE),
+            (lambda browser: film_harness(browser, work), SCALE),
         ),
     }
     async with serve(options.page, PORTS[options.what]), async_playwright() as playwright:
-        for walk in walks[options.what]:
-            await launch(playwright, walk)
+        for walk, scale in walks[options.what]:
+            await launch(playwright, walk, scale)
 
 
 def main(arguments: list[str] | None = None) -> int:
