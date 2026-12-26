@@ -9,7 +9,7 @@ import { App } from '../../src/App';
 import { modules } from '../convex/modules';
 
 const LANDING =
-  'Practise the interview out loud. momus tells you what is missing while you are still talking.';
+  'Practise the interview out loud. momus tells you what is missing as you talk, and can tell you about your body language.';
 
 /**
  * A backend in memory that runs the real functions of `convex/`, and what the page needs to follow

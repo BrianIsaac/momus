@@ -24,8 +24,8 @@ const LINE_MS = 700;
  * The first screen. It says what momus does, shows it on a made-up answer, and leads to the sample
  * and to an interview. It needs no backend and asks for nothing.
  *
- * What it says of the person's voice, words and picture are sentences of the consent screen, word for
- * word. A test holds them together.
+ * What it says leaves the device, and what does not, are sentences of the consent screen, word for word.
+ * A test holds them together, and another holds what it says of the camera to what a review shows.
  *
  * @param props.problem - Why the backend cannot be used, or null when it can. It is shown in place
  *   of the consent screen.
@@ -46,8 +46,8 @@ export function Landing({
   return (
     <main className="page landing">
       <h1>
-        Practise the interview out loud. momus tells you what is missing while you are still
-        talking.
+        Practise the interview out loud. momus tells you what is missing as you talk, and can tell
+        you about your body language.
       </h1>
       <Example />
       <div className="actions">
@@ -71,13 +71,18 @@ export function Landing({
             <h3>Answer out loud</h3>
             <p>
               When you stall and something is missing, a short line on the screen can tell you what.
+              If you turn your camera on and first look into it for three seconds, momus also counts
+              how much you face it.
             </p>
           </li>
           <li>
             <h3>Read what to change</h3>
             <p>
               After each answer you see what worked, what was missing, and a better answer made from
-              what you said and noted.
+              what you said and noted. If you looked into the camera for three seconds first, and it
+              saw enough of your answer, you can also read about your body language: how much you
+              faced the camera, how often you looked away for more than three seconds, and how long
+              you were out of the picture.
             </p>
           </li>
         </ol>

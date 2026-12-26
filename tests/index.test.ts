@@ -2,7 +2,7 @@ import { globSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 
 const SENTENCE =
-  'Practise the interview out loud. momus tells you what is missing while you are still talking.';
+  'Practise the interview out loud. momus tells you what is missing as you talk, and can tell you about your body language.';
 const TITLE = 'momus - practise the interview out loud';
 const HTML = readFileSync('index.html', 'utf8');
 
