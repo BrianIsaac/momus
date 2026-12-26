@@ -5,7 +5,7 @@ import { api } from '../../convex/_generated/api';
 import type { Round, SessionView } from '../../shared/interview/types';
 import { redact } from '../../shared/redact/redact';
 import { readConsent } from '../session/consent';
-import { sayPlainly } from '../session/failures';
+import { sayPlainly, wasCutOff } from '../session/failures';
 import type { SessionHandle } from '../session/useSession';
 import './Setup.css';
 
@@ -19,6 +19,12 @@ const ROUNDS: readonly { readonly round: Round; readonly name: string }[] = [
 
 /** What is said when a link gave no text and the backend has no sentence of its own for it. */
 const NOT_READ = 'momus could not read that page. Paste the text instead.';
+
+/**
+ * How long the backend can take over the questions at most: it asks the model twice, waits 30 seconds
+ * each time, and needs a moment around that.
+ */
+export const LONGEST_WRITING_MS = 75_000;
 
 /**
  * The person's own name, with the session it was given for. It is kept in memory alone and never
@@ -128,6 +134,7 @@ function Preparation({
 }): ReactElement {
   const readLink = useAction(api.prepare.readLink);
   const writeQuestions = useAction(api.prepare.writeQuestions);
+  const waitForQuestions = useLateQuestions(secret);
   const [source, setSource] = useState(draft.source);
   const [post, setPost] = useState(draft.post);
   const [link, setLink] = useState(draft.link);
@@ -171,13 +178,19 @@ function Preparation({
       }
     }
     setWork('Writing the questions.');
-    await writeQuestions({
-      secret,
-      round,
-      company: redact(company, { ownName: name }),
-      post: redact(text, { ownName: name }),
-      notes: redact(notes, { ownName: name }),
-    });
+    try {
+      await writeQuestions({
+        secret,
+        round,
+        company: redact(company, { ownName: name }),
+        post: redact(text, { ownName: name }),
+        notes: redact(notes, { ownName: name }),
+      });
+    } catch (error) {
+      if (!wasCutOff(error) || !(await waitForQuestions())) {
+        throw error;
+      }
+    }
   };
 
   const startAgain = (): void => {
@@ -320,6 +333,61 @@ function Preparation({
       </p>
     </form>
   );
+}
+
+/**
+ * Finds out what became of a request for the questions whose connection went. The backend may still be
+ * writing them, and nothing tells the page so. They are not asked for again, because that can be paid
+ * for twice.
+ *
+ * It belongs to the form, which is gone as soon as the questions are there.
+ *
+ * @param secret - The secret of the session.
+ * @returns A function that waits for the questions. It gives false once the backend can no longer be
+ *   writing them and says that there are none, for which it needs a connection. It gives true when the
+ *   form is gone, and there is nothing left to wait for.
+ */
+function useLateQuestions(secret: string): () => Promise<boolean> {
+  const [waiting, setWaiting] = useState<{ end(isWritten: boolean): void } | null>(null);
+  const [isOver, setIsOver] = useState(false);
+  const isHere = useRef(true);
+  // Nobody else follows the questions yet, so this is what the backend has now and nothing older.
+  const isMissing = useQuery(api.questions.list, isOver ? { secret } : 'skip')?.length === 0;
+
+  useEffect(() => {
+    isHere.current = true;
+    return () => {
+      isHere.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!waiting) {
+      return;
+    }
+    const timer = setTimeout(() => setIsOver(true), LONGEST_WRITING_MS);
+    return () => {
+      clearTimeout(timer);
+      waiting.end(true);
+    };
+  }, [waiting]);
+
+  useEffect(() => {
+    if (isMissing) {
+      waiting?.end(false);
+      setWaiting(null);
+      setIsOver(false);
+    }
+  }, [isMissing, waiting]);
+
+  return () =>
+    new Promise((resolve) => {
+      if (isHere.current) {
+        setWaiting({ end: resolve });
+      } else {
+        resolve(true);
+      }
+    });
 }
 
 /**

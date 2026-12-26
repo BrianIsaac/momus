@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, internal } from '../../../convex/_generated/api';
 import schema from '../../../convex/schema';
 import type { Price, Service } from '../../../shared/spend/prices';
-import { readOwnName, Setup } from '../../../src/screens/Setup';
+import { LONGEST_WRITING_MS, readOwnName, Setup } from '../../../src/screens/Setup';
 import { agreeTo, withdrawConsent } from '../../../src/session/consent';
 import { useSession } from '../../../src/session/useSession';
 import { modules } from '../../convex/modules';
@@ -17,17 +17,22 @@ import { leftOf } from '../../fixtures/jobPosts/offSubject';
 const fake = vi.hoisted(() => ({
   backend: undefined as unknown,
   asked: [] as string[],
+  /** While there is no connection, no query is answered. */
+  isDown: false,
+  /** Whether `pass` is what lets time go on, and draws the page again after what happens in it. */
+  isClocked: false,
   followers: new Set<() => Promise<void>>(),
 }));
 
 vi.mock('convex/react', () => {
+  const update = (work: () => Promise<void>) => (fake.isClocked ? work() : act(work));
   /** Runs one function of the backend, then asks every open query again, as Convex does. */
   const call = (kind: 'action' | 'mutation', of: never) => async (args: never) => {
     fake.asked.push(JSON.stringify(args));
     try {
       return await (backend()[kind] as (of: never, args: never) => Promise<unknown>)(of, args);
     } finally {
-      await act(async () => void (await Promise.all([...fake.followers].map((ask) => ask()))));
+      await update(async () => void (await Promise.all([...fake.followers].map((ask) => ask()))));
     }
   };
   return {
@@ -41,8 +46,11 @@ vi.mock('convex/react', () => {
           return;
         }
         const ask = async () => {
+          if (fake.isDown) {
+            return;
+          }
           const value = await backend().query(query, JSON.parse(key));
-          await act(async () => setReply(value));
+          await update(async () => setReply(value));
         };
         fake.followers.add(ask);
         void ask();
@@ -67,6 +75,9 @@ vi.mock('../../../shared/spend/prices', async (importOriginal) => {
 const FIXTURE = jobPost('01-data-engineer');
 const LINK = 'https://jobs.example.com/data-engineer';
 const send = vi.fn<typeof fetch>();
+/** What the client of Convex says of a request whose connection went. */
+const CUT_OFF =
+  '[CONVEX A(prepare:writeQuestions)] Connection lost while action was in flight\n  Called by client';
 
 /** Gives the backend of the running test. */
 function backend(): TestConvex<typeof schema> {
@@ -84,6 +95,7 @@ function Screen(): ReactElement {
         <p>{session.status.name}</p>
       )}
       <div role="alert">{session.failure}</div>
+      {session.busy && <p>busy</p>}
     </>
   );
 }
@@ -125,6 +137,80 @@ async function submit(): Promise<void> {
   );
 }
 
+/** Asks every open query again, as Convex does after a change and once the connection is back. */
+async function refresh(): Promise<void> {
+  await act(async () => void (await Promise.all([...fake.followers].map((ask) => ask()))));
+}
+
+/** Time that passes outside of the made-up clock, for what the backend does in threads of its own. */
+const waitForReal = globalThis.setTimeout;
+
+/**
+ * Lets time pass on the made-up clock, and everything that follows from it.
+ *
+ * @param ms - How long.
+ */
+async function pass(ms = 0): Promise<void> {
+  await act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  for (let round = 0; round < 20; round++) {
+    await act(async () => {
+      await new Promise((resolve) => waitForReal(resolve, 1));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  }
+  await refresh();
+}
+
+/**
+ * Lets the work that is under way go on until something is so, with the made-up clock standing still.
+ *
+ * @param check - Throws as long as it is not.
+ */
+async function settle(check: () => void): Promise<void> {
+  for (let tries = 100; ; tries--) {
+    await pass();
+    try {
+      check();
+      return;
+    } catch (error) {
+      if (tries === 0) {
+        throw error;
+      }
+    }
+  }
+}
+
+/**
+ * Presses the button that asks for the questions, and has the connection go before the page hears of
+ * them: it is told that the request was cut off, as the client of Convex does once it is back.
+ *
+ * @param reaches - What the request does in the backend: it never gets there, or runs on there.
+ */
+async function submitAndCut(reaches: 'nothing' | 'backend'): Promise<void> {
+  const run = backend().action;
+  vi.spyOn(backend(), 'action').mockImplementationOnce((async (
+    ...asked: Parameters<typeof run>
+  ) => {
+    if (reaches === 'backend') {
+      void run(...asked).catch(() => {});
+    }
+    throw new Error(CUT_OFF);
+  }) as typeof run);
+  fireEvent.click(screen.getByRole('button', { name: 'Write my questions' }));
+  await pass();
+}
+
+/** Holds that the page waits for the questions, and offers nothing meanwhile. */
+function expectWaiting(): void {
+  expect(screen.getByRole('status').textContent).toBe('Writing the questions.');
+  expect(screen.getByRole('alert').textContent).toBe('');
+  expect(screen.getByText('busy')).toBeDefined();
+  expect(screen.getAllByRole('button').map(({ textContent }) => textContent)).toEqual([
+    'Write my questions',
+  ]);
+  expect(screen.getByRole('button')).toHaveProperty('disabled', true);
+}
+
 /**
  * Lets Firecrawl reply with a page, and Hedra with the questions of the first fixture.
  *
@@ -147,6 +233,8 @@ beforeEach(() => {
   sessionStorage.clear();
   fake.followers.clear();
   fake.asked = [];
+  fake.isDown = false;
+  fake.isClocked = false;
   fake.backend = convexTest(schema, modules);
   vi.stubEnv('DAILY_SPEND_CAP_CENTS', '100');
   vi.stubEnv('HEDRA_API_KEY', 'YOUR_KEY_HERE');
@@ -157,9 +245,14 @@ beforeEach(() => {
   agreeTo({ microphone: true, camera: false });
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   withdrawConsent();
+  if (vi.isFakeTimers()) {
+    // What the backend had planned on the made-up clock would hold up the backend of the next test.
+    await pass(1000);
+    vi.useRealTimers();
+  }
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -558,5 +651,123 @@ describe('Setup', () => {
 
     await screen.findByText('none');
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe('questions whose request was cut off', () => {
+  const FAILED = 'Something went wrong. Try again.';
+
+  /** Opens the set-up with a job post in it, on a made-up clock. */
+  const openFilled = async (): Promise<void> => {
+    await open();
+    fill('Text of the job post', FIXTURE.post);
+    vi.useFakeTimers();
+    fake.isClocked = true;
+  };
+
+  it('are waited for, as long as the backend can take, with nothing said to have failed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const replyLate = (text: string) => () =>
+      new Promise<Response>((resolve) => {
+        setTimeout(() => resolve(new Response(hedraBody(text))), 29_900);
+      });
+    // Both tries of the backend, each at the end of its 30 seconds.
+    send
+      .mockImplementationOnce(replyLate('No.'))
+      .mockImplementationOnce(replyLate(replyText(FIXTURE)));
+    await openFilled();
+    await submitAndCut('backend');
+    await settle(() => expect(send).toHaveBeenCalledTimes(1));
+    expectWaiting();
+    await pass(29_900);
+    await settle(() => expect(send).toHaveBeenCalledTimes(2));
+    await pass(29_800);
+    expectWaiting();
+
+    await pass(100);
+
+    await settle(() => expect(screen.getByText('Your questions are ready.')).toBeDefined());
+    expect(screen.getByRole('alert').textContent).toBe('');
+    expect(screen.getByRole('button', { name: 'Start the interview' })).toHaveProperty(
+      'disabled',
+      false,
+    );
+  });
+
+  it('are said to have failed once the backend can no longer be writing them', async () => {
+    await openFilled();
+    await submitAndCut('nothing');
+    await pass(LONGEST_WRITING_MS - 1);
+    expectWaiting();
+
+    await pass(1);
+
+    await settle(() => expect(screen.getByRole('alert').textContent).toBe(FAILED));
+    expect(screen.getByRole('status').textContent).toBe('');
+    expect(screen.getByRole('button', { name: 'Start again' })).toHaveProperty('disabled', false);
+    // They are not asked for a second time by themselves, which could be paid for twice.
+    expect(send).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Write my questions' }));
+    await settle(() => expect(screen.getByText('Step 2 of 2')).toBeDefined());
+  });
+
+  it('are waited for without an end while there is no connection to ask', async () => {
+    await openFilled();
+    await submitAndCut('nothing');
+    fake.isDown = true;
+    await pass(10 * LONGEST_WRITING_MS);
+    expectWaiting();
+
+    fake.isDown = false;
+
+    await settle(() => expect(screen.getByRole('alert').textContent).toBe(FAILED));
+  });
+
+  it('are waited for by nobody once the session is gone', async () => {
+    await openFilled();
+    await submitAndCut('nothing');
+    expectWaiting();
+    await backend().run(async (ctx) => {
+      for (const { _id } of await ctx.db.query('sessions').collect()) {
+        await ctx.db.delete(_id);
+      }
+    });
+
+    await settle(() => expect(screen.getByText('gone')).toBeDefined());
+    expect(screen.queryByText('busy')).toBeNull();
+  });
+
+  it('are not waited for when they came before the page heard that the request was cut off', async () => {
+    await openFilled();
+    let cut = (): void => {};
+    const run = backend().action;
+    vi.spyOn(backend(), 'action').mockImplementationOnce((async (
+      ...asked: Parameters<typeof run>
+    ) => {
+      await run(...asked);
+      await new Promise<void>((resolve) => {
+        cut = resolve;
+      });
+      throw new Error(CUT_OFF);
+    }) as typeof run);
+    fireEvent.click(screen.getByRole('button', { name: 'Write my questions' }));
+    await settle(() => expect(screen.getByText('Your questions are ready.')).toBeDefined());
+    expect(screen.getByText('busy')).toBeDefined();
+
+    cut();
+
+    await settle(() => expect(screen.queryByText('busy')).toBeNull());
+    expect(screen.getByRole('alert').textContent).toBe('');
+  });
+
+  it('are not waited for when the request failed for another reason', async () => {
+    await openFilled();
+    vi.spyOn(backend(), 'action').mockRejectedValueOnce(new Error('Server Error'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Write my questions' }));
+
+    await settle(() => expect(screen.getByRole('alert').textContent).toBe(FAILED));
+    expect(screen.getByRole('button', { name: 'Start again' })).toHaveProperty('disabled', false);
   });
 });
