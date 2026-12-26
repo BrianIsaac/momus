@@ -94,12 +94,12 @@ and what to do when the nudge does not come.
    go past 150 either: the stop then comes too early for the nudge, as the script says under "The pace".
 4. Go through the steps. Wait at least one second after each screen appears. At this zoom a screen is taller than
    the window, so scroll where these say so, and never leave a button half in sight:
-   - **The consent screen,** which the video leaves out. The two ticks and `Agree and continue` are far below the
+   - **The consent screen,** which is cut from this recording. The two ticks and `Agree and continue` are far below the
      window. Scroll to the foot of the page.
    - **The post and the notes.** Before you paste, bring the whole field into sight, and for the notes
      `Write my questions` too.
    - **The questions.** Stay at the top for three seconds, then go down once to `Start the interview`.
-   - **The camera check,** which the video leaves out too. `Start the three seconds` and `Go on to the question` are
+   - **The camera check,** which is cut too. `Start the three seconds` and `Go on to the question` are
      below the window. Scroll down until you see both. Your picture is then still in sight above them.
    - **The question.** `Start my answer` is just below the window. As soon as the screen appears, scroll down a little
      until the question is at the top. Both are then in sight. Leave them so while the voice reads.
