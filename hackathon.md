@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** assemblyai-stt-3-7-realtime-agent for transcription; glm-5.3-flash on Hedra for text, the only text model the backend will call; elevenlabs-v3 on Hedra for the voice; MediaPipe's face_landmarker in the browser
 - **Started:** 2026-12-23T18:12:31Z
-- **Last updated:** 2026-12-26T02:37:53Z
+- **Last updated:** 2026-12-26T03:00:38Z
 
 ## Partner evidence
 
@@ -161,3 +161,9 @@ interview has been run in tests, on the backend's own functions in memory, with 
 in by the test and stand-ins for the microphone, the camera, the transcriber and Hedra
 (`tests/src/screens/Interview.test.tsx`). No interview has been held with a real key or a real
 microphone. Convex features: realtime queries, mutations, actions.
+
+### 2026-12-26 - 10cc590
+The consent screen now says who may use momus. Right under its heading, before it says where the
+voice, the words and the picture go, stands "You need to be 18 or over." (`src/screens/Consent.tsx`).
+Nothing checks a person's age, and the screen does not ask for it. The tests hold the sentence, its
+place and that nothing on the screen asks for an age (`tests/src/screens/Consent.test.tsx`).
