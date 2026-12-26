@@ -82,7 +82,7 @@ The interview needs the keys on the deployment as well. The harness needs a key 
 Each is written into the script at the recommendation.
 
 1. **Who reads the voice-over between your own words?** Recommended: one made voice reads it from the frozen
-   script, as in your other videos, and you record only the mock interview. It then says "I" and "my" over
+   script, and you record only the mock interview. It then says "I" and "my" over
    pictures of you, in a voice that is not yours. The other choice: you read the voice-over too, so one voice is
    heard throughout, and you record 24 more sentences.
 2. **Does anything say that the voice-over is a made voice?** Recommended: yes, one line in the description on
