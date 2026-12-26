@@ -3,7 +3,7 @@
 - **Link to the video:** none yet. Nothing has been recorded. The link goes on this line once the video is
   on YouTube, as Unlisted, and has been opened signed out.
 - **Length:** 2 minutes 57 seconds. The limit is three minutes.
-- **Who speaks:** the presenter answers the question himself, in a mock interview, with the camera on. One
+- **Who speaks:** the presenter answers the question out loud, in a mock interview, with the camera on. One
   made voice reads the voice-over from this script.
 - **Spoken:** 350 words, counted at 140 words a minute: 2 minutes 30 seconds of speaking. That includes
   the 19 words of the answer that beat 1 plays before beat 4 does. The app's own voice also reads one
