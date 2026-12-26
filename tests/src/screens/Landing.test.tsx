@@ -13,7 +13,7 @@ import { Landing } from '../../../src/screens/Landing';
 import fixture from '../../fixtures/nudges/06-stalls-before-the-result.json';
 
 const SENTENCE =
-  'Practise the interview out loud. momus tells you what is missing as you talk, and can see if you face the camera.';
+  'Practise the interview out loud. momus tells you what is missing as you talk, and can tell you about your body language.';
 
 const LANDING_SHEET = 'src/screens/Landing.css';
 
@@ -211,16 +211,19 @@ describe('what is said of the camera', () => {
     show();
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(
-      /, and can see if you face the camera\.$/,
+      /, and can tell you about your body language\.$/,
     );
     expect(readStep('Answer out loud')).toBe(
       'When you stall and something is missing, a short line on the screen can tell you what. If ' +
-        'you turn your camera on, momus also counts how much you face it.',
+        'you turn your camera on and first look into it for three seconds, momus also counts how ' +
+        'much you face it.',
     );
     expect(readStep('Read what to change')).toBe(
       'After each answer you see what worked, what was missing, and a better answer made from what ' +
-        'you said and noted. If your camera was on, you can also read about your body language: how ' +
-        'much you faced the camera, and how often you looked away for more than three seconds.',
+        'you said and noted. If you looked into the camera for three seconds first, and it saw ' +
+        'enough of your answer, you can also read about your body language: how much you faced the ' +
+        'camera, how often you looked away for more than three seconds, and how long you were out ' +
+        'of the picture.',
     );
     expect(readStep('Give momus a job post')).not.toMatch(/camera/);
   });
@@ -236,6 +239,25 @@ describe('what is said of the camera', () => {
 
     expect(review.getByText('Faced the camera for 60% of this answer')).toBeDefined();
     expect(review.getByText('Looked away for more than three seconds, 4 times')).toBeDefined();
+    expect(review.getByText('Out of the picture for 10% of this answer')).toBeDefined();
+  });
+
+  // Without the look, or with too little seen, a review counts nothing. So the page has to say both.
+  it('names the three-second look, without which a review has nothing of it to say', () => {
+    show();
+    expect(readStep('Answer out loud')).toContain('first look into it for three seconds, momus');
+    expect(readStep('Read what to change')).toContain(
+      'If you looked into the camera for three seconds first, and it saw enough of your answer, you',
+    );
+    cleanup();
+
+    for (const gap of ['noLookAtCamera', 'tooLittleSeen'] as const) {
+      render(<BodyLanguage counted={gap} />);
+      const review = screen.getByRole('region', { name: 'Body language' });
+      expect(review.textContent).toMatch(/, so there is nothing to say\.$/);
+      expect(review.textContent).not.toMatch(/Faced the camera|Looked away|Out of the picture/);
+      cleanup();
+    }
   });
 
   it('leaves the camera up to the person, as the consent screen does', () => {
