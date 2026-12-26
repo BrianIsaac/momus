@@ -207,6 +207,46 @@ describe('useSession', () => {
     expect(result.current.failure).toBe('Something went wrong. Try again.');
   });
 
+  it('keeps the name of a setting from the person', async () => {
+    start.mockRejectedValueOnce(
+      new ConvexError('HEDRA_API_KEY is not set, so momus cannot ask the text model.'),
+    );
+    const { result } = renderHook(useSession);
+
+    await act(() => result.current.start());
+
+    expect(result.current.failure).toBe(
+      'momus cannot use one of its services at the moment. Try again later.',
+    );
+  });
+
+  it('says nothing of a failure once the interview is past the stage it was in', async () => {
+    sessionStorage.setItem('momus.secret', SECRET);
+    showState({ stage: 'preparing' });
+    const { result, rerender } = renderHook(useSession);
+    let fail: (why: Error) => void = () => {};
+    const work = new Promise((_resolve, reject) => {
+      fail = reject;
+    });
+    let ended: Promise<void> | undefined;
+    act(() => {
+      ended = result.current.attempt(() => work);
+    });
+
+    // The connection goes, the backend finishes, and the page hears of both when it is back.
+    showState({ stage: 'ready' });
+    rerender();
+    await act(async () => {
+      fail(new Error('Connection lost while action was in flight'));
+      await ended;
+    });
+    expect(result.current.failure).toBeNull();
+    expect(result.current.busy).toBe(false);
+
+    await act(() => result.current.attempt(() => Promise.reject(new Error('Server Error'))));
+    expect(result.current.failure).toBe('Something went wrong. Try again.');
+  });
+
   it('works in a browser that refuses to store anything', async () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('denied', 'SecurityError');

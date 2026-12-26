@@ -2,11 +2,13 @@ import { useAction, useMutation, useQuery } from 'convex/react';
 import { ConvexError } from 'convex/values';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../convex/_generated/api';
-import type { LiveState, SessionView } from '../../shared/interview/types';
+import type { LiveState, SessionStage, SessionView } from '../../shared/interview/types';
 import { readConsent } from './consent';
+import { sayPlainly } from './failures';
 
 const SECRET_KEY = 'momus.secret';
 const FINISHED_KEY = 'momus.finished';
+const NO_SERVICE = 'momus cannot use one of its services at the moment. Try again later.';
 
 /** What the page knows about the session of this tab. */
 export type SessionStatus =
@@ -25,7 +27,10 @@ export interface SessionHandle {
   readonly status: SessionStatus;
   /** True while the backend is being asked for something. */
   readonly busy: boolean;
-  /** Why the last attempt failed, in a sentence for the person. */
+  /**
+   * Why the last attempt failed, in a sentence for the person. An attempt that lost its connection can
+   * have succeeded all the same, so nothing is said once the interview is past the stage it was made in.
+   */
   readonly failure: string | null;
   /**
    * Starts a session and keeps its secret in this tab, unless the person has left meanwhile. It
@@ -54,11 +59,14 @@ export function useSession(): SessionHandle {
   const [secret, setSecret] = useState(() => readStored(SECRET_KEY));
   const [wasFinished, setWasFinished] = useState(() => readStored(FINISHED_KEY) !== null);
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ why: string; stage: SessionStage | undefined } | null>(
+    null,
+  );
   const view = useQuery(api.sessions.get, secret === null ? 'skip' : { secret });
   const startSession = useAction(api.sessions.start);
   const moveSession = useMutation(api.sessions.move);
-  const isFinished = view?.state.stage === 'finished';
+  const stage = view?.state.stage;
+  const isFinished = stage === 'finished';
   const isHere = useRef(true);
 
   useEffect(() => {
@@ -78,11 +86,11 @@ export function useSession(): SessionHandle {
 
   const attempt = async (work: () => Promise<unknown>): Promise<void> => {
     setBusy(true);
-    setFailure(null);
+    setFailed(null);
     try {
       await work();
     } catch (error) {
-      setFailure(explain(error));
+      setFailed({ why: explain(error), stage });
     } finally {
       setBusy(false);
     }
@@ -91,7 +99,7 @@ export function useSession(): SessionHandle {
   return {
     status: readStatus(secret, view, wasFinished || isFinished),
     busy,
-    failure,
+    failure: failed !== null && failed.stage === stage ? failed.why : null,
     attempt,
     start: () =>
       attempt(async () => {
@@ -116,7 +124,7 @@ export function useSession(): SessionHandle {
       removeStored(FINISHED_KEY);
       setSecret(null);
       setWasFinished(false);
-      setFailure(null);
+      setFailed(null);
     },
   };
 }
@@ -152,7 +160,7 @@ function readStatus(
  */
 function explain(error: unknown): string {
   return error instanceof ConvexError && typeof error.data === 'string'
-    ? error.data
+    ? sayPlainly(error.data, NO_SERVICE)
     : 'Something went wrong. Try again.';
 }
 

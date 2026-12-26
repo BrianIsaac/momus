@@ -282,6 +282,26 @@ describe('Setup', () => {
     await screen.findByText('Step 2 of 2');
   });
 
+  it.each([
+    ['the connection drops while a link is read', new Error('Connection lost')],
+    ['no key for reading links is set', null],
+  ])('says to paste the text when %s', async (_when, error) => {
+    await open();
+    if (error) {
+      vi.spyOn(backend(), 'action').mockRejectedValueOnce(error);
+    }
+    fireEvent.click(screen.getByLabelText('Give a link to it'));
+    fill('Link to the job post', LINK);
+
+    await submit();
+
+    expect(screen.getByRole('alert').textContent).toBe(
+      'momus could not read that page. Paste the text instead.',
+    );
+    expect(screen.getByLabelText('Text of the job post')).toBeDefined();
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('says that the one try is used when a second link is given after a page that failed', async () => {
     openPage(404);
     await open();
@@ -434,7 +454,9 @@ describe('Setup', () => {
     expect(screen.queryByRole('button', { name: 'Start again' })).toBeNull();
     fill('Text of the job post', FIXTURE.post);
     await submit();
-    expect(screen.getByRole('alert').textContent).toContain('HEDRA_API_KEY is not set');
+    expect(screen.getByRole('alert').textContent).toBe(
+      'momus cannot use one of its services at the moment. Try again later.',
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
 

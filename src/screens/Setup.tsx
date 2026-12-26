@@ -1,9 +1,11 @@
 import { useAction, useMutation, useQuery } from 'convex/react';
+import { ConvexError } from 'convex/values';
 import { type FormEvent, type ReactElement, useEffect, useId, useRef, useState } from 'react';
 import { api } from '../../convex/_generated/api';
 import type { Round, SessionView } from '../../shared/interview/types';
 import { redact } from '../../shared/redact/redact';
 import { readConsent } from '../session/consent';
+import { sayPlainly } from '../session/failures';
 import type { SessionHandle } from '../session/useSession';
 import './Setup.css';
 
@@ -14,6 +16,9 @@ const ROUNDS: readonly { readonly round: Round; readonly name: string }[] = [
   { round: 'technical', name: 'Technical' },
   { round: 'final', name: 'Final' },
 ];
+
+/** What is said when a link gave no text and the backend has no sentence of its own for it. */
+const NOT_READ = 'momus could not read that page. Paste the text instead.';
 
 /**
  * The person's own name, with the session it was given for. It is kept in memory alone and never
@@ -156,6 +161,10 @@ function Preparation({
       try {
         text = await readLink({ secret, link });
         setPost(text);
+      } catch (error) {
+        const why =
+          error instanceof ConvexError && typeof error.data === 'string' ? error.data : '';
+        throw new ConvexError(sayPlainly(why, NOT_READ) || NOT_READ);
       } finally {
         // An interview may read one link, so from here on the text is what counts.
         setSource('text');

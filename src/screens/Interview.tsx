@@ -17,6 +17,7 @@ import { Nudge, NudgeSwitch } from '../nudges/Nudge';
 import { useNudges } from '../nudges/useNudges';
 import { SampleInterview } from '../sample/SampleInterview';
 import { readConsent } from '../session/consent';
+import { sayPlainly } from '../session/failures';
 import { CameraWatch } from '../session/OnDevice';
 import {
   type KeptAnswer,
@@ -732,17 +733,6 @@ export function useFocusOnHeading(shown: string): void {
       heading.focus();
     }
   }, [shown]);
-}
-
-/**
- * Keeps a sentence of the backend from the person when it names a setting or a service as the code
- * does. Such a sentence is written for whoever runs momus.
- *
- * @param sentence - The sentence.
- * @param instead - What the person is told in its place.
- */
-export function sayPlainly(sentence: string, instead: string): string {
-  return /[a-z0-9]_[a-z0-9]/i.test(sentence) ? instead : sentence;
 }
 
 /**
