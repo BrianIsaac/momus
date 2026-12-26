@@ -89,10 +89,19 @@ The limits were tried with waits put into "undoes a change that is no merge with
 | `pnpm typecheck` | 0 |
 | `pnpm lint` | 0 |
 | `pnpm format:check` | 0 |
-| `pnpm test` (to come) | to come |
+| `pnpm test`, first run (110 files, 4,976 passed, 2 failed): see below | 1 |
+| `pnpm test`, second run | to come |
 | `tests/harness/deployCheck.test.ts` alone, three times before the change (131 passed each time) | 0, 0, 0 |
 | The same, three times after it (131 passed each time) | 0, 0, 0 |
 | The search of `log-6-2026-12-26.md` for what the public rule forbids, on this pass's added lines and commit messages | 1 from `grep`: nothing found |
+
+The two cases that failed are in `tests/vite.config.test.ts`, "the built page": "holds the policy before anything it loads,
+and nothing the policy would stop" and "is built in bench mode with each bench page, all of them under the policy". Both ran
+past the default limit of 5 seconds, at 5,116 and 5,041 milliseconds. That file alone, run twice right after with nothing
+changed between, failed the same two cases the first time, at 7,394 and 5,017 milliseconds, and passed all 12 the second
+time, at 850 and 522. This branch changes neither that file nor `vite.config.ts` nor `src/` nor `bench/`. The file is not
+among those of this pass, so its limits were not changed. Every case of `tests/harness/deployCheck.test.ts` passed in the
+full run.
 
 ## Answered
 
@@ -143,4 +152,6 @@ Notes 4, 5 and 6 of the reading of the first pass, in the reader's words:
 - The branch holds `main` at `10cc590`.
 - It lands in the place of the first pass at `5e7cd59` and of both branches which that carries, the guide's at `bc3d88b` and
   the log's at `df6991c`. None of them lands alone.
+- **A landing check can still go red on a busy disk with nothing wrong**, in the two cases of `tests/vite.config.test.ts` named
+  under "Checks". Recommended for a later change: a longer limit for "the built page" alone, as here.
 - By a merge and never a squash: the build log's newest entry names the commit `bc3d88b`.
