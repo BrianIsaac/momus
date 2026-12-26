@@ -15,22 +15,32 @@ from film.interview import Interview, read_interview
 from film.layout import (
     CAPTION_SIZE,
     EM,
+    FIRST_PAGE_SCALE,
     FRAME,
     HEAD_SIZE,
+    LEAST_FIRST_PAGE_TYPE,
     LEAST_PAGE_TYPE,
     LEAST_TYPE,
+    OWN_REVIEW_ZOOM,
+    OWN_SCREEN,
+    OWN_ZOOM,
+    PAGE_TYPE,
     SCALE,
     STAGE,
     WORDS_SIZE,
+    find_fit,
     fits,
 )
 from film.listen import Listener, Word, compare, time_words
+from film.record import RecordError, list_flags, list_out_of_sight, see_review_is_late
 from film.script import SCRIPT, find_problems, read_script, read_time, write_time
 from film.sound import FILM_RATE, Sound, find_voice, lay, settle_words, write_sound
 from film.takes import Spoken, TakeError, lay_own_voice_over, open_answer, read_phrases
 from film.voice import VoiceError, list_takes, read_key
 
 SCRIPT_READ = read_script()
+RECORD = " ".join((SCRIPT.parent / "kit/record.md").read_text(encoding="utf-8").split())
+"""What the presenter is told, on one line."""
 
 
 def make_voice(length: float, before: float = 0.5, after: float = 0.5) -> Sound:
@@ -158,6 +168,45 @@ def test_all_type_can_be_read_on_a_phone() -> None:
     """No band, and no line of the page, has smaller type than the least."""
     assert min(HEAD_SIZE, WORDS_SIZE, CAPTION_SIZE) * EM >= LEAST_TYPE
     assert LEAST_PAGE_TYPE * SCALE >= LEAST_TYPE
+    assert LEAST_FIRST_PAGE_TYPE * FIRST_PAGE_SCALE >= LEAST_TYPE
+
+
+def test_the_presenters_screen_can_be_read_on_a_phone() -> None:
+    """At the zooms `record.md` asks for, a whole screen fitted into the picture is readable."""
+    fit = find_fit(OWN_SCREEN)
+    assert round(OWN_SCREEN[0] * fit) == 1458
+    assert OWN_SCREEN[1] * fit == STAGE[1]
+    assert PAGE_TYPE * OWN_ZOOM * fit >= LEAST_TYPE
+    assert LEAST_PAGE_TYPE * OWN_REVIEW_ZOOM * fit >= LEAST_TYPE
+    assert LEAST_PAGE_TYPE * OWN_ZOOM * fit < LEAST_TYPE
+    assert "1458 pixels wide, with a dark bar of 231 at each side" in RECORD
+    assert "do not go below 250%" in RECORD
+    assert "27 at that zoom and is 32 at 300%" in RECORD
+
+
+def test_the_presenter_is_told_the_pace() -> None:
+    """The figures of `record.md` are those of the script and of the kit's own limit."""
+    words = sum(sentence.words for sentence in SCRIPT_READ.answer)
+    assert f"The answer is {words} words." in RECORD
+    assert f"At 109 the words alone take about {words / 109 * 60:.0f} seconds" in RECORD
+    stop = SCRIPT_READ.answer[-1].start - SCRIPT_READ.answer[-2].end
+    assert f"At 140 it takes about {words / 140 * 60 + stop:.0f} seconds" in RECORD
+    assert all(each.words / each.slot * 60 > 109 for each in SCRIPT_READ.voice_over)
+
+
+def test_the_label_and_the_nudge_have_one_window() -> None:
+    """The first page is filmed in a window of whole points, and what leaves it is named."""
+    assert "--window-size=864,369" in list_flags(None, FIRST_PAGE_SCALE)
+    assert list_out_of_sight({"label": (8, 55), "nudge": (269, 362)}, 369) == []
+    assert list_out_of_sight({"label": (-3, 44), "nudge": (210, 304)}, 328) == ["label"]
+    assert list_out_of_sight({"label": (8, 55), "nudge": (269, 362)}, 328) == ["nudge"]
+
+
+def test_the_review_waits_for_the_end_of_the_answer() -> None:
+    """A review that is there before 1:50 would show under the label of the interview."""
+    see_review_is_late(SCRIPT_READ, {"answer": 20, "written": 72.1})
+    with pytest.raises(RecordError, match=r"0\.10 s before the end of beat 4"):
+        see_review_is_late(SCRIPT_READ, {"answer": 20, "written": 71.9})
 
 
 @pytest.mark.parametrize("name", ["interview", "first-page", "consent", "last-page"])

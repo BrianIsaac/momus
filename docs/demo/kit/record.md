@@ -38,7 +38,8 @@ The presenter reads the 24 sentences of `voice-over.md`, each into a file of its
 1. Use a quiet room and one microphone, and keep the same distance from it. A phone will do.
 2. Record one file for each sentence. Wait a second, read the sentence, wait a second, stop.
 3. Read each sentence as it stands, letter for letter, within its slot. The table says how long that is.
-   The silence before and after the words does not count.
+   The silence before and after the words does not count. The slots ask for about 140 words a minute. At 109 none
+   of the 24 sentences fits, and the kit refuses each of them.
 4. Name the files by the number of the sentence: `01`, `02`, to `24`. Anything may follow the number, and
    any kind of sound file will do, so `07.m4a` and `07 second try.wav` are both sentence 7. Keep only one
    file for a number.
@@ -68,26 +69,45 @@ and what to do when the nudge does not come.
 
 1. Use a new browser profile with no other tab. Allow the microphone and the camera for the live address
    before the recording.
-2. Fill the screen with the browser window (F11 in most browsers), so that no address and no name is seen.
+2. Use Chrome, or another browser made from Chromium: its zoom has the steps 250% and 300%, which you need. Firefox
+   has 300% but goes from 240% to 260%, so there take 260% wherever this page says 250%.
+   Fill the screen with the browser window (F11 in most browsers), so that no address and no name is seen.
    Set the screen to 1920 by 1080 with no enlarging by the system, and the browser's zoom to 250%. Then the
    type can be read on a phone. On any other screen, take the largest zoom at which your small picture, the place
    of the nudge below it and `Done` fit in the window together.
+
+   **Your recording will look smaller than the mock cut.** The mock's picture has the shape of the room between the
+   bands. A screen of 1920 by 1080 is higher, so it is fitted in whole: 1458 pixels wide, with a dark bar of 231
+   at each side. Nothing of it is cut. Its type is about three quarters as large as the mock's: the app's text
+   is 30 pixels high where the mock has 40. The kit holds 30 to be the least that a phone can show, so do not go
+   below 250%. The review has smaller type, which would be 27 at that zoom and is 32 at 300%.
 3. Record the whole screen with its sound: the presenter's voice and the voice of the app. Wear no
    headphones, or record both sounds.
 
    **The last word of your answer must come within 50 seconds of pressing Start my answer. Start speaking at
    once, and say the result as soon as the nudge shows.** The kit counts from the mark `answer`, and refuses the
    recording when the last word ends later than 51.9 seconds after it.
+
+   **The answer is 108 words. To fit them and the stop into those 50 seconds, say it at about 140 words a minute.
+   At 109 the words alone take about 59 seconds, and the kit refuses the recording. Read it aloud against a clock
+   before you record.** At 140 it takes about 49 seconds from the first word to the last, with the stop in it. Do not
+   go past 150 either: the stop then comes too early for the nudge, as the script says under "The pace".
 4. Go through the steps. Wait at least one second after each screen appears. At this zoom a screen is taller than
    the window, so scroll where these say so, and never leave a button half in sight:
+   - **The consent screen,** which the video leaves out. The two ticks and `Agree and continue` are far below the
+     window. Scroll to the foot of the page.
    - **The post and the notes.** Before you paste, bring the whole field into sight, and for the notes
      `Write my questions` too.
    - **The questions.** Stay at the top for three seconds, then go down once to `Start the interview`.
-   - **The question.** Keep it and `Start my answer` in sight while the voice reads.
+   - **The camera check,** which the video leaves out too. `Start the three seconds` and `Go on to the question` are
+     below the window. Scroll down until you see both. Your picture is then still in sight above them.
+   - **The question.** `Start my answer` is just below the window. As soon as the screen appears, scroll down a little
+     until the question is at the top. Both are then in sight. Leave them so while the voice reads.
    - **The answer.** The page jumps to its top when you press `Start my answer`. As you begin to speak, scroll
      until your small picture is at the top of the window. The place of the nudge and `Done` are then in sight, and
      you do not scroll again until `Done` is pressed.
-5. While the review is being written, set the zoom to 300%: its smallest type is smaller than the rest. When it is
+5. Press `Done`, and touch nothing for three seconds, because the video still shows them. Then, while the review is
+   being written, set the zoom to 300%: its smallest type is smaller than the rest. When it is
    written, stay at its top for five seconds. Then go down it slowly, over 25 seconds: the comments, the better
    answer, the gap, `Delivery`, `Body language`. The video shows these 30 seconds as they are.
 
@@ -120,6 +140,16 @@ Beats 2 and 7 show a local build and beat 6 a run without a model until they are
 new recording in `WORK/screens/` under the name it has in `film/cuts.tsv`, with a file of marks beside
 it that has the line `start` and its time. Then take the last column, which names the stand-in, from its row.
 
+These are recordings of the whole screen too, and are fitted in the same way. So their type has to be at least 40
+pixels high on the screen: a zoom of 250% for the page, and as large a type in the terminal.
+
+**Beat 2 is not filmed at the live address the way the mock's was.** The mock's recorder reaches only a local build,
+and draws the page there 864 points wide. At the live address, record the screen as for the interview, at 250%. The mark
+`start` is when the page appears, and 20 seconds are shown from there. The nudge comes about six seconds after `start`.
+Before that, four seconds after it, scroll until `prepared example` is at the top of the window. The label and the nudge
+are then in sight together. Do not scroll again before the nudge has gone, and then only to bring the two buttons into
+sight, with the words of the answer out of it. The smallest type of this shot is then 32 pixels in the video.
+
 The script's last caption still says "the live address, once there is one." Write the address there before the
 last cut, because the caption is drawn as it stands.
 
@@ -146,7 +176,10 @@ uv run python -m film.cut --work WORK --out OUT --models MODELS
 ```
 
 The page is recorded in a window 768 points wide and 328 high, drawn two and a half times as large. That is how a
-browser 1920 pixels wide shows it at a zoom of 250%, and its layout is the one it has at that width.
+browser 1920 pixels wide shows it at a zoom of 250%, and its layout is the one it has at that width. Only the first page
+with its example, in beat 2, is recorded 864 points wide and 369 high, drawn 2.22 times as large: in a lower window its
+label and its nudge are not in sight together. Its smallest type is 38 pixels high in the video. The recorder
+stops with an error when either of the two is out of sight as the nudge comes or goes.
 `film.record` lets the page rest where no edge of the picture cuts a line or a button. If one is cut for half a
 second or longer, it prints a line that begins with `CUT:`; move that shot in `film/record.py` and record it again.
 
