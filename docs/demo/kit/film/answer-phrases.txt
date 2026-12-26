@@ -1,0 +1,10 @@
+# Where the made voice pauses in the answer. It reads about 250 words a minute and takes no other
+# speed, and its words are never stretched, so the silence that brings the answer to the script's times
+# is put here, where its own reading is quiet already. The sentences are the script's, letter for letter.
+Our seed order page | took eleven seconds to open, | and members gave up | before they saw it.
+I took it on myself | to find out why.
+First I timed | each part of the page | and wrote it down.
+Nine of the eleven seconds | went on one list, | because it loaded a photo of every seed we had, | four hundred of them.
+So I changed the list | to load the first twelve photos, | and the rest | only as you scroll.
+Then I | tried it on | a copy | of the site, | with the oldest | phone I could borrow.
+The page now opens | in two seconds, | and members finish their orders.
