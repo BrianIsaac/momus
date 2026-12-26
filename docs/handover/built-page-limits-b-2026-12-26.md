@@ -179,7 +179,7 @@ for the file would not serve both.
 | `git diff e619530 HEAD -- tests src convex shared harness bench`, from the merge commit | 0, and prints nothing |
 | `git diff b30f2d4 HEAD --name-only` | 0, and prints this handover alone |
 | `git merge-tree --write-tree main HEAD`, with `main` at `8372d26` | 0, no conflict |
-| `git diff --check e619530 HEAD` | 0 |
+| `git diff --check e619530 HEAD` | 2: it names four blank lines of the diff quoted above, copied as they were |
 | The formatter on this handover | Not run: `biome.json` leaves out every Markdown file, and `AGENTS.md` gives no other formatter |
 | `grep -nEi` over the second pass's added lines and commit messages, for what the public rule forbids | 1: nothing found |
 
