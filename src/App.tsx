@@ -6,6 +6,7 @@ import { Interview } from './screens/Interview';
 import { Landing } from './screens/Landing';
 import { Review } from './screens/Review';
 import { Setup } from './screens/Setup';
+import { ConnectionLine } from './session/ConnectionLine';
 import { hasStoredSession, type SessionHandle, useSession } from './session/useSession';
 
 /**
@@ -41,7 +42,7 @@ export function App({ problem }: { problem: string | null }): ReactElement {
 
 /**
  * Everything from consent to the end of the interview: the screen for the state of the session, and
- * below it what went wrong with the last thing asked of the backend.
+ * below it what went wrong with the last thing asked of the backend, or that there is no connection.
  *
  * @param props.onSample - Called when the person refuses consent.
  * @param props.onLeave - Called when the person goes back to the landing screen.
@@ -60,8 +61,12 @@ function SessionScreens({
   return (
     <>
       {pickScreen(session, onSample, onLeave)}
-      <div className="failure" role="alert">
-        {session.failure !== null && <p className="notice">{session.failure}</p>}
+      <div className="failure">
+        <div role="alert">
+          {session.failure !== null && <p className="notice">{session.failure}</p>}
+        </div>
+        {/* On the consent screen it stands among the words of that screen. */}
+        {status.name !== 'none' && <ConnectionLine isWaiting={session.busy} />}
       </div>
     </>
   );
@@ -82,7 +87,14 @@ function pickScreen(
   const { status } = session;
   switch (status.name) {
     case 'none':
-      return <Consent busy={session.busy} onAgree={session.start} onRefuse={onSample} />;
+      return (
+        <Consent
+          busy={session.busy}
+          onAgree={session.start}
+          onRefuse={onSample}
+          connection={<ConnectionLine isWaiting={session.busy} />}
+        />
+      );
     case 'connecting':
       return (
         <main className="page">

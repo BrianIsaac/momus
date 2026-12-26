@@ -5,6 +5,7 @@ import { redact } from '../../../shared/redact/redact';
 import { agreeTo, withdrawConsent } from '../../../src/session/consent';
 import { useTranscript } from '../../../src/transcription/useTranscript';
 import {
+  FakeContext,
   FakeNode,
   type FakeTrack,
   getUserMedia,
@@ -148,8 +149,7 @@ describe('the microphone', () => {
     expect(requestToken).not.toHaveBeenCalled();
     expect(page.now()).toMatchObject({
       phase: 'over',
-      problem:
-        'momus could not open the microphone. Allow it in your browser and start again. You can type your answer.',
+      problem: 'momus could not open the microphone. You can type your answer.',
     });
   });
 
@@ -159,8 +159,42 @@ describe('the microphone', () => {
     await page.start();
 
     expect(requestToken).not.toHaveBeenCalled();
-    expect(page.now().problem).toContain('could not open the microphone');
+    expect(page.now().problem).toContain('did not allow the microphone');
   });
+
+  it.each([
+    [
+      'NotAllowedError',
+      'Your browser did not allow the microphone. To answer out loud, allow it for this page and answer again.',
+    ],
+    ['NotFoundError', 'No microphone was found.'],
+    ['NotReadableError', 'The microphone did not start. Another program may be using it.'],
+    ['TypeError', 'momus could not open the microphone.'],
+  ])('is told of by what the browser says: %s', async (name, sentence) => {
+    getUserMedia.mockRejectedValue(new DOMException('denied', name));
+    const page = open();
+    await page.start();
+
+    expect(page.now().problem).toBe(`${sentence} You can type your answer.`);
+  });
+
+  it.each(['AbortError', 'NotReadableError', 'NotAllowedError', 'NotFoundError'])(
+    'is blamed on nobody when it was given and a file of the page does not load: %s',
+    async (name) => {
+      FakeContext.loads = async () => {
+        throw new DOMException('Failed to load worklet module script', name);
+      };
+      const page = open();
+      await page.start();
+
+      expect(getUserMedia).toHaveBeenCalledTimes(1);
+      expect(page.now().problem).toBe(
+        'momus could not open the microphone. You can type your answer.',
+      );
+      expect(track.stop).toHaveBeenCalled();
+      expect(requestToken).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([
     ['is ended', (page: ReturnType<typeof open>) => page.now().finish()],

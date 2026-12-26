@@ -13,6 +13,7 @@ import {
   startGazeTally,
 } from '../../shared/gaze/summarise';
 import { type ConsentRecord, readConsent } from '../session/consent';
+import { type DeviceProblem, nameProblem } from '../session/deviceProblem';
 import { type FaceReader, loadFaceReader } from './faceLandmarker';
 
 /** Ten readings a second. */
@@ -26,7 +27,7 @@ export const LEFT_AFTER_MS = 10_000;
 
 /** What the camera is doing, or why it is off although it was asked for. */
 export type CameraState = 'off' | 'opening' | 'loading' | 'on' | CameraProblem;
-export type CameraProblem = 'refused' | 'missing' | 'busy' | 'stopped' | 'failed' | 'left';
+export type CameraProblem = DeviceProblem | 'stopped' | 'left';
 
 /** What the preview needs to know. */
 export interface CameraView {
@@ -65,6 +66,13 @@ export interface CameraUse {
  */
 let keptLook: { readonly consent: ConsentRecord; readonly direction: Direction } | null = null;
 
+/**
+ * The consent under which the browser refused the camera. Until the person asks for it again it is not
+ * opened, because many browsers would put their question over an answer that has just begun. Each
+ * screen has a camera of its own, so this is kept for all of them.
+ */
+let refusedUnder: ConsentRecord | null = null;
+
 /** Reads the three-second look. One taken before consent was asked again is forgotten. */
 function readLook(): Direction | null {
   if (keptLook?.consent !== readConsent()) {
@@ -80,7 +88,8 @@ const OFF: CameraView = { state: 'off', hasFace: true, look: 'todo', isAnswering
  *
  * The camera goes off when an answer ends, when it is no longer wanted, when the tab is closed or left
  * out of sight, when the screen that uses this is left, and when consent is withdrawn. After an answer
- * it comes back on for the next one, or when `isWanted` has been false in between.
+ * it comes back on for the next one, or when `isWanted` has been false in between, unless the browser
+ * has refused it: then it waits for `tryAgain`.
  *
  * @param use - What the camera is wanted for.
  * @returns The camera, to give to the preview. Without a preview nothing can be read.
@@ -228,10 +237,13 @@ function createCamera(
       });
     } catch (error) {
       if (!isStale()) {
-        close(nameProblem(error));
+        const problem = nameProblem(error);
+        refusedUnder = problem === 'refused' ? readConsent() : null;
+        close(problem);
       }
       return;
     }
+    refusedUnder = null;
     if (isStale() || !readConsent().camera) {
       for (const track of opened.getTracks()) {
         track.stop();
@@ -350,29 +362,12 @@ function createCamera(
       if (!isWanted) {
         close('off');
       } else if (isAsked && !stream && view.state !== 'opening') {
-        void open();
+        if (refusedUnder === readConsent()) {
+          close('refused');
+        } else {
+          void open();
+        }
       }
     },
   };
-}
-
-/**
- * Tells why a browser did not open the camera.
- *
- * @param error - What it threw.
- */
-function nameProblem(error: unknown): CameraProblem {
-  switch (error instanceof Error ? error.name : '') {
-    case 'NotAllowedError':
-    case 'SecurityError':
-      return 'refused';
-    case 'NotFoundError':
-    case 'OverconstrainedError':
-      return 'missing';
-    case 'NotReadableError':
-    case 'AbortError':
-      return 'busy';
-    default:
-      return 'failed';
-  }
 }

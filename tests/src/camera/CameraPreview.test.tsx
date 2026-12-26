@@ -68,7 +68,7 @@ describe('CameraPreview', () => {
     const camera = makeCamera();
     render(<CameraPreview camera={camera} />);
     expect(screen.getByRole('status').textContent).toBe(
-      'Look into the camera for three seconds before the first question. Your answers are compared with that look.',
+      'Look into the camera for three seconds before you answer. Your answers are compared with that look.',
     );
     fireEvent.click(screen.getByRole('button', { name: 'Start the three seconds' }));
     expect(camera.startLook).toHaveBeenCalledOnce();

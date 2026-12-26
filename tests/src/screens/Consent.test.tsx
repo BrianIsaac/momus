@@ -1,14 +1,29 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import crons from '../../../convex/crons';
 import { SESSION_LIFETIME_MS } from '../../../shared/interview/types';
+import { App } from '../../../src/App';
 import { Consent } from '../../../src/screens/Consent';
+import { PATIENCE_MS } from '../../../src/session/ConnectionLine';
 import { agreeTo, readConsent, withdrawConsent } from '../../../src/session/consent';
+
+/** The connection to the backend. Nothing asked of it ever ends. */
+const backend = vi.hoisted(() => ({ isConnected: true }));
+
+vi.mock('convex/react', () => ({
+  useQuery: () => undefined,
+  useMutation: () => () => new Promise(() => {}),
+  useAction: () => () => new Promise(() => {}),
+  useConvexConnectionState: () => ({ isWebSocketConnected: backend.isConnected }),
+}));
 
 const NOTHING = { microphone: false, camera: false };
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  sessionStorage.clear();
+  backend.isConnected = true;
   withdrawConsent();
 });
 
@@ -214,6 +229,52 @@ describe.each<[string, ('microphone' | 'camera')[], string[]]>([
 
     expect(drawn.agree).toHaveProperty('disabled', true);
     expect(readScreen()).toEqual(onceAsked);
+  });
+});
+
+/** The one sentence it adds while "Agree and continue" waits for a connection, approved by itself. */
+const NO_CONNECTION =
+  'momus has no connection at the moment. It keeps trying, so leave this tab open.';
+
+describe('all that the consent screen says when there is no connection', () => {
+  /** Lets time pass, long enough for the page to look at the connection. */
+  const wait = () => act(() => vi.advanceTimersByTimeAsync(PATIENCE_MS));
+
+  /**
+   * Opens the screen as the page does, ticks the microphone and lets time pass.
+   *
+   * @returns The button that agrees.
+   */
+  const open = async (): Promise<HTMLElement> => {
+    vi.useFakeTimers();
+    render(<App problem={null} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start with my job post' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Microphone' }));
+    await wait();
+    return screen.getByRole('button', { name: 'Agree and continue' });
+  };
+
+  it('is one sentence more at its end, while "Agree and continue" can do nothing', async () => {
+    backend.isConnected = false;
+    const agree = await open();
+    expect(agree).toHaveProperty('disabled', false);
+    expect(readScreen()).toEqual(OPENING);
+
+    fireEvent.click(agree);
+    await wait();
+
+    expect(agree).toHaveProperty('disabled', true);
+    expect(readScreen()).toEqual([...OPENING, NO_CONNECTION]);
+    expect(screen.getByRole('status').textContent).toBe(NO_CONNECTION);
+  });
+
+  it('is nothing more while there is one, however long the session takes to start', async () => {
+    const agree = await open();
+    fireEvent.click(agree);
+    await wait();
+
+    expect(agree).toHaveProperty('disabled', true);
+    expect(readScreen()).toEqual(OPENING);
   });
 });
 

@@ -1,4 +1,4 @@
-import { type ReactElement, useEffect, useRef, useState } from 'react';
+import { type ReactElement, type ReactNode, useEffect, useRef, useState } from 'react';
 import { agreeTo, withdrawConsent } from '../session/consent';
 import './Consent.css';
 
@@ -13,15 +13,19 @@ import './Consent.css';
  *   record is written before.
  * @param props.onRefuse - Called when the person refuses. It works even while the backend does not
  *   reply.
+ * @param props.connection - Says that there is no connection, while the session waits for one. Nothing
+ *   else may be said here, because the words of this screen are approved one by one.
  */
 export function Consent({
   busy,
   onAgree,
   onRefuse,
+  connection,
 }: {
   busy: boolean;
   onAgree: () => void;
   onRefuse: () => void;
+  connection?: ReactNode;
 }): ReactElement {
   const [microphone, setMicrophone] = useState(false);
   const [camera, setCamera] = useState(false);
@@ -153,6 +157,7 @@ export function Consent({
           See the sample instead
         </button>
       </div>
+      {connection}
     </main>
   );
 }

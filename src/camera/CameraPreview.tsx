@@ -15,7 +15,7 @@ const PROBLEMS: Readonly<Record<CameraProblem, string>> = {
 
 /**
  * The person's own picture while the camera is on, and what the camera needs from them: the
- * three-second look before the first question. The picture is also where the camera is read from, so
+ * three-second look before an answer. The picture is also where the camera is read from, so
  * nothing is measured unless this is shown.
  *
  * @param props.camera - The camera, from `useCamera`.
@@ -94,5 +94,5 @@ function describeCamera(camera: Camera): string {
   }
   return look === 'done'
     ? 'Done. Take the three seconds again if you or the camera have moved.'
-    : 'Look into the camera for three seconds before the first question. Your answers are compared with that look.';
+    : 'Look into the camera for three seconds before you answer. Your answers are compared with that look.';
 }

@@ -5,6 +5,9 @@ import { App } from './App';
 import { type PageEnv, readConvexUrl } from './config';
 import { WithErrorScreen } from './errors/ErrorScreen';
 
+/** Stands before the setting that is wrong, for a visitor who has nothing to do with settings. */
+const NO_INTERVIEW = 'momus cannot hold an interview at the moment, but the sample works.';
+
 /**
  * Builds the page, with a client for the backend when its address is usable.
  *
@@ -17,7 +20,8 @@ function buildPage(env: PageEnv): ReactElement {
   try {
     url = readConvexUrl(env);
   } catch (error) {
-    return <App problem={error instanceof Error ? error.message : String(error)} />;
+    const why = error instanceof Error ? error.message : String(error);
+    return <App problem={`${NO_INTERVIEW} ${why}`} />;
   }
   return (
     <ConvexProvider client={new ConvexReactClient(url)}>
