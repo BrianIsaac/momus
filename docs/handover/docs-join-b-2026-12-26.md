@@ -1,6 +1,6 @@
 # Handover: the joined deploy guide and build log, second pass (26 December 2026)
 
-Status: the full test run is still to come. This branch carries `docs-join-2026-12-26.md` at `5e7cd59`, which holds `main` at `10cc590`. This pass
+Status: complete. This branch carries `docs-join-2026-12-26.md` at `5e7cd59`, which holds `main` at `10cc590`. This pass
 changes two limits in one test file and adds this handover. `docs-join-2026-12-26.md` is not edited: three of its sentences
 are corrected below. Nothing is deployed, no account was used, no remote was added, nothing was pushed, no provider was
 called and no key was read.
@@ -90,7 +90,7 @@ The limits were tried with waits put into "undoes a change that is no merge with
 | `pnpm lint` | 0 |
 | `pnpm format:check` | 0 |
 | `pnpm test`, first run (110 files, 4,976 passed, 2 failed): see below | 1 |
-| `pnpm test`, second run | to come |
+| `pnpm test`, second run, nothing changed between (110 files, 4,978 passed) | 0 |
 | `tests/harness/deployCheck.test.ts` alone, three times before the change (131 passed each time) | 0, 0, 0 |
 | The same, three times after it (131 passed each time) | 0, 0, 0 |
 | The search of `log-6-2026-12-26.md` for what the public rule forbids, on this pass's added lines and commit messages | 1 from `grep`: nothing found |
