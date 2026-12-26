@@ -83,7 +83,8 @@
       range.selectNodeContents(text);
       for (const line of range.getClientRects()) {
         // A line of text begins above its letters, and ends a little below their tails.
-        const letters = { top: line.top + 4, bottom: line.bottom - 1, width: line.width };
+        const above = line.height * 0.18;
+        const letters = { top: line.top + above, bottom: line.bottom - 1, width: line.width };
         keep(text.data.trim().slice(0, 40), text.parentElement, letters);
       }
     }
