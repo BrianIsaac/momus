@@ -3,8 +3,8 @@
 - **Link to the video:** none yet. Nothing has been recorded. The link goes on this line once the video is
   on YouTube, as Unlisted, and has been opened signed out.
 - **Length:** 2 minutes 57 seconds. The limit is three minutes.
-- **Who speaks:** the presenter answers the question out loud, in a mock interview, with the camera on. One
-  made voice reads the voice-over from this script.
+- **Who speaks:** the presenter answers the question out loud, in a mock interview, with the camera on, and
+  reads the voice-over from this script.
 - **Spoken:** 350 words, counted at 140 words a minute: 2 minutes 30 seconds of speaking. That includes
   the 19 words of the answer that beat 1 plays before beat 4 does. The app's own voice also reads one
   question, for which six seconds are kept.
@@ -274,8 +274,8 @@ Seed order page, last spring. I was the only developer. Two members tested it fo
 
 ## For whoever records it
 
-The presenter records one thing: the mock interview of beats 3, 4 and 5, with the camera on. Beat 1 is cut
-from it. The made voice is laid over the pictures afterwards.
+The presenter records two things: the mock interview of beats 3, 4 and 5, with the camera on, and the
+voice-over. Beat 1 is cut from the interview. The voice-over is laid over the pictures afterwards.
 
 **What each beat needs.**
 
@@ -359,13 +359,16 @@ in to nothing, see that it plays, and then write it in the first entry of this f
 
 ## If a made voice answers instead
 
-This is the fallback. Only this changes:
+This is the fallback. The mock cut, which the presenter watches before recording anything, is made this way.
+Only this changes:
 
 - **The captions of beats 1 and 4** end "The answer is made up, and a made voice reads it."
 - **The pace.** The voice gives the answer at 150 words a minute or less, with the stop in it. At 167 and at 200
   words a minute no nudge comes.
 - **The camera is off.** The row `The camera is on. Your picture stays on this device.` goes from beats 1 and 4,
   and the rows `Body language` and `Faced the camera for` go from beat 5. The tick for the camera in step 1,
-  step 4 and the part on the camera above go too. The last sentence of beat 5 becomes "Then come counts: pace,
-  pauses, and words such as maybe." That leaves 344 words.
+  steps 4 and 5 and the part on the camera above go too: the voice reads the question as soon as the interview
+  is started. No camera is needed, and the made voice stands in for the microphone. At the top, the made voice
+  gives the answer too. The last sentence of beat 5 becomes "Then come counts: pace, pauses, and words such as
+  maybe." That leaves 344 words.
 - **Not proven:** nobody has fed a made voice to a headless browser as its microphone.
