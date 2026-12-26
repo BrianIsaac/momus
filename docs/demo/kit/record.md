@@ -145,9 +145,9 @@ pixels high on the screen: a zoom of 250% for the page, and as large a type in t
 
 **Beat 2 is not filmed at the live address the way the mock's was.** The mock's recorder reaches only a local build,
 and draws the page there 864 points wide. At the live address, record the screen as for the interview, at 250%. The mark
-`start` is when the page appears, and 20 seconds are shown from there. The nudge comes about six seconds after `start`.
-Before that, four seconds after it, scroll until `prepared example` is at the top of the window. The label and the nudge
-are then in sight together. Do not scroll again before the nudge has gone, and then only to bring the two buttons into
+`start` is when the page appears, and 20 seconds are shown from there. About four seconds after `start`, scroll until
+`prepared example` is at the top of the window. The nudge comes two seconds later, and the label and the nudge are then
+in sight together. Do not scroll again before the nudge has gone, and then only to bring the two buttons into
 sight, with the words of the answer out of it. The smallest type of this shot is then 32 pixels in the video.
 
 The script's last caption still says "the live address, once there is one." Write the address there before the
