@@ -216,7 +216,7 @@ describe('useSession', () => {
 
   it('does not ask again once the person has left, even if they agree anew elsewhere', async () => {
     let fail: (why: Error) => void = () => {};
-    start.mockReturnValue(
+    start.mockReturnValueOnce(
       new Promise((_resolve, reject) => {
         fail = reject;
       }),
