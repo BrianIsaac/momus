@@ -7,12 +7,13 @@ import { NudgeEngine } from '../../../shared/nudge/engine';
 import { ruleFor } from '../../../shared/nudge/rules';
 import { SAMPLE_ANSWER } from '../../../shared/sample/answer';
 import { App } from '../../../src/App';
+import { BodyLanguage } from '../../../src/review/BodyLanguage';
 import { Consent } from '../../../src/screens/Consent';
 import { Landing } from '../../../src/screens/Landing';
 import fixture from '../../fixtures/nudges/06-stalls-before-the-result.json';
 
 const SENTENCE =
-  'Practise the interview out loud. momus tells you what is missing while you are still talking.';
+  'Practise the interview out loud. momus tells you what is missing as you talk, and can see if you face the camera.';
 
 const LANDING_SHEET = 'src/screens/Landing.css';
 
@@ -189,6 +190,68 @@ describe('the landing page', () => {
     expect(text).not.toMatch(/confiden|avatar|video|rating|personality|get the job|hired/i);
     expect(text.match(/scor\w*/gi)).toEqual(['Score']);
     expect(text).toContain('There is no sign-up.');
+  });
+});
+
+describe('what is said of the camera', () => {
+  /**
+   * Reads the words under a step of "What happens".
+   *
+   * @param heading - The heading of the step.
+   */
+  function readStep(heading: string): string {
+    const step = within(findSection('What happens')).getByRole('heading', {
+      level: 3,
+      name: heading,
+    });
+    return flatten(step.nextElementSibling?.textContent ?? '');
+  }
+
+  it('stands in the main heading, and in the two steps in which the camera has a part', () => {
+    show();
+
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(
+      /, and can see if you face the camera\.$/,
+    );
+    expect(readStep('Answer out loud')).toBe(
+      'When you stall and something is missing, a short line on the screen can tell you what. If ' +
+        'you turn your camera on, momus also counts how much you face it.',
+    );
+    expect(readStep('Read what to change')).toBe(
+      'After each answer you see what worked, what was missing, and a better answer made from what ' +
+        'you said and noted. If your camera was on, you can also read about your body language: how ' +
+        'much you faced the camera, and how often you looked away for more than three seconds.',
+    );
+    expect(readStep('Give momus a job post')).not.toMatch(/camera/);
+  });
+
+  // The sentences above rest on these. When a review says less of the camera, they have to as well.
+  it('is what a review says of it, under the heading that the page names', () => {
+    render(
+      <BodyLanguage
+        counted={{ facedCameraPercent: 60, lookedAwayTimes: 4, outOfPicturePercent: 10 }}
+      />,
+    );
+    const review = within(screen.getByRole('region', { name: 'Body language' }));
+
+    expect(review.getByText('Faced the camera for 60% of this answer')).toBeDefined();
+    expect(review.getByText('Looked away for more than three seconds, 4 times')).toBeDefined();
+  });
+
+  it('leaves the camera up to the person, as the consent screen does', () => {
+    render(<Consent busy={false} onAgree={() => {}} onRefuse={() => {}} />);
+    const camera = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Camera' });
+
+    expect(camera.checked).toBe(false);
+    expect(screen.getByText('Up to you. The interview works without it.')).toBeDefined();
+  });
+
+  it('claims to read nothing of the person from it', () => {
+    show();
+
+    expect(flatten(document.body.textContent)).not.toMatch(
+      /emotion|mood|nerv|calm|honest|truthful|expression|attent|engag|smil|judg|eye contact/i,
+    );
   });
 });
 
