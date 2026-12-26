@@ -46,8 +46,8 @@ export function Landing({
   return (
     <main className="page landing">
       <h1>
-        Practise the interview out loud. momus tells you what is missing while you talk, and can see
-        how much you face the camera.
+        Practise the interview out loud. momus tells you what is missing as you talk, and can see if
+        you face the camera.
       </h1>
       <Example />
       <div className="actions">

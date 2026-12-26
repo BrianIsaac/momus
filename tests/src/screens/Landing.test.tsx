@@ -13,7 +13,7 @@ import { Landing } from '../../../src/screens/Landing';
 import fixture from '../../fixtures/nudges/06-stalls-before-the-result.json';
 
 const SENTENCE =
-  'Practise the interview out loud. momus tells you what is missing while you talk, and can see how much you face the camera.';
+  'Practise the interview out loud. momus tells you what is missing as you talk, and can see if you face the camera.';
 
 const LANDING_SHEET = 'src/screens/Landing.css';
 
@@ -211,7 +211,7 @@ describe('what is said of the camera', () => {
     show();
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(
-      /, and can see how much you face the camera\.$/,
+      /, and can see if you face the camera\.$/,
     );
     expect(readStep('Answer out loud')).toBe(
       'When you stall and something is missing, a short line on the screen can tell you what. If ' +

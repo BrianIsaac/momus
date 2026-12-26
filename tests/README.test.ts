@@ -16,7 +16,7 @@ it('begins with the one sentence', () => {
   expect(README.split('\n').slice(0, 3)).toEqual([
     '# momus',
     '',
-    'Practise the interview out loud. momus tells you what is missing while you talk, and can see how much you face the camera.',
+    'Practise the interview out loud. momus tells you what is missing as you talk, and can see if you face the camera.',
   ]);
 });
 

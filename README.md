@@ -1,6 +1,6 @@
 # momus
 
-Practise the interview out loud. momus tells you what is missing while you talk, and can see how much you face the camera.
+Practise the interview out loud. momus tells you what is missing as you talk, and can see if you face the camera.
 
 momus is a spoken mock interview for a real job post. It writes the questions from the post. While
 you answer, it can show one short line when something is missing, such as "You have not said the
