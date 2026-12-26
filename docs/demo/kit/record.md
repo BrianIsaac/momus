@@ -116,7 +116,8 @@ below.
 6. After the three seconds, set the zoom to 300%: the review has smaller type than the rest. Wait until the review is
    written, and go to its top. That is the moment of the mark `review`. Stay there for five seconds. Then go down it
    slowly, over 25 seconds: the comments, the better answer, the gap, `Delivery`, `Body language`. The video shows
-   these 30 seconds as they are.
+   these 30 seconds as they are. If the zoom or the scrolling goes wrong here, go back to the top and do the 30 seconds
+   again in the same recording: the mark `review` is then the later moment.
 
 Write down when things happen in the recording, one to a line, in a text file, here called MARKS:
 
