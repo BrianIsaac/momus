@@ -90,7 +90,7 @@ The limits were tried with waits put into "undoes a change that is no merge with
 | `pnpm lint` | 0 |
 | `pnpm format:check` | 0 |
 | `pnpm test`, first run (110 files, 4,976 passed, 2 failed): see below | 1 |
-| `pnpm test`, second run, nothing changed between (110 files, 4,978 passed) | 0 |
+| `pnpm test`, second run, no code changed between (110 files, 4,978 passed) | 0 |
 | `tests/harness/deployCheck.test.ts` alone, three times before the change (131 passed each time) | 0, 0, 0 |
 | The same, three times after it (131 passed each time) | 0, 0, 0 |
 | The search of `log-6-2026-12-26.md` for what the public rule forbids, on this pass's added lines and commit messages | 1 from `grep`: nothing found |
@@ -149,7 +149,8 @@ Notes 4, 5 and 6 of the reading of the first pass, in the reader's words:
 ## For the landing
 
 - Two files: `tests/harness/deployCheck.test.ts` and this handover. `git diff --stat 5e7cd59 HEAD` names no other.
-- The branch holds `main` at `10cc590`.
+- The branch holds `main` at `10cc590`. `main` has since moved to `1d0fd39`, the first page's second pass, which is not merged
+  here. `git merge-tree --write-tree` of the two exits 0; no test was run on them together.
 - It lands in the place of the first pass at `5e7cd59` and of both branches which that carries, the guide's at `bc3d88b` and
   the log's at `df6991c`. None of them lands alone.
 - **A landing check can still go red on a busy disk with nothing wrong**, in the two cases of `tests/vite.config.test.ts` named
