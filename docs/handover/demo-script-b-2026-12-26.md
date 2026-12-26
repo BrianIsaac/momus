@@ -49,13 +49,14 @@ to "before you answer". The script quoted neither, and it still quotes neither.
 
 | Command | Exit code |
 |---|---|
-| `pnpm install --frozen-lockfile --offline` | {install} |
-| `pnpm typecheck` | {typecheck} |
-| `pnpm lint` | {lint} |
-| `pnpm format:check` | {format} |
-| `pnpm test` | {test} |
+| `pnpm install --frozen-lockfile --offline` | 0 |
+| `pnpm typecheck` | 0 |
+| `pnpm lint` | 0 |
+| `pnpm format:check` | 0 |
+| `pnpm test` | 0 (109 files, 4,847 tests) |
 
-{ran}
+The type check and the suite ran at `aa97a53`. After that only this handover changed, with these exit codes, and the
+linter and the format check were run again on the final text.
 
 ## For his card
 
