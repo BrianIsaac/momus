@@ -117,13 +117,13 @@ To take it, change the two strings in `src/screens/Landing.tsx`, the first line 
 
 ## For his card
 
-The first page now says in its main heading that momus can also see if you face the camera. Steps 2 and 3 say what it counts when the camera is on: how much you faced it, and how often you looked away for more than three seconds. The look of the page is unchanged, and it still promises no score and no guess at feelings.
+The first page now says in its main heading that momus can also see if you face the camera. Steps 2 and 3 say what it counts when the camera is on and you have taken the three-second look: how much you faced it, how often you looked away for more than three seconds, and, in the review, how long you were out of the picture. The look of the page is unchanged, and it still promises no score and no guess at feelings.
 
 ## Calls
 
 1. **The text beside a shared link still names only the voice.** Recommended: at the landing, put the new heading into the two descriptions in `index.html` (lines 8 and 14) and into `SENTENCE` in `tests/index.test.ts`. They are not among this work's files, so they were left. The old sentence is true, but it would stand beside a picture that shows the new heading. The other choice: leave it.
 2. **The built heading, "... can see if you face the camera", over the second version, "... can see if you look away".** Recommended, because it names the camera and the face, which is the news. The other choice sounds sharper, but does not say what is watching until step 2.
-3. **The example stays as it is and shows the voice alone.** Its own words are still true: it is called a made-up answer, and the card shows a nudge. It is a little lopsided now, because the heading speaks of two things and the example shows one. Recommended: leave it, because the camera says nothing during an answer (C10), so there is nothing true to show there. The other choice: a camera part in the example, which would be a new thing on the page.
+3. **The example stays as it is and shows the voice alone.** Its own words are still true: it is called a made-up answer, and the card shows a nudge. It is a little lopsided now, because the heading speaks of two things and the example shows one. Recommended: leave it, because the camera says nothing during an answer about where you look (C10), so there is nothing true to show there. The other choice: a camera part in the example, which would be a new thing on the page.
 
 ## Not proven
 
