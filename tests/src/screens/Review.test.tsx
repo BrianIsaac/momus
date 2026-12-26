@@ -186,6 +186,7 @@ describe('the review', () => {
 
     expect(screen.getByRole('status').textContent).toBe(sentence);
     expect(screen.getByRole('button', { name: 'Next question' })).toHaveProperty('disabled', false);
+    expect(listCalls()).toEqual(['feedback:write']);
   });
 
   it('is asked for once more when the connection went while it was written', async () => {
@@ -247,8 +248,10 @@ describe('the review', () => {
       cleanup();
 
       // What was pressed waits as well, and App says so for it.
-      keep({ ...ANSWER, feedback: null });
+      backend.calls.mockReturnValue(new Promise(() => {}));
+      keep(ANSWER);
       await show({ busy: true });
+      expect(document.body.textContent).toContain(WAITING);
       await act(() => vi.advanceTimersByTimeAsync(PATIENCE_MS));
       expect(document.body.textContent).not.toContain(NO_CONNECTION);
     } finally {
