@@ -1,14 +1,24 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import crons from '../../../convex/crons';
 import { SESSION_LIFETIME_MS } from '../../../shared/interview/types';
 import { Consent } from '../../../src/screens/Consent';
+import { PATIENCE_MS } from '../../../src/session/ConnectionLine';
 import { agreeTo, readConsent, withdrawConsent } from '../../../src/session/consent';
+
+/** The connection to the backend, which is all that the screen knows of it. */
+const backend = vi.hoisted(() => ({ isConnected: true }));
+
+vi.mock('convex/react', () => ({
+  useConvexConnectionState: () => ({ isWebSocketConnected: backend.isConnected }),
+}));
 
 const NOTHING = { microphone: false, camera: false };
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  backend.isConnected = true;
   withdrawConsent();
 });
 
@@ -214,6 +224,45 @@ describe.each<[string, ('microphone' | 'camera')[], string[]]>([
 
     expect(drawn.agree).toHaveProperty('disabled', true);
     expect(readScreen()).toEqual(onceAsked);
+  });
+});
+
+/** The one sentence it adds while "Agree and continue" waits for a connection, approved by itself. */
+const NO_CONNECTION =
+  'momus has no connection at the moment. It keeps trying, so leave this tab open.';
+
+describe('all that the consent screen says when there is no connection', () => {
+  /** Lets time pass, long enough for the screen to look at the connection. */
+  const wait = () => act(() => vi.advanceTimersByTimeAsync(PATIENCE_MS));
+
+  it('is one sentence more at its end, while "Agree and continue" can do nothing', async () => {
+    vi.useFakeTimers();
+    backend.isConnected = false;
+    const { microphone, agree, start } = draw();
+    fireEvent.click(microphone);
+    await wait();
+    expect(agree).toHaveProperty('disabled', false);
+    expect(readScreen()).toEqual(OPENING);
+
+    fireEvent.click(agree);
+    start();
+    await wait();
+
+    expect(agree).toHaveProperty('disabled', true);
+    expect(readScreen()).toEqual([...OPENING, NO_CONNECTION]);
+    expect(screen.getByRole('status').textContent).toBe(NO_CONNECTION);
+  });
+
+  it('is nothing more once there is one, however long the session takes to start', async () => {
+    vi.useFakeTimers();
+    const { microphone, agree, start } = draw();
+    fireEvent.click(microphone);
+    fireEvent.click(agree);
+    start();
+    await wait();
+
+    expect(agree).toHaveProperty('disabled', true);
+    expect(readScreen()).toEqual(OPENING);
   });
 });
 

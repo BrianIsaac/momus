@@ -65,7 +65,7 @@ function SessionScreens({
         <div role="alert">
           {session.failure !== null && <p className="notice">{session.failure}</p>}
         </div>
-        {/* The words of the consent screen are approved one by one, so none is added below it. */}
+        {/* The consent screen says it itself, among its own words. */}
         {status.name !== 'none' && <ConnectionLine isWaiting={session.busy} />}
       </div>
     </>

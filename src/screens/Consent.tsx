@@ -1,4 +1,5 @@
 import { type ReactElement, useEffect, useRef, useState } from 'react';
+import { ConnectionLine } from '../session/ConnectionLine';
 import { agreeTo, withdrawConsent } from '../session/consent';
 import './Consent.css';
 
@@ -6,7 +7,8 @@ import './Consent.css';
  * The consent screen. It says where the voice, the words and the picture go, and asks for the
  * microphone and the camera separately. Nothing is recorded or sent before it is agreed to.
  *
- * It calls no backend: what happens next is up to whoever shows it.
+ * It calls no backend: what happens next is up to whoever shows it. While that takes long, it says when
+ * there is no connection.
  *
  * @param props.busy - True while the session is being started.
  * @param props.onAgree - Called when the person agrees and has allowed the microphone. The consent
@@ -153,6 +155,7 @@ export function Consent({
           See the sample instead
         </button>
       </div>
+      <ConnectionLine isWaiting={busy} />
     </main>
   );
 }

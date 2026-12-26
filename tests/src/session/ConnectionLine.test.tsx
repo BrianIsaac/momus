@@ -92,7 +92,7 @@ describe('the page without a connection', () => {
     expect(document.body.textContent).toContain(NO_CONNECTION);
   });
 
-  it('adds no sentence to the consent screen, whose words are approved one by one', async () => {
+  it('says it once on the consent screen, and adds nothing else to its words', async () => {
     render(<App problem={null} />);
     await press('Start with my job post');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Microphone' }));
@@ -105,6 +105,6 @@ describe('the page without a connection', () => {
     );
     await pass(10 * PATIENCE_MS);
 
-    expect(document.body.textContent).toBe(before);
+    expect(document.body.textContent).toBe(`${before}${NO_CONNECTION}`);
   });
 });
