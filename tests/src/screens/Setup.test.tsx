@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import type { FunctionReference } from 'convex/server';
+import { type FunctionReference, getFunctionName } from 'convex/server';
 import { convexTest, type TestConvex } from 'convex-test';
 import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,8 +17,8 @@ import { leftOf } from '../../fixtures/jobPosts/offSubject';
 const fake = vi.hoisted(() => ({
   backend: undefined as unknown,
   asked: [] as string[],
-  /** While there is no connection, no query is answered. */
-  isDown: false,
+  /** The queries that are not answered: all of them without a connection, or one by its name. */
+  silent: '' as '' | 'all' | 'sessions:get',
   /** Whether `pass` is what lets time go on, and draws the page again after what happens in it. */
   isClocked: false,
   /** How many queries are being answered. */
@@ -41,32 +41,39 @@ vi.mock('convex/react', () => {
     useAction: (of: never) => call('action', of),
     useMutation: (of: never) => call('mutation', of),
     useQuery: (query: FunctionReference<'query'>, args: Record<string, unknown> | 'skip') => {
-      const [reply, setReply] = useState<unknown>();
+      const [last, setLast] = useState<{ key: string; reply: unknown }>();
       const key = JSON.stringify(args);
       const latest = useRef(query);
       useEffect(() => {
         if (key === '"skip"') {
-          setReply(undefined);
           return;
         }
         const ask = async () => {
-          if (fake.isDown) {
+          if (fake.silent === 'all' || fake.silent === getFunctionName(latest.current)) {
             return;
           }
           fake.running += 1;
           try {
-            const value = await backend().query(latest.current, JSON.parse(key));
-            await update(async () => setReply(value));
+            const reply = await backend().query(latest.current, JSON.parse(key));
+            await update(async () => {
+              // Once a query is dropped, its reply comes to nobody.
+              if (fake.followers.has(ask)) {
+                setLast({ key, reply });
+              }
+            });
           } finally {
             fake.running -= 1;
           }
         };
         fake.followers.add(ask);
         void ask();
-        return () => void fake.followers.delete(ask);
+        return () => {
+          fake.followers.delete(ask);
+          setLast(undefined);
+        };
         // A reference to a function is a new object each time it is read, so it is no sign of a change.
       }, [key]);
-      return reply;
+      return last?.key === key ? last.reply : undefined;
     },
   };
 });
@@ -257,7 +264,7 @@ beforeEach(() => {
   sessionStorage.clear();
   fake.followers.clear();
   fake.asked = [];
-  fake.isDown = false;
+  fake.silent = '';
   fake.isClocked = false;
   fake.running = 0;
   fake.backend = convexTest(schema, modules);
@@ -754,13 +761,32 @@ describe('questions whose request was cut off', () => {
   it('are waited for without an end while there is no connection to ask', async () => {
     await openFilled();
     await submitAndCut('nothing');
-    fake.isDown = true;
+    fake.silent = 'all';
     await pass(10 * LONGEST_WRITING_MS);
     expectWaiting();
 
-    fake.isDown = false;
+    fake.silent = '';
 
     await settle(() => expect(screen.getByRole('alert').textContent).toBe(FAILED));
+  });
+
+  it('are shown when they were written while there was no connection, and never said to have failed', async () => {
+    await openFilled();
+    fake.silent = 'all';
+    await submitAndCut('backend');
+    await settle(() => expect(send).toHaveBeenCalledTimes(1));
+    await pass(10 * LONGEST_WRITING_MS);
+    expectWaiting();
+
+    // The backend says that it has them, a moment before it says that the session is ready.
+    fake.silent = 'sessions:get';
+    await pass();
+    expectWaiting();
+    fake.silent = '';
+
+    await settle(() => expect(screen.getByText('Your questions are ready.')).toBeDefined());
+    expect(screen.queryByText('busy')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toBe('');
   });
 
   it('are waited for by nobody once the session is gone', async () => {

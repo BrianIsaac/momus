@@ -351,7 +351,8 @@ function useLateQuestions(secret: string): () => Promise<boolean> {
   const [waiting, setWaiting] = useState<{ end(isWritten: boolean): void } | null>(null);
   const [isOver, setIsOver] = useState(false);
   const isHere = useRef(true);
-  // Nobody else follows the questions yet, so this is what the backend has now and nothing older.
+  // Nobody else follows the questions yet, so this is what the backend has now and nothing older. When
+  // there are some, the session is ready as well, and the form goes.
   const isMissing = useQuery(api.questions.list, isOver ? { secret } : 'skip')?.length === 0;
 
   useEffect(() => {
@@ -375,7 +376,6 @@ function useLateQuestions(secret: string): () => Promise<boolean> {
   useEffect(() => {
     if (isMissing) {
       waiting?.end(false);
-      setWaiting(null);
       setIsOver(false);
     }
   }, [isMissing, waiting]);
