@@ -1,0 +1,49 @@
+[project]
+name = "momus-video-kit"
+version = "0.1.0"
+description = "Cuts momus's demo video from its script: a made voice or the presenter's own, screens from a browser, captions timed from the words heard."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "faster-whisper==1.2.1",
+    "httpx==0.28.1",
+    "numpy==2.5.4",
+    "pillow==12.3.0",
+    "playwright==1.63.0",
+]
+
+[dependency-groups]
+dev = ["pyright==1.1.414", "pytest==9.1.1", "ruff==0.16.10"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "PTH", "RUF", "D", "ANN", "S", "PL"]
+ignore = [
+    "PLR2004", # sizes and counts are compared as they stand
+    "S603",    # subprocess without a shell: arguments are built here
+    "S607",    # ffmpeg, node and pnpm are found on the path
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.ruff.lint.pylint]
+max-args = 8
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.pyright]
+include = ["film", "tests"]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = ["-p", "no:cacheprovider"]
