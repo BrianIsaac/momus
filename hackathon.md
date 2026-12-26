@@ -166,4 +166,5 @@ microphone. Convex features: realtime queries, mutations, actions.
 The consent screen now says who may use momus. Right under its heading, before it says where the
 voice, the words and the picture go, stands "You need to be 18 or over." (`src/screens/Consent.tsx`).
 Nothing checks a person's age, and the screen does not ask for it. The tests hold the sentence, its
-place and that nothing on the screen asks for an age (`tests/src/screens/Consent.test.tsx`).
+place, and that the only things to fill in or press on the screen are the boxes for the microphone
+and the camera and its two buttons (`tests/src/screens/Consent.test.tsx`).
