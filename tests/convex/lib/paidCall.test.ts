@@ -83,6 +83,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** What a person reads when no cap is set. */
+const NO_CAP =
+  'momus cannot use its paid services, because the most it may spend in a day has not been set.';
+
 describe('paidCall', () => {
   it('holds the worst case, calls, and settles at the true cost', async () => {
     const { backend, answer } = await openBackend();
@@ -120,7 +124,7 @@ describe('paidCall', () => {
 
     await expect(
       backend.action((ctx) => paidCall(ctx, orderFeedback(answer), call)),
-    ).rejects.toThrow('DAILY_SPEND_CAP_CENTS');
+    ).rejects.toThrow(NO_CAP);
 
     expect(call).not.toHaveBeenCalled();
   });
@@ -268,7 +272,7 @@ describe('heldCall', () => {
     const ask = () => backend.action((ctx) => heldCall(ctx, judge, call));
 
     vi.stubEnv('DAILY_SPEND_CAP_CENTS', '');
-    await expect(ask()).rejects.toThrow('DAILY_SPEND_CAP_CENTS');
+    await expect(ask()).rejects.toThrow(NO_CAP);
     vi.stubEnv('DAILY_SPEND_CAP_CENTS', '0.1');
     await expect(ask()).rejects.toThrow('momus has reached what it may spend today.');
     vi.stubEnv('DAILY_SPEND_CAP_CENTS', '1');

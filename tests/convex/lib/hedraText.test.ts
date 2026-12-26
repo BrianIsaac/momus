@@ -11,6 +11,8 @@ import {
 } from '../../../convex/lib/hedraText';
 import { type RedactedText, toRedacted } from '../../../convex/lib/redacted';
 import schema from '../../../convex/schema';
+import { UnreadableFeedback } from '../../../shared/feedback/parse';
+import { UnreadableReply } from '../../../shared/questions/parse';
 import type { Price, Service } from '../../../shared/spend/prices';
 import { hedraBody } from '../../fixtures/jobPosts/load';
 import { modules } from '../modules';
@@ -179,7 +181,12 @@ describe('hedraText', () => {
   });
 
   it.each([
-    ['no cap', 'DAILY_SPEND_CAP_CENTS', '', 'DAILY_SPEND_CAP_CENTS is not set'],
+    [
+      'no cap',
+      'DAILY_SPEND_CAP_CENTS',
+      '',
+      'momus cannot use its paid services, because the most it may spend in a day has not been set.',
+    ],
     ['no room', 'DAILY_SPEND_CAP_CENTS', '0.001', 'momus has reached what it may spend today.'],
     [
       'no key',
@@ -188,7 +195,12 @@ describe('hedraText', () => {
       'HEDRA_API_KEY is not set, so momus cannot ask the text model.',
     ],
     ['no model', 'HEDRA_TEXT_MODEL', ' ', 'HEDRA_TEXT_MODEL is not set, so momus cannot ask'],
-    ['a model without a price', 'HEDRA_TEXT_MODEL', 'b-model', 'hedra_questions has no price'],
+    [
+      'a model without a price',
+      'HEDRA_TEXT_MODEL',
+      'b-model',
+      'momus cannot use one of its services, because it has no price for it.',
+    ],
   ])('makes no call with %s', async (_, name, value, sentence) => {
     vi.stubEnv(name, value);
     const { backend, session } = await openBackend();
@@ -234,6 +246,67 @@ describe('hedraText', () => {
       message: 'Hedra did not reply in time.',
     });
   });
+
+  it('gives what is read out of the text, and the text itself when nothing reads it', async () => {
+    const { backend, session } = await openBackend();
+    const request = requestFor({ service: 'hedra_questions', session });
+
+    await expect(
+      backend.action((ctx) => hedraText(ctx, request, (text) => ({ length: text.length }))),
+    ).resolves.toEqual({ length: 8 });
+    await expect(backend.action((ctx) => hedraText(ctx, request))).resolves.toBe('the text');
+  });
+
+  it.each([
+    ['questions', 'hedra_questions', UnreadableReply],
+    ['feedback', 'hedra_feedback', UnreadableFeedback],
+    ['a judge', 'hedra_judge', UnreadableReply],
+  ] as const)(
+    'fails inside the call, which is settled and reported once, when a reply for %s cannot be used',
+    async (_, service, Unreadable) => {
+      const { backend, session, answer } = await openBackend();
+      const planted = 'Bronagh Example of 14 Acacia Avenue cut the bill';
+      const reports: { body: string; committed: number }[] = [];
+      vi.stubEnv('SENTRY_DSN', 'https://abc123@o1.ingest.example.com/42');
+      send.mockImplementation(async (url, init) => {
+        if (String(url).startsWith('https://api.hedra.com/')) {
+          return new Response(hedraBody(planted));
+        }
+        reports.push({ body: String(init?.body), committed: await readCommitted(backend) });
+        return new Response('{}');
+      });
+      const job: TextJob =
+        service === 'hedra_questions' ? { service, session } : { service, answer };
+      if (service === 'hedra_judge') {
+        await backend.mutation(internal.spend.reserve, {
+          ...textOrder(requestFor(job)),
+          calls: 1,
+        });
+      }
+
+      const failure = await backend
+        .action((ctx) =>
+          hedraText(ctx, requestFor(job), () => {
+            throw new Unreadable();
+          }),
+        )
+        .catch((error) => error);
+
+      expect(failure).toBeInstanceOf(TextFailure);
+      expect(failure).toMatchObject({
+        kind: 'unreadable',
+        status: null,
+        message: new Unreadable().message,
+      });
+      expect(reports).toHaveLength(1);
+      expect(JSON.parse(reports[0]?.body.split('\n')[2] ?? '')).toMatchObject({
+        transaction: service,
+        tags: { code: 'call_unreadable' },
+      });
+      expect(reports[0]?.body).not.toMatch(/Bronagh|Acacia|bill|YOUR_KEY_HERE/);
+      expect(reports[0]?.committed).toBe(900 + 2 * 300);
+    },
+  );
 
   it('takes no text that has not been redacted', () => {
     expectTypeOf<TextRequest['given'][number]>().toEqualTypeOf<RedactedText>();

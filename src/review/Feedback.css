@@ -1,0 +1,40 @@
+.feedback {
+  margin-top: 2rem;
+  overflow-wrap: anywhere;
+}
+
+.feedback h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.feedback ul {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feedback li {
+  padding: 1rem 0;
+  border-top: 1px solid var(--rule);
+}
+
+.feedback p {
+  margin: 0.25rem 0 0;
+}
+
+.feedback .feedback-about {
+  margin-top: 0;
+  font-weight: 600;
+}
+
+.feedback .feedback-quote,
+.feedback .feedback-note {
+  color: var(--muted);
+}
+
+.feedback .feedback-note {
+  margin-top: 1rem;
+}

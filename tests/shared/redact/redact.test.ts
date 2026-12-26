@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_PASSES, redact, settle } from '../../../shared/redact/redact.ts';
 
+/**
+ * Measures how long this process works on something, in milliseconds. A busy machine makes the clock
+ * run on while the process waits for its turn, and that is not counted.
+ *
+ * @param work - What to do.
+ */
+function timeOf(work: () => void): number {
+  const before = process.cpuUsage();
+  work();
+  const { user, system } = process.cpuUsage(before);
+  return (user + system) / 1_000;
+}
+
 /** Sentences with names or contacts in them, and what must be left. Every person is made up. */
 const CAUGHT: readonly (readonly [given: string, left: string])[] = [
   // Names that follow words which announce one.
@@ -93,6 +106,54 @@ const CAUGHT: readonly (readonly [given: string, left: string])[] = [
   ['It is jane(at)example(dot)com.', 'It is [contact].'],
   ['It is jane.smith {at} mail.example.museum today.', 'It is [contact] today.'],
   ['It is jane @ example.com.', 'It is [contact].'],
+  // The same with a mark in the domain that no domain has, or that a program put there.
+  ['It is john.smith@acme\u2011labs.com today.', 'It is [contact] today.'],
+  ['It is kwabena.tan@my_company.co.uk today.', 'It is [contact] today.'],
+  ['It is kwabena.tan@acme\u2013labs.com today.', 'It is [contact] today.'],
+  ['It is kwabena.tan@mail.my_company.museum today.', 'It is [contact] today.'],
+  ['It is kwabena.tan@exq\u0301ample.museum today.', 'It is [contact] today.'],
+  ['It is jo@example.com;kim.app@example.org today.', 'It is [contact];[contact] today.'],
+  ['It is kwabena.tan@mail.ex*am|ple.com today.', 'It is [contact] today.'],
+  ['Reach jo.smith@gmail,com', 'Reach [contact]'],
+  ['See my page @ https://example.org/jo?a=b now.', 'See my page @ [contact] now.'],
+  ['Write to kwabena.tan@acmelabs,com.', 'Write to [contact].'],
+  ['It is kwabena.tan @ gmail,example.com', 'It is [contact]'],
+  ['It is kwabena.tan@acme&co.com,jo@x.org', 'It is [contact],[contact]'],
+  ['It is kwabena.tan@gmail,example.com today.', 'It is [contact] today.'],
+  ['It is kwabena.tan@acme&co.com, or kim@example.org.', 'It is [contact], or [contact].'],
+  ['It is kwabena @ my_company.com today.', 'It is [contact] today.'],
+  ['It is kwabena @ my_company.museum today.', 'It is [contact] today.'],
+  ['It is kwabena dot tan at acme dash labs dot com, ok.', 'It is [contact], ok.'],
+  ['My email is kwabena at my underscore company dot com.', 'My email is [contact].'],
+  ['It is kwabena@my.co,uk today.', 'It is [contact] today.'],
+  ['It is kwabena@my.com,sg today.', 'It is [contact] today.'],
+  // A profile without "http" after an "@", or after an "at" in brackets.
+  ['Find me @ github.com/kwabena now.', 'Find [contact] now.'],
+  ['Find me@github.com/kwabena now.', 'Find [contact] now.'],
+  ['Find me @github.com/kwabena now.', 'Find [contact] now.'],
+  ['Find me (at) github.com/kwabena now.', 'Find [contact] now.'],
+  ['Find me(at)github.com/kwabena now.', 'Find [contact] now.'],
+  ['Find me [at] github dot com/kwabena now.', 'Find [contact] now.'],
+  ['Find me <at> github.com/kwabena now.', 'Find [contact] now.'],
+  ['Find me {at} github.com/kwabena now.', 'Find [contact] now.'],
+  ['See: @ github.com/kwabena.', 'See: @ [contact].'],
+  ['(I am @ linkedin.com/in/kwabena-tan-99/)', '(I [contact])'],
+  ['Find me @ medium.com/@kwabena, or call.', 'Find [contact], or call.'],
+  ['Find me @ github.com/KwabenaTan?tab=repositories#top now.', 'Find [contact] now.'],
+  ['Find me @ facebook.com/100012345 now.', 'Find [contact] now.'],
+  ['Find me @ www.github.com/sarah-chen now.', 'Find [contact] now.'],
+  ['Find me @ kwabena.studio/about now.', 'Find [contact] now.'],
+  ['Find me @ github,com/kwabena now.', 'Find [contact] now.'],
+  ['Contact jo.smith at github.com/kwabena now.', 'Contact [contact] now.'],
+  // What stands after the slash is still looked at for itself, so none of it is left behind.
+  ['Mail jo@example.com/Sarah Chen now.', 'Mail [contact] now.'],
+  ['Mail jo@example.com/kim@example.org now.', 'Mail [contact]/[contact] now.'],
+  ['Mail jo@example.com/14 Acacia Avenue now.', 'Mail [contact]/[contact] now.'],
+  ['Mail jo@example.com/+44 7700 900123 now.', 'Mail [contact] now.'],
+  ['Mail jo@example.com/ or [contact]/x now.', 'Mail [contact]/ or [contact]/x now.'],
+  // And with such a mark before the "@".
+  ['It is kwabena\u2011tan@example.com today.', 'It is [contact] today.'],
+  ['It is o\u2019hare@example.com today.', 'It is [contact] today.'],
   // Phone numbers.
   ['Call me on 07700 900 123 after six.', 'Call me on [contact] after six.'],
   ['My number is +44 20 7946 0958.', 'My number is [contact].'],
@@ -150,6 +211,11 @@ const CAUGHT: readonly (readonly [given: string, left: string])[] = [
   ['Nine one two three. Four five six seven.', '[contact].'],
   ['It is +372 5123 456.', 'It is [contact].'],
   ['The 07700 900123 users rang.', 'The [contact] users rang.'],
+  // A telephone number right after the number of a thing.
+  ['We met in room 5 9123 4567 is the desk.', 'We met in room 5 [contact] is the desk.'],
+  ['It was ticket 12345 (020) 7946-0958.', 'It was ticket 12345 [contact].'],
+  ['It was in room 5 9123 4567 99 I think.', 'It was in room 5 [contact] 99 I think.'],
+  ['We had about 5 9123 4567 is my line.', 'We had about 5 [contact] is my line.'],
   // Numbers that show who somebody is.
   ['My NRIC is S1234567D.', 'My NRIC is [contact].'],
   ['It says S1234567D on it.', 'It says [contact] on it.'],
@@ -289,10 +355,31 @@ const UNTOUCHED: readonly string[] = [
   'I closed ticket 91234567.',
   'The code is 91234567.',
   'My order number is 91234567.',
+  'My order number is 12-9123-4567.',
+  'The tracking number is 1234 5678 9012 3456, ISBN 978 0 306 40615 7.',
+  'We made about 12 345 678 901 of them.',
   'The ticket was #91234567.',
   'Reach me on 2023-10-14.',
   'Phone: 192.168.100.200',
   'We pinned react@19.0.12.',
+  'We pinned react@18.2.0,socket.io and vue@3.4/fly.io.',
+  'We ran scp a user@host:/srv/x.txt twice.',
+  // A comma or another mark after a word that looks like the front of an address of mail.
+  'We paid 5 @ retail,net of tax.',
+  'We sold 4 boxes@$5,net 30 days.',
+  'We sold 4 boxes@5,net 30 days.',
+  'It was 1,200 users @ 3,50 each.',
+  'Come at 10:30,info desk.',
+  'Lunch @ noon,then a talk.',
+  'We sell it @ "com" prices.',
+  'The front@desk,then the back.',
+  'I asked team@work, com is an ending.',
+  'I sat with team@work,co-founders too.',
+  'Thanks @kwabena,app is down.',
+  'We ran git clone git@github:org/repo once.',
+  'We ran ssh ops@my_app twice.',
+  'We wrote it to root@server/dev/sda.',
+  'We pinned react@19,io.js later.',
   'In Q4 2FA went live, and on S3 2FA came later.',
   'We closed CA 10234 today.',
   'We grew in 2019 2020 2021.',
@@ -353,6 +440,40 @@ const PARTLY_MISSED: readonly (readonly [given: string, left: string])[] = [
   ['My manager Ravi a/l Kumar said no.', 'My manager [name] a/l Kumar said no.'],
   ['My manager sarah chen said no.', 'My manager [name] chen said no.'],
   ['It is jane@example.', 'It is [name]@example.'],
+  ['It is kwabena@acme!labs.museum.', 'It is kwabena@acme!labs.museum.'],
+  ['It is kwabena@acme labs.com.', 'It is kwabena@acme [contact].'],
+  ['It is kwabena&tan@example.com.', 'It is kwabena&[contact].'],
+  ['It is kwabena@acme, com.', 'It is kwabena@acme, com.'],
+  ['It is kwabena.tan@acme,museum.', 'It is kwabena.tan@acme,museum.'],
+  ['It is kwabena@acme-net.', 'It is kwabena@acme-net.'],
+  ['It is kwabena@acme:org/x.', 'It is kwabena@acme:org/x.'],
+  ['It is kwabena @ acme,net.', 'It is kwabena @ acme,net.'],
+  ['It is kwabena.tan [at] gmail,net now.', 'It is kwabena.tan [at] gmail,net now.'],
+  ['It is kwabena.tan(at)gmail,info now.', 'It is kwabena.tan(at)gmail,info now.'],
+  ["It is mary.o'brien @ gmail,net now.", "It is [name].o'brien @ gmail,net now."],
+  ["It is mary.o'brien@gmail-net now.", "It is [name].o'brien@gmail-net now."],
+  ['It is kofi.mensah+jobs @ gmail,net now.', 'It is [name].mensah+jobs @ gmail,net now.'],
+  ['It is k12345.tan @ gmail,net now.', 'It is k12345.tan @ gmail,net now.'],
+  ['It is kwabena@gmail,me now.', 'It is kwabena@gmail,me now.'],
+  ['It is kwabena.tan@\ngmail.com now.', 'It is kwabena.tan@\n[contact] now.'],
+  ['It is kwabena.tan@\ngmail,com now.', 'It is kwabena.tan@\ngmail,com now.'],
+  ['It is kwabena.tan@gmail.\ncom now.', 'It is kwabena.tan@gmail.\ncom now.'],
+  ['It is kwabena.tan\uff20gmail.com now.', 'It is kwabena.tan\uff20[contact] now.'],
+  ['It is kwabena.tan      @ gmail,com now.', 'It is kwabena.tan      @ gmail,com now.'],
+  ['Find me @ github.com / kwabena now.', 'Find [contact] / kwabena now.'],
+  ['Find me @ github.com?tab=kwabena now.', 'Find [contact]?tab=kwabena now.'],
+  ['Find me @ github.com:443/kwabena now.', 'Find [contact]:443/kwabena now.'],
+  ['Mail jo@example.com/Kwabena Tan now.', 'Mail [contact] Tan now.'],
+  ['Mail jo@example.com/9123 4567 now.', 'Mail [contact] 4567 now.'],
+  ['It is kwabena @acme,example.com.', 'It is kwabena @acme,[contact].'],
+  ['It is kwabena@3acme,net.', 'It is kwabena@3acme,net.'],
+  ['It is kwabena @ 3acme,example.com.', 'It is kwabena @ 3acme,[contact].'],
+  ['It is kwabena@my.site,net.', 'It is [contact],net.'],
+  ['My email is kwabena at acme,com.', 'My email is kwabena at acme,com.'],
+  ['It is kwabena@acmecom.', 'It is kwabena@acmecom.'],
+  ['It is kwabena@acme-net+jo@example.org.', 'It is kwabena@[contact].'],
+  ['It is kwabena @ acme,edu/jo @ example,org.', 'It is kwabena @ acme,edu/[contact].'],
+  ['It is jo@acme-labs-kwabena.tan @ example,org.', 'It is [contact] @ example,org.'],
   ['I live at #08-12 Tampines Central 1.', 'I live at [contact] Tampines Central 1.'],
 ];
 
@@ -362,6 +483,25 @@ const TAKEN_BY_MISTAKE: readonly (readonly [given: string, left: string])[] = [
   ['My team lead Was Great.', 'My team lead [name].'],
   ['Kafka and I got on.', '[name] and I got on.'],
   ['We moved to github.com.', 'We moved to [contact].'],
+  ['Mail\u2013jo@example.com now.', '[contact] now.'],
+  ['See jo@example.com,fly.io now.', 'See [contact] now.'],
+  ['We met at team@work;dev box is on.', 'We met at [contact] box is on.'],
+  ['We ran first_last@host:app there.', 'We ran [contact] there.'],
+  ['We put node.js @ work,app and db.', 'We put [contact] and db.'],
+  ['Email @ sign,com port.', '[contact] port.'],
+  ['Lunch @ noon/example.com sells it.', '[contact] sells it.'],
+  ['Mail jo@acme.museum,app is down.', 'Mail [contact] is down.'],
+  ['Mail jo@acme.com,sg office.', 'Mail [contact] office.'],
+  ['Mail jo@example.com/Slack today.', 'Mail [contact] today.'],
+  ['Clone git@example.com/org/repo first.', 'Clone [contact] first.'],
+  ['Ping first_last @ work,app now.', 'Ping [contact] now.'],
+  ['We deploy @ noon...app goes live.', 'We [contact] goes live.'],
+  ['We sync @ standup..net was down.', 'We [contact] was down.'],
+  ['We sold 4 boxes@S$5,net 30 days.', 'We sold 4 [contact] 30 days.'],
+  ['We sold 4 boxes@US$5,net 30 days.', 'We sold 4 [contact] 30 days.'],
+  ['We bought 4 units@USD5,net 30 days.', 'We bought 4 [contact] 30 days.'],
+  ['We bought 4 units@RM5,net 30 days.', 'We bought 4 [contact] 30 days.'],
+  ['My order number is 123 9123 4567.', 'My order number is 123 [contact].'],
   ['We use @media_query in CSS.', 'We use [contact] in CSS.'],
   ['We used the Laura Ashley brand.', 'We used the [name] brand.'],
   ['I lived in Leon for a year.', 'I lived in [name] for a year.'],
@@ -432,22 +572,88 @@ describe('redact', () => {
     );
   });
 
+  it('leaves no bracket of a mark that a longer address runs into', () => {
+    expect(redact('See https://example.com/?to=jo@example.com now')).toBe('See [contact] now');
+  });
+
+  /** Marks that somebody may type, or a program put, in the place of a full stop. */
+  const MARKS = [
+    ...',;:!?/\\|*&%$#=~^`\'"(){}[]<>+-_\u00b7\u2022\u2026\u3002\uff0c\u3001\u2019\u201c\u201d\u2013\u2014',
+  ];
+
+  it.each([
+    ...['jo.smith@gmail|com', 'jo@Gmail|Com', 'jo-smith@163|com', 'jo@mail.gmail|com'],
+    ...['jo@acme-labs|org', 'jo@acme|co|uk', 'jo@acme|co.uk', 'jo@acme.co|uk', 'jo@acme.com|sg'],
+    ...[
+      'jo@my.site|com',
+      'jo@my.site&shop|com',
+      'jo.smith@acme|net',
+      'jo_smith@acme|de',
+      'jo.smith@mail|acme|io',
+    ],
+    ...['jo @ acme.co|uk', 'jo @ gmail|com', 'jo@ gmail|com', 'jo @gmail|com', 'jo [at] gmail|com'],
+    ...['jo.smith @ acme|net', 'jo.smith @ gmail|example.com', 'jo @ gmail|example.com'],
+    ...['jo @ acme|example.co|uk', 'jo@acme|example.com', 'jo@acme|labs|com'],
+  ])('takes %s whole with any mark in the place of |, where a full stop should be', (address) => {
+    for (const mark of MARKS) {
+      const given = `Mail ${address.replaceAll('|', mark)} now.`;
+      expect(redact(given), given).toBe('Mail [contact] now.');
+    }
+  });
+
+  it.each([',', ';', '!', '?', '|', '&', '*', '\u3002', '\uff0c', '\u2026'])(
+    'takes one with one word before the "@" whole with "%s" before an ending that is a word or a place',
+    (mark) => {
+      for (const ending of ['net', 'io', 'de', 'app', 'sg']) {
+        expect(redact(`Mail jo@acme${mark}${ending} now.`)).toBe('Mail [contact] now.');
+      }
+    },
+  );
+
+  it.each([',', ';', ':', '!', '-', '\u2013', '/', '&'])(
+    'takes an address whose ending is in capitals after "%s"',
+    (mark) => {
+      expect(redact(`Mail jo@acme${mark}COM now.`)).toBe('Mail [contact] now.');
+    },
+  );
+
+  it.each([
+    ...['kwabena.tan@acme&co.com|jo@example.org', 'jo.smith@gmail,com|kim@acme;com'],
+    ...['jo@gmail,com|kim.tan@acme.org', 'jo @ gmail,com|kim @ acme/org'],
+    ...['jo@gmail,com|kim @ acme,com', 'jo @ gmail,com|kim@acme,com'],
+    ...[
+      'jo@acme.com|kim.tan@acme,net',
+      'jo @ acme.com|kim@example.org',
+      'jo.smith @ acme-labs.co.uk|kim@gmail,com',
+    ],
+    ...['jo@acme:org|kim@acme,com', 'jo.smith@acme=net|kim@acme-com'],
+  ])('takes both of two addresses that a mark parts without a blank: %s', (both) => {
+    for (const mark of [...MARKS, '.']) {
+      const given = `Mail ${both.replace('|', mark)} now.`;
+      // Some marks may stand before an "@" as well, so they can go with the second address.
+      expect(redact(given), given).toMatch(/^Mail \[contact\].?\[contact\] now\.$/u);
+    }
+  });
+
   it('takes a long text without slowing down', () => {
     const texts = [
       'a.'.repeat(30_000),
       '1 '.repeat(30_000),
       'Aa '.repeat(20_000),
       'my '.repeat(20_000),
+      'jo@a.com/b '.repeat(5_000),
+      `jo@a.com${'/b'.repeat(30_000)}`,
     ];
-    const start = performance.now();
-    texts.forEach((text) => {
-      redact(text, { ownName: 'Bronagh Quill' });
+    const took = timeOf(() => {
+      texts.forEach((text) => {
+        redact(text, { ownName: 'Bronagh Quill' });
+      });
     });
-    expect(performance.now() - start).toBeLessThan(3000);
-  });
+    expect(took).toBeLessThan(3000);
+  }, 30_000);
 });
 
-describe('redact, on chains that are found one link at a time', () => {
+describe('redact, on chains that are found one link at a time', { timeout: 30_000 }, () => {
   /** The longest answer the backend keeps, less one character. */
   const LONG = 9_999;
 
@@ -523,6 +729,292 @@ describe('redact, on chains that are found one link at a time', () => {
 
     expect(once).toBe('Then [name] left. Ring [contact].');
     expect(redact(once, { ownName })).toBe(once);
+  });
+});
+
+/** Characters that are not drawn, and two of them together. */
+const UNSEEN: readonly (readonly [name: string, unseen: string])[] = [
+  ['a joiner of graphemes', '\u034f'],
+  ['a space of no width', '\u200b'],
+  ['a soft hyphen', '\u00ad'],
+  ['a joiner of words', '\u2060'],
+  ['a byte order mark', '\ufeff'],
+  ['a vowel separator of Mongolian', '\u180e'],
+  ['a choice of how an emoji looks', '\ufe0f'],
+  ['a tag', '\u{e0041}'],
+  ['a filler of Korean', '\u3164'],
+  ['a control character', '\u0001'],
+  ['two of them', '\u034f\u200b'],
+];
+
+describe('redact, on text with characters nobody sees', { timeout: 30_000 }, () => {
+  /** What is one number or one address, and is taken whole without such a character in it. */
+  const DETAILS = [
+    ...['+44 20 7946 0958', '(020) 7946-0958', '020 8946 0958', '9123 4567', '0044 20 7946 0958'],
+    ...['jo.smith@example.com', 'Jo.Smith99@Example-Shop.co.uk', 'jo dot smith at example dot com'],
+    ...['github.com/johnsmith', 'linkedin.com/in/JohnSmith', 'https://www.example.com/jo/1?a=b'],
+    ...['jo@github.com/johnsmith', 'jo@medium.com/@johnsmith'],
+    ...['john99.github.io/me', '@john_99', '14 Acacia Avenue', 'S1234567D', 'SW1A 1AA'],
+  ];
+
+  it.each(DETAILS)('takes %s whole when there is none in it', (detail) => {
+    expect(redact(`It is ${detail} today.`)).toBe('It is [contact] today.');
+  });
+
+  it.each(UNSEEN)('takes a number and an address whole with %s at any place in it', (_, unseen) => {
+    for (const detail of DETAILS) {
+      for (let at = 1; at < detail.length; at += 1) {
+        const given = `It is ${detail.slice(0, at)}${unseen}${detail.slice(at)} today.`;
+        expect(redact(given), JSON.stringify(given)).toBe('It is [contact] today.');
+      }
+    }
+  });
+
+  it.each(UNSEEN)('takes them whole with %s after every character', (_, unseen) => {
+    for (const detail of DETAILS) {
+      const given = `It is ${[...detail].join(unseen)} today.`;
+      expect(redact(given), JSON.stringify(given)).toBe('It is [contact] today.');
+    }
+  });
+
+  it.each([
+    [
+      'a word before a number',
+      'Ring me on\u200b020 8946\u200b 0958.',
+      'Ring me on\u200b[contact].',
+    ],
+    [
+      'a word before a plus',
+      'Ring me on\u200b+44 20 7946\u200b 0958.',
+      'Ring me on\u200b[contact].',
+    ],
+    ['a word before a bracket', 'Ring\u200b(020) 7946 0000 now.', 'Ring\u200b[contact] now.'],
+    ['a word after a number', '+44 20 7946\u200b 0958\u200bis mine.', '[contact]\u200bis mine.'],
+    ['a figure before a number', 'Flat 12\u200b91234567 now.', 'Flat 12\u200b[contact] now.'],
+    ['a sentence after an address', 'jo@exam\u200bple.com\u200bNow go.', '[contact]\u200bNow go.'],
+    ['a word before a name', 'My manager\u200bSarah Chen left.', 'My manager\u200b[name] left.'],
+  ])('takes them whole when one parts %s', (_, given, left) => {
+    expect(redact(given)).toBe(left);
+  });
+
+  it.each([
+    ['said', 'Ring nine one two three four five six\u200bseven now.', 'Ring [contact] now.'],
+    [
+      'said in one stretch',
+      'nine\u200bone\u200btwo\u200bthree\u200bfour\u200bfive\u200bsix',
+      '[contact]',
+    ],
+    ['of a street', 'It is 14\u200bAcacia Avenue now.', 'It is [contact] now.'],
+    ['after a figure', 'Unit 12\u200b020794609\u200b58 now.', 'Unit [contact] now.'],
+  ])('takes a number %s whole when one stands where a space would', (_, given, left) => {
+    expect(redact(given)).toBe(left);
+  });
+
+  it.each([
+    ['ON\u200b@john_\u200b99, yes', 'ON\u200b[contact], yes'],
+    ['on\u200bwww.jo\u200bhnsmith.com\u200bnow', '[contact]'],
+    ['14 Acacia Ave\u200bnue\u200b now', '[contact]\u200b now'],
+    ['12\u200b+44 20 \u200b7946 0958\u200bis', '12\u200b[contact]\u200bis'],
+    ['on\u200bj\u200bo@example.co\u200bm', '[contact]'],
+    ['91\u200b23 4567\u200bis', '[contact]\u200bis'],
+    ['ON\u200bS123\u200b4567D\u200b是', 'ON\u200b[contact]\u200b是'],
+    ['jo@exam\u200bple.com\u200band', '[contact]'],
+  ])(
+    'takes a detail whole that has such characters both in it and beside it: %j',
+    (given, left) => {
+      expect(redact(given)).toBe(left);
+    },
+  );
+
+  it.each([
+    ['Room 5|(020) 7946-09|58', 'Room 5|[contact]'],
+    ['Room 5|9123 4|567', 'Room 5|[contact]'],
+    ['Flat 12|9123 4|567', 'Flat [contact]'],
+    ['v2|9123 4|567', 'v2|[contact]'],
+    ['Room 5|9123 4|567|99', 'Room 5|[contact]|99'],
+    ['about 5|9123 4|567|is', 'about 5|[contact]|is'],
+    ['nine o|ne two three four five six seven|please', '[contact]|please'],
+    ['Ticket 12345|+65 9123 4|567|now', 'Ticket 12345|[contact]|now'],
+    ['v2|9|1|2|3| |4|5|6|7|x', 'v2|[contact]|x'],
+    ['x|14|A|cacia Avenue|on', 'x|[contact]|on'],
+    ['v2|9|12|3 4|5|67|x', 'v2|[contact]|x'],
+    ['x|nine one two th|ree|four f|ive six seven|x', 'x|[contact]|x'],
+    ['v2|9|12|3 4|5|6|7|x', 'v2|[contact]|x'],
+    ['It is 14|Acacia Ave|nue|now.', 'It is [contact]|now.'],
+    ['I live at|14 Aca|cia Ave|nue|now.', 'I live at|[contact]|now.'],
+    ['It is 14 A|cacia Avenue|now.', 'It is [contact]|now.'],
+    ['At 14 Acacia Avenue, Le|eds LS|1 4A|B|now', 'At [contact]|now'],
+    ['Flat 3|, 22 Old| Mill Ro|ad|Leeds', '[contact]|Leeds'],
+    ['my email is j|o at exam|ple dot com', 'my email is [contact]'],
+    ['my email is|jo at exa|mple dot c|om|ok', 'my email is|[contact]|ok'],
+    ['my em|ail is jo at example d|ot com|ok', 'my em|ail is [contact]|ok'],
+  ])(
+    'reads each of several for itself, as a blank or as nothing, so that %j is %j',
+    (given, left) => {
+      expect(redact(given.replaceAll('|', '\u200b'))).toBe(left.replaceAll('|', '\u200b'));
+    },
+  );
+
+  it('does not count those that stand beside a blank, whatever is read for them', () => {
+    const given = 'So| it| is| v2|9123| 4|567|x| and| so| on.'.replaceAll('|', '\u200b');
+    const left = 'So| it| is| v2|[contact]|x| and| so| on.'.replaceAll('|', '\u200b');
+
+    expect(redact(given)).toBe(left);
+  });
+
+  it.each([
+    ['Then Bron|agh Qu|ill left.', 'Then [name] left.'],
+    ['Then|Bron|agh Quill|left.', 'Then|[name]|left.'],
+    ['Then Bron|agh Q|ui|ll|left.', 'Then [name]|left.'],
+    ['Then|Bronagh|Quill|left.', 'Then|[name]|left.'],
+  ])('takes the own name of the person in two parts whole: %j is %j', (given, left) => {
+    const text = given.replaceAll('|', '\u200b');
+
+    expect(redact(text, { ownName: 'Bronagh Quill' })).toBe(left.replaceAll('|', '\u200b'));
+  });
+
+  it('takes a detail whole with any two in it and one on either side, wherever others stand before', () => {
+    const others = 'A so\u00adft hy\u00adphen he\u00adre, th\u00adere.';
+    const details = ['9123 4567', '(020) 7946-0958', 'jo.smith@example.com', '14 Acacia Avenue'];
+    for (const detail of details) {
+      for (let one = 1; one < detail.length - 1; one += 1) {
+        for (let two = one + 1; two < detail.length; two += 1) {
+          const parts = [detail.slice(0, one), detail.slice(one, two), detail.slice(two)];
+          const before = others.slice(0, 7 * ((one + two) % 5));
+          const given = `${before} See|${parts.join('|')}|now`.replaceAll('|', '\u200b');
+          const left = redact(given).replaceAll('\u200b', '').slice(before.length);
+          expect(left, JSON.stringify(given)).toMatch(/^ ?(?:See)?\[contact\](?:now)?$/);
+        }
+      }
+    }
+  });
+
+  it('takes an address whole when one parts a letter in it from its accent', () => {
+    expect(redact('Mail jose\u200b\u0301@example.com now.')).toBe('Mail [contact] now.');
+    expect(redact('We ate cre\u200b\u0300me.')).toBe('We ate crè\u200bme.');
+  });
+
+  it.each([
+    [
+      'a number goes on in the next line',
+      'Ring +44 20 7946\n0958 now.',
+      'Ring [contact]\n0958 now.',
+    ],
+    ['a rare name has one in it', 'Then Bron\u200bagh left.', 'Then Bron\u200bagh left.'],
+    [
+      'a street has six in it and beside it, of which one stands where a space would',
+      'See v2\u200b14\u200bAc\u200bac\u200bia A\u200bvenue\u200bx now.',
+      'See v2\u200b14\u200bAc\u200bac\u200bia A\u200bvenue\u200bx now.',
+    ],
+    [
+      'a number that is said has six in it and beside it, of which one stands where a space would',
+      'See v2\u200bnine o\u200bne two th\u200bree\u200bfour five si\u200bx seven\u200bx now.',
+      'See v2\u200bnine o\u200bne two th\u200bree\u200bfour five si\u200bx seven\u200bx now.',
+    ],
+    [
+      'an identity number has six in it and one in place of each blank beside it',
+      'It is\u200bS\u200b1\u200b2\u200b3\u200b4\u200b5\u200b67D\u200bnow.',
+      'It is\u200bS\u200b1\u200b2\u200b3\u200b4\u200b5\u200b67D\u200bnow.',
+    ],
+    [
+      'one that starts with two letters has as many',
+      'It is\u200bA\u200bB\u200b1\u200b2\u200b3\u200b4\u200b56C\u200bnow.',
+      'It is\u200bA\u200bB\u200b1\u200b2\u200b3\u200b4\u200b56C\u200bnow.',
+    ],
+    [
+      'a number in figures has eight in it and one in place of each blank beside it',
+      'It is\u200b0\u200b2\u200b0\u200b7\u200b9\u200b4\u200b6\u200b0\u200b958\u200bnow.',
+      'It is\u200b0\u200b2\u200b[contact]\u200bnow.',
+    ],
+    [
+      'a handle has six in it and one in place of the blank before it',
+      'It is\u200b@\u200bj\u200bo\u200bh\u200bn\u200b_\u200b99 now.',
+      'It is\u200b[contact]\u200b99 now.',
+    ],
+    [
+      'one stands in an address of mail right after what could be the end of it, before a capital',
+      'Mail jo@mail.example.co\u200bUK now.',
+      'Mail [contact]\u200bUK now.',
+    ],
+    [
+      'one stands there in the address of a profile',
+      'See linkedin.com/in/jane.de\u200bSouza now.',
+      'See [contact]\u200bSouza now.',
+    ],
+  ])('leaves all or part of a detail, which is a known limit, when %s', (_, given, left) => {
+    expect(redact(given)).toBe(left);
+  });
+
+  it.each([
+    ['a word right after an address', 'Mail jo@a.com\u200band go.', 'Mail [contact] go.'],
+    ['a word right before an address', 'See\u200bwww.example.com now.', '[contact] now.'],
+    ['the start of a word', 'I told Mark\u200beting so.', 'I told [name]\u200beting so.'],
+    [
+      'a word right after the full stop that ends an address',
+      'Mail jo@example.com.\u200bThen we shipped.',
+      'Mail [contact] we shipped.',
+    ],
+    [
+      'a figure right after a number',
+      'Ring 9123 4567\u200b2019 was good.',
+      'Ring [contact] was good.',
+    ],
+    ['a figure right before a number', 'Flat 12\u200b9123 4567 is it.', 'Flat [contact] is it.'],
+  ])('takes %s by mistake, where only such a character parts the two', (_, given, left) => {
+    expect(redact(given)).toBe(left);
+  });
+
+  it('takes a name whole that one of them breaks, where the unbroken name is found', () => {
+    expect(redact('I met John S\u200bmith today.')).toBe('I met [name] today.');
+    expect(redact('I met Jo\u200bhn today.')).toBe('I met [name] today.');
+    expect(redact('Then Bron\u200bagh left.')).toBe('Then Bron\u200bagh left.');
+    expect(redact('Then Bron\u200bagh left.', { ownName: 'Bronagh' })).toBe('Then [name] left.');
+  });
+
+  it.each([
+    ['nothing to take', 'We won 👩\u200d💻 \u2764\ufe0f, می\u200cخواهم, re\u00adport\u202f€.'],
+    ['a figure in it', 'We had 12\u200b000 users and 3\u200b8 tickets.'],
+  ])('leaves every character of a text with %s as it was written', (_, given) => {
+    expect(redact(given)).toBe(given);
+  });
+
+  it('leaves such characters around what it takes', () => {
+    expect(redact('👩\u200d💻 \u200f9123\u200b4567\u200f می\u200cخواهم \u2764\ufe0f')).toBe(
+      '👩\u200d💻 \u200f[contact]\u200f می\u200cخواهم \u2764\ufe0f',
+    );
+  });
+
+  it.each(['\u2009', '\u202f', '\u3000', '\u2800'])(
+    'takes a number and an address whole with the blank %j in it',
+    (blank) => {
+      expect(redact(`Ring +44 20 7946 09${blank}58 now.`)).toBe('Ring [contact] now.');
+      expect(redact(`Ring +44${blank}20${blank}7946${blank}0958 now.`)).toBe('Ring [contact] now.');
+      expect(redact(`I live at 14${blank}Acacia Avenue.`)).toBe('I live at [contact].');
+    },
+  );
+
+  it('changes nothing more when it is done twice', () => {
+    for (const [, unseen] of UNSEEN) {
+      for (const text of [
+        'Ring Mark Obi and May on 020 7946 0958.',
+        'My name is Jo Lee, jo@a.com',
+      ]) {
+        for (let at = 0; at <= text.length; at += 1) {
+          const once = redact(`${text.slice(0, at)}${unseen}${text.slice(at)}`);
+          expect(redact(once), JSON.stringify(once)).toBe(once);
+        }
+      }
+    }
+  });
+
+  it('takes a long text of them without slowing down', () => {
+    const texts = ['\u200b'.repeat(60_000), '1\u200b'.repeat(30_000), 'A\u200ba '.repeat(15_000)];
+    const took = timeOf(() => {
+      for (const text of texts) {
+        redact(text, { ownName: 'Bronagh Quill' });
+      }
+    });
+    expect(took).toBeLessThan(3000);
   });
 });
 

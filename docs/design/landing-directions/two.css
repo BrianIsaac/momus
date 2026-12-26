@@ -1,0 +1,300 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: kept as drawn, it is the record of a direction */
+/*
+ * TWO. Two sides of a table.
+ *
+ * Laid over the first page after the page's own sheets. It needs no other markup. It needs one font,
+ * served by momus itself: Vollkorn, variable weight, Latin, under the SIL Open Font License 1.1.
+ */
+@font-face {
+  font-family: "Vollkorn";
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url("/fonts/vollkorn-latin-wght-normal.woff2") format("woff2");
+}
+
+:root:has(.landing) {
+  --wall: light-dark(#17483a, #1c5544);
+  --on-wall: #f1f7f3;
+  --card: light-dark(#ffc27a, #f0b066);
+  --on-card: #12261f;
+  --ink: light-dark(#12261f, #e8f0eb);
+  --muted: light-dark(#47594f, #a7b8ae);
+  --paper: light-dark(#e3ebe6, #14201b);
+  --rule: light-dark(#6d8277, #6f857a);
+  --focus: light-dark(#17483a, #f0b066);
+  font-family: "Vollkorn", Charter, "Bitstream Charter", Cambria, serif;
+  font-size: 112.5%;
+  font-variant-numeric: lining-nums;
+  word-spacing: 0.06em;
+  /* The edge of the text, on both sides of the page. */
+  --edge: max(1.5rem, (100vw - 64rem) / 2);
+}
+
+.page.landing {
+  max-width: none;
+  padding: 0 0 5rem;
+  overflow-x: clip;
+}
+
+.landing button {
+  word-spacing: inherit;
+}
+
+.landing li::marker,
+.landing .prepared > .sample-aside {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+/* The interviewer's side. */
+.page.landing h1,
+.landing .actions,
+.landing > [role="alert"] {
+  box-sizing: border-box;
+  width: auto;
+  margin: 0;
+  padding-inline: var(--edge);
+  background: var(--wall);
+  color: var(--on-wall);
+}
+
+.page.landing h1 {
+  padding-block: 1.5rem 1.25rem;
+  font-size: clamp(1.5rem, 3.4vw, 2.75rem);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+.landing .actions {
+  padding-block: 3.25rem 1.75rem;
+}
+
+.landing .actions button {
+  border-color: var(--on-wall);
+  border-radius: 0.25rem;
+  color: var(--on-wall);
+}
+
+.landing .actions button:first-child {
+  background: var(--on-wall);
+  color: #17483a;
+}
+
+.landing .actions button:focus-visible,
+.page.landing h1:focus-visible {
+  outline-color: var(--card);
+}
+
+.page.landing h1:focus-visible {
+  outline-offset: -0.5rem;
+}
+
+.landing > [role="alert"] .notice {
+  margin: 0;
+  padding: 0 0 1.75rem;
+  border: 0;
+}
+
+/* The side of the person who answers. */
+.landing-example {
+  margin: 0;
+  padding: 1rem var(--edge) 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.landing .prepared > .prepared-label {
+  padding: 0;
+  border: 0;
+}
+
+.landing-replay > button {
+  border-radius: 0.25rem;
+}
+
+.landing .sample-words {
+  height: 6rem;
+  line-height: 1.5rem;
+}
+
+/* No line is longer than 80 characters. */
+.landing .sample-words p {
+  max-width: 32rem;
+}
+
+.landing section h2 {
+  text-wrap: balance;
+}
+
+/* The card. It lies across the line between the two sides. */
+.landing .nudge,
+.landing-still {
+  position: relative;
+  z-index: 1;
+  min-height: 5.5rem;
+  margin: 0.5rem 0 0;
+}
+
+/* Narrower than this the button of the example stands below the card, which then leaves it clear. */
+@media (min-width: 24rem) {
+  .landing .nudge,
+  .landing-still {
+    margin-bottom: -2.25rem;
+  }
+}
+
+@media (max-width: 23.99rem) {
+  .landing-example {
+    padding-bottom: 1rem;
+  }
+
+  .landing .actions {
+    padding-top: 1.25rem;
+  }
+}
+
+.landing .nudge-line {
+  padding: 0.875rem 1.25rem;
+  border: 0;
+  border-radius: 0.125rem;
+  background: var(--card);
+  color: var(--on-card);
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-wrap: balance;
+  animation: none;
+}
+
+/* This text is not on a card, so it stays on the person's own side. */
+.landing-still {
+  align-items: flex-start;
+  text-wrap: balance;
+}
+
+.landing section {
+  margin: 4rem 0 0;
+  padding: 0 var(--edge);
+  border: 0;
+}
+
+.landing section p {
+  max-width: 32rem;
+}
+
+@media (min-width: 60rem) {
+  .page.landing {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto auto 1fr;
+  }
+
+  .landing::before {
+    content: "";
+    grid-area: 1 / 1 / 4 / 2;
+    background: var(--wall);
+  }
+
+  .page.landing h1 {
+    grid-area: 1 / 1;
+    padding-block: 4rem 0;
+    padding-right: 5rem;
+  }
+
+  .landing .actions {
+    grid-area: 2 / 1;
+    padding-block: 2.5rem 2rem;
+    padding-right: 5rem;
+  }
+
+  .landing > [role="alert"] {
+    grid-area: 3 / 1;
+    padding-right: 5.5rem;
+  }
+
+  .landing-example {
+    grid-area: 1 / 2 / 4 / 3;
+    padding: 4.25rem var(--edge) 4rem 3.5rem;
+  }
+
+  .landing-question {
+    font-size: 1.25rem;
+    line-height: 1.35;
+  }
+
+  .landing .prepared {
+    margin-top: 1.5rem;
+  }
+
+  .landing .sample-words {
+    height: 9rem;
+  }
+
+  .landing .nudge,
+  .landing-still {
+    min-height: 6rem;
+    margin-block: 1rem 0;
+  }
+
+  .landing .nudge {
+    width: max-content;
+    margin-left: -8.5rem;
+  }
+
+  .landing .nudge-line {
+    padding: 1.25rem 2rem;
+  }
+
+  .landing section {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: 1fr 1fr;
+    margin-top: 5rem;
+    padding-inline: 0;
+  }
+
+  .page.landing section > * {
+    grid-column: 2;
+    margin-inline: 3.5rem var(--edge);
+  }
+
+  .page.landing section > h2 {
+    grid-column: 1;
+    grid-row: 1 / span 12;
+    margin-inline: var(--edge) 3.5rem;
+    text-wrap: balance;
+  }
+
+  .page.landing section > h2 + * {
+    margin-top: 0;
+  }
+
+  .landing section li:first-child h3 {
+    margin-top: 0;
+  }
+}
+
+/* The card is passed over the line, once. */
+@media (prefers-reduced-motion: no-preference) {
+  .landing .nudge-line {
+    animation: card-passed 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+}
+
+@keyframes card-passed {
+  from {
+    opacity: 0;
+    transform: translate(0, 2.5rem);
+  }
+}
+
+@media (min-width: 60rem) {
+  @keyframes card-passed {
+    from {
+      opacity: 0;
+      transform: translate(-6rem, 0);
+    }
+  }
+}

@@ -1,0 +1,246 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: kept as drawn, it is the record of a direction */
+/*
+ * THREE. Subtitles.
+ *
+ * Laid over the first page after the page's own sheets. It needs no other markup. It needs one font,
+ * served by momus itself: Atkinson Hyperlegible Next, variable weight, Latin, under the SIL Open Font
+ * License 1.1.
+ */
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("/fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2") format("woff2");
+}
+
+:root:has(.landing) {
+  --picture: light-dark(#b9ccd8, #2c4250);
+  --box: #000000;
+  --first-speaker: #ffffff;
+  --second-speaker: #ffe834;
+  --ink: light-dark(#0b1c26, #eaf1f5);
+  --muted: light-dark(#2f434e, #c0d0d9);
+  --paper: light-dark(#f1f5f8, #14212a);
+  --rule: light-dark(#4a626f, #8ba1ad);
+  --focus: light-dark(#0b3f94, #ffe834);
+  font-family: "Atkinson Hyperlegible Next", Verdana, Tahoma, sans-serif;
+  /* The edge of the text, on both sides of the page. */
+  --edge: max(1.5rem, (100vw - 68rem) / 2);
+}
+
+.page.landing {
+  max-width: none;
+  padding: 0 0 5rem;
+}
+
+/* The picture: the sentence at its top, the subtitles at its foot. */
+.page.landing h1,
+.landing-example {
+  box-sizing: border-box;
+  width: auto;
+  margin: 0;
+  padding-inline: var(--edge);
+  border: 0;
+  border-radius: 0;
+  background: var(--picture);
+}
+
+.page.landing h1 {
+  padding-top: clamp(1.5rem, 6vh, 3rem);
+  font-size: clamp(1.625rem, 3.2vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.page.landing h1:focus-visible {
+  outline-offset: -0.5rem;
+}
+
+.landing-example {
+  padding-block: 0.75rem 1.25rem;
+}
+
+/* What is said about the example stands in one row, away from the subtitles. */
+.landing .prepared {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 1rem;
+  align-items: baseline;
+}
+
+.landing .prepared > .prepared-label {
+  grid-column: 1 / -1;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 0;
+}
+
+.landing .prepared > h2 {
+  font-size: 1rem;
+}
+
+.landing .prepared > .sample-aside {
+  grid-area: 2 / 2;
+  margin: 0;
+}
+
+.landing-replay > button {
+  border-color: var(--rule);
+  border-radius: 0.25rem;
+}
+
+/*
+ * A black box a line, as wide as its words, for the newest three lines. They stand on the foot of the
+ * example and grow upwards. What is older is cut off, not scrolled, so this is no stop for a keyboard.
+ */
+.landing .prepared {
+  --line: 2rem;
+  position: relative;
+  padding-bottom: calc(3 * var(--line) + 0.75rem);
+}
+
+.landing .sample-words {
+  position: absolute;
+  inset: auto 0 0;
+  display: block;
+  max-width: 36rem;
+  height: auto;
+  margin: 0 auto;
+  overflow: visible;
+  clip-path: inset(calc(100% - 3 * var(--line) + 1px) -1rem 0 0);
+  font-size: 1.125rem;
+  line-height: var(--line);
+}
+
+.landing .sample-words p {
+  display: inline;
+  padding: 0.25rem 0.5rem;
+  background: var(--box);
+  color: var(--first-speaker);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.landing .nudge,
+.landing-still {
+  justify-content: center;
+  min-height: 6rem;
+  margin: 0;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.landing .nudge-line {
+  max-width: 16rem;
+  padding: 0.5rem 0.875rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--box);
+  color: var(--second-speaker);
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-wrap: balance;
+  animation: none;
+}
+
+.landing .actions,
+.landing > [role="alert"],
+.landing section {
+  margin: 0;
+  padding: 1.25rem var(--edge) 0;
+  border: 0;
+}
+
+.landing > [role="alert"]:empty {
+  display: block;
+  padding: 0;
+}
+
+.landing .actions button {
+  border-radius: 0.25rem;
+}
+
+.landing > [role="alert"] .notice {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.landing section {
+  padding-top: 4rem;
+}
+
+.landing section h2 {
+  text-wrap: balance;
+}
+
+/* No line is longer than 80 characters. */
+.landing section p {
+  max-width: 34rem;
+}
+
+@media (min-width: 40rem) {
+  .landing .nudge-line {
+    max-width: none;
+  }
+}
+
+/* So narrow that the longer of the two lines beside the heading would not fit there. */
+@media (max-width: 23.99rem) {
+  .landing .prepared > .sample-aside {
+    grid-area: 3 / 1 / 4 / -1;
+  }
+}
+
+@media (min-width: 60rem) {
+  .landing-example {
+    padding-block: 1rem 2rem;
+  }
+
+  .landing .prepared {
+    --line: 2.75rem;
+    grid-template-columns: auto auto 1fr;
+    margin-top: 1rem;
+    padding-bottom: calc(3 * var(--line) + 4rem);
+  }
+
+  .landing .prepared > .prepared-label {
+    grid-column: auto;
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  .landing .prepared > .sample-aside {
+    grid-area: 1 / 3;
+  }
+
+  .landing .sample-words {
+    max-width: 46rem;
+    font-size: 1.75rem;
+  }
+
+  .landing .sample-words p {
+    padding: 0.25rem 0.75rem;
+  }
+
+  .landing .nudge-line {
+    padding: 0.5rem 1.25rem;
+    font-size: 2.25rem;
+  }
+
+  .landing .actions {
+    justify-content: center;
+  }
+
+  .landing > [role="alert"] {
+    text-align: center;
+  }
+
+  .landing > [role="alert"] .notice {
+    max-width: 38rem;
+    margin-inline: auto;
+  }
+}

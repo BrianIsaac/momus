@@ -1,5 +1,80 @@
 # momus
 
-An AI interview coach: a spoken mock interview for a real job post, with coaching while you answer.
+Practise the interview out loud. momus tells you what is missing while you are still talking.
 
-Started on 24 December 2026 for Build Break (https://buildbreak.sh).
+momus is a spoken mock interview for a real job post. It writes the questions from the post. While
+you answer, it can show one short line when something is missing, such as "You have not said the
+result yet." After each answer it says what worked and builds a better answer from what you said and
+noted. It gives no score and does not guess your feelings. It leaves a gap in the better answer for a
+number, a date or a capitalised name that it does not find in what you said or noted. It can miss
+some, and it can get other things wrong.
+
+Started on 24 December 2026 for [Build Break](https://buildbreak.sh).
+
+## Try it without a key
+
+You need Node 22.22.2 or later in the 22 line, 24.15 or later in the 24 line, or 26, and pnpm 9.
+
+```
+pnpm install
+pnpm dev
+```
+
+Open the address it prints and press "Watch the sample". A made-up answer plays word by word, and the
+nudge comes from the same engine that a real interview uses. The sample needs no backend, no key, no
+microphone and, once the page has loaded, no network.
+
+## Run an interview
+
+An interview needs a Convex deployment and keys for the services below.
+
+1. Copy `.env.example` to `.env.local`. It names every setting and says what each is for.
+2. Run `npx convex dev`. It asks you to sign in, makes a deployment and fills in its address.
+3. Set the backend's keys on that deployment with `npx convex env set`.
+4. Set `DAILY_SPEND_CAP_CENTS` there too. Without it, momus makes no paid call.
+5. Run `pnpm dev`.
+
+## What it sends where
+
+| What | Where | Why |
+|---|---|---|
+| Your voice, with any names you say | AssemblyAI | To turn it into text |
+| What you say, and what you type or paste other than your name and a link, a job post or notes included, without the names and contact details momus finds | An AI model hosted by Hedra | To write the questions, find what is missing, and comment |
+| The questions | A voice hosted by Hedra, when one is set | To read them aloud |
+| A link to a job post | Firecrawl | To read the page |
+| Your words | momus's own backend, on Convex | To run the interview |
+| The page | Served by Vercel | |
+| That something failed, without your words | Sentry, when an address for it is set | To find faults |
+| The name you give in set-up | Nowhere. It stays in the tab | |
+| Your camera picture | Nowhere. It is measured in the browser | |
+
+Before anything is recorded, the consent screen says where your voice, your words and your picture go,
+and what AssemblyAI and Hedra may do with what they receive. momus does not find every name or
+number, so leave out any that you would not want to share. The backend deletes a session, with its
+words, no later than about two and a quarter hours after it starts.
+
+## Test it
+
+```
+pnpm check
+```
+
+This runs the type check, the linter, the format check and the tests. None of them needs a key, and
+the tests call no outside service.
+
+`node harness/run.ts` plays ten labelled answers to the nudge engine and counts which nudges are
+right. `pnpm bench` serves a page for each part that can be tried on its own.
+
+## Find your way
+
+| Folder | What it holds |
+|---|---|
+| `src/` | The page |
+| `convex/` | The backend |
+| `shared/` | Plain logic that the page, the backend and the harness use |
+| `harness/` | The tools that measure the nudge engine |
+| `bench/` | A page for each part that is tried on its own |
+| `tests/` | The tests, each at the path of what it tests |
+| `docs/` | The build plan and a handover for each piece of work |
+
+`hackathon.md` is the build log.

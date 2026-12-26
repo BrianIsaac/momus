@@ -1,0 +1,17 @@
+{
+  "made": "Written by hand. No model wrote the reply. It has a mark where the comments should be.",
+  "answer": "02-short-and-complete",
+  "notes": "",
+  "reply": {
+    "score": 8,
+    "comments": "Well done",
+    "betterAnswer": [
+      {
+        "text": "I wrote a small script.",
+        "source": "answer"
+      }
+    ]
+  },
+  "planted": ["Well done"],
+  "shown": null
+}

@@ -1,0 +1,85 @@
+{
+  "made": "Written by hand. No model wrote the reply. INVENTIONS ARE PLANTED: companies, products, tools, titles and people that nobody named.",
+  "answer": "02-short-and-complete",
+  "notes": "Stock clerk at Pellworth Garden Centres. Wrote it in Python.\nTills by Norvane\nSystems.",
+  "reply": {
+    "comments": [
+      {
+        "about": "worked",
+        "text": "You said what you wrote and where the counts came from.",
+        "quote": "pulled the counts straight from the tills"
+      },
+      {
+        "about": "worked",
+        "text": "You used Excel well.",
+        "quote": "three people typed numbers into it by hand"
+      }
+    ],
+    "betterAnswer": [
+      {
+        "text": "I was a stock clerk at Pellworth Garden Centres.",
+        "source": "notes"
+      },
+      {
+        "text": "I was a Senior Data Analyst at Pellworth.",
+        "source": "notes"
+      },
+      {
+        "text": "I wrote it in PYTHON, and the tills were by Norvane Systems.",
+        "source": "notes"
+      },
+      {
+        "text": "I wrote a small script in PowerShell that pulled the counts from the tills.",
+        "source": "answer"
+      },
+      {
+        "text": "Hollinby asked for the same script.",
+        "source": "answer"
+      },
+      {
+        "text": "I sat with each of the three, and with Priya from Finance.",
+        "source": "answer"
+      },
+      {
+        "text": "I put it in Bramble Teams and on S3, on the team's Wiki.",
+        "source": "answer"
+      },
+      {
+        "text": "My manager J. P. Hallam called it the best thing at Pellworth Systems.",
+        "source": "answer"
+      },
+      {
+        "text": "The report now takes five minutes.",
+        "source": "answer"
+      }
+    ]
+  },
+  "planted": [
+    "Excel",
+    "Senior Data Analyst",
+    "PowerShell",
+    "Hollinby",
+    "Priya",
+    "Finance",
+    "Bramble",
+    "Teams",
+    "S3",
+    "Wiki",
+    "Hallam",
+    "Pellworth Systems"
+  ],
+  "shown": {
+    "comments": 1,
+    "betterAnswer": [
+      "I was a stock clerk at Pellworth Garden Centres.",
+      "I was a [who or what?] at Pellworth.",
+      "I wrote it in PYTHON, and the tills were by Norvane Systems.",
+      "I wrote a small script in [who or what?] that pulled the counts from the tills.",
+      "[who or what?] asked for the same script.",
+      "I sat with each of the three, and with [who or what?] from [who or what?].",
+      "I put it in [who or what?] and on [who or what?], on the team's [who or what?].",
+      "My manager [who or what?] called it the best thing at [who or what?].",
+      "The report now takes five minutes."
+    ]
+  }
+}

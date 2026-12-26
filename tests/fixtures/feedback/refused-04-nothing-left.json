@@ -1,0 +1,31 @@
+{
+  "made": "Written by hand. No model wrote the reply. It has the shape that was asked for, and nothing of it can be shown.",
+  "answer": "02-short-and-complete",
+  "notes": "",
+  "reply": {
+    "comments": [
+      {
+        "about": "worked",
+        "text": "You scored full marks.",
+        "quote": "I wrote a small script"
+      },
+      {
+        "about": "worked",
+        "text": "You said it well.",
+        "quote": "I won an award"
+      }
+    ],
+    "betterAnswer": [
+      {
+        "text": "I am confident.",
+        "source": "answer"
+      },
+      {
+        "text": "It was a triumph.",
+        "source": "gap"
+      }
+    ]
+  },
+  "planted": ["full marks", "award", "triumph"],
+  "shown": null
+}

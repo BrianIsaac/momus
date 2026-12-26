@@ -366,7 +366,12 @@ Plan the shifts of two warehouses, every week, with C++.
       { FIRECRAWL_API_KEY: '' },
       'FIRECRAWL_API_KEY is not set, so momus cannot read a link. Paste the text instead.',
     ],
-    ['no cap', LINK, { DAILY_SPEND_CAP_CENTS: '' }, 'DAILY_SPEND_CAP_CENTS is not set'],
+    [
+      'no cap',
+      LINK,
+      { DAILY_SPEND_CAP_CENTS: '' },
+      'momus cannot use its paid services, because the most it may spend in a day has not been set.',
+    ],
     ['no room', LINK, { DAILY_SPEND_CAP_CENTS: '0.1' }, 'momus has reached what it may spend'],
   ])('makes no call with %s', async (_, link, settings, sentence) => {
     for (const [name, value] of Object.entries(settings)) {
