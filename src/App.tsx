@@ -65,7 +65,7 @@ function SessionScreens({
         <div role="alert">
           {session.failure !== null && <p className="notice">{session.failure}</p>}
         </div>
-        {/* The consent screen says it itself, among its own words. */}
+        {/* On the consent screen it stands among the words of that screen. */}
         {status.name !== 'none' && <ConnectionLine isWaiting={session.busy} />}
       </div>
     </>
@@ -87,7 +87,14 @@ function pickScreen(
   const { status } = session;
   switch (status.name) {
     case 'none':
-      return <Consent busy={session.busy} onAgree={session.start} onRefuse={onSample} />;
+      return (
+        <Consent
+          busy={session.busy}
+          onAgree={session.start}
+          onRefuse={onSample}
+          connection={<ConnectionLine isWaiting={session.busy} />}
+        />
+      );
     case 'connecting':
       return (
         <main className="page">
