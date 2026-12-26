@@ -6,7 +6,7 @@
 - **Live app:** not deployed
 - **Repo:** none
 - **Frontend:** not deployed
-- **Convex deployment:** not deployed, apart from a development deployment
+- **Convex deployment:** not deployed
 - **Components:** none
 - **Partner stack:** convex, firecrawl, assemblyai, sentry, hedra
 - **Convex features:** schema, tables, indexes, queries, mutations, actions, crons, scheduled functions, file storage, realtime queries
