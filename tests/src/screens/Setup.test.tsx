@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { FunctionReference } from 'convex/server';
 import { convexTest, type TestConvex } from 'convex-test';
-import { type ReactElement, useEffect, useState } from 'react';
+import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, internal } from '../../../convex/_generated/api';
 import schema from '../../../convex/schema';
@@ -21,6 +21,8 @@ const fake = vi.hoisted(() => ({
   isDown: false,
   /** Whether `pass` is what lets time go on, and draws the page again after what happens in it. */
   isClocked: false,
+  /** How many queries are being answered. */
+  running: 0,
   followers: new Set<() => Promise<void>>(),
 }));
 
@@ -41,21 +43,29 @@ vi.mock('convex/react', () => {
     useQuery: (query: FunctionReference<'query'>, args: Record<string, unknown> | 'skip') => {
       const [reply, setReply] = useState<unknown>();
       const key = JSON.stringify(args);
+      const latest = useRef(query);
       useEffect(() => {
         if (key === '"skip"') {
+          setReply(undefined);
           return;
         }
         const ask = async () => {
           if (fake.isDown) {
             return;
           }
-          const value = await backend().query(query, JSON.parse(key));
-          await update(async () => setReply(value));
+          fake.running += 1;
+          try {
+            const value = await backend().query(latest.current, JSON.parse(key));
+            await update(async () => setReply(value));
+          } finally {
+            fake.running -= 1;
+          }
         };
         fake.followers.add(ask);
         void ask();
         return () => void fake.followers.delete(ask);
-      }, [query, key]);
+        // A reference to a function is a new object each time it is read, so it is no sign of a change.
+      }, [key]);
       return reply;
     },
   };
@@ -75,6 +85,8 @@ vi.mock('../../../shared/spend/prices', async (importOriginal) => {
 const FIXTURE = jobPost('01-data-engineer');
 const LINK = 'https://jobs.example.com/data-engineer';
 const send = vi.fn<typeof fetch>();
+/** How the page runs an action, whichever it is. */
+type Run = (of: never, args: never) => Promise<unknown>;
 /** What the client of Convex says of a request whose connection went. */
 const CUT_OFF =
   '[CONVEX A(prepare:writeQuestions)] Connection lost while action was in flight\n  Called by client';
@@ -137,11 +149,6 @@ async function submit(): Promise<void> {
   );
 }
 
-/** Asks every open query again, as Convex does after a change and once the connection is back. */
-async function refresh(): Promise<void> {
-  await act(async () => void (await Promise.all([...fake.followers].map((ask) => ask()))));
-}
-
 /** Time that passes outside of the made-up clock, for what the backend does in threads of its own. */
 const waitForReal = globalThis.setTimeout;
 
@@ -152,13 +159,17 @@ const waitForReal = globalThis.setTimeout;
  */
 async function pass(ms = 0): Promise<void> {
   await act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
-  for (let round = 0; round < 20; round++) {
+  // Convex tells the page of every change by itself.
+  for (const ask of fake.followers) {
+    void ask();
+  }
+  // The page is drawn at the end of each `act`, and only then asks for what it needs next.
+  for (let quiet = 0; quiet < 3; quiet = fake.running > 0 ? 0 : quiet + 1) {
     await act(async () => {
       await new Promise((resolve) => waitForReal(resolve, 1));
       await vi.advanceTimersByTimeAsync(0);
     });
   }
-  await refresh();
 }
 
 /**
@@ -167,7 +178,7 @@ async function pass(ms = 0): Promise<void> {
  * @param check - Throws as long as it is not.
  */
 async function settle(check: () => void): Promise<void> {
-  for (let tries = 100; ; tries--) {
+  for (let tries = 500; ; tries--) {
     await pass();
     try {
       check();
@@ -181,21 +192,34 @@ async function settle(check: () => void): Promise<void> {
 }
 
 /**
+ * Waits for the backend, which gets on with nothing while the made-up clock stands still.
+ *
+ * @param work - What it was asked to do.
+ */
+async function finish<T>(work: Promise<T>): Promise<T> {
+  let isDone = false;
+  const done = (): void => {
+    isDone = true;
+  };
+  work.then(done, done);
+  await settle(() => expect(isDone).toBe(true));
+  return await work;
+}
+
+/**
  * Presses the button that asks for the questions, and has the connection go before the page hears of
  * them: it is told that the request was cut off, as the client of Convex does once it is back.
  *
  * @param reaches - What the request does in the backend: it never gets there, or runs on there.
  */
 async function submitAndCut(reaches: 'nothing' | 'backend'): Promise<void> {
-  const run = backend().action;
-  vi.spyOn(backend(), 'action').mockImplementationOnce((async (
-    ...asked: Parameters<typeof run>
-  ) => {
+  const run = backend().action as Run;
+  vi.spyOn(backend(), 'action').mockImplementationOnce((async (of: never, args: never) => {
     if (reaches === 'backend') {
-      void run(...asked).catch(() => {});
+      void run(of, args).catch(() => {});
     }
     throw new Error(CUT_OFF);
-  }) as typeof run);
+  }) as Run as never);
   fireEvent.click(screen.getByRole('button', { name: 'Write my questions' }));
   await pass();
 }
@@ -235,6 +259,7 @@ beforeEach(() => {
   fake.asked = [];
   fake.isDown = false;
   fake.isClocked = false;
+  fake.running = 0;
   fake.backend = convexTest(schema, modules);
   vi.stubEnv('DAILY_SPEND_CAP_CENTS', '100');
   vi.stubEnv('HEDRA_API_KEY', 'YOUR_KEY_HERE');
@@ -657,12 +682,19 @@ describe('Setup', () => {
 describe('questions whose request was cut off', () => {
   const FAILED = 'Something went wrong. Try again.';
 
-  /** Opens the set-up with a job post in it, on a made-up clock. */
-  const openFilled = async (): Promise<void> => {
-    await open();
-    fill('Text of the job post', FIXTURE.post);
+  beforeEach(() => {
     vi.useFakeTimers();
     fake.isClocked = true;
+    fake.backend = convexTest(schema, modules);
+  });
+
+  /** Opens the set-up with a job post in it. */
+  const openFilled = async (): Promise<void> => {
+    const starting = backend().action(api.sessions.start, { microphone: true });
+    sessionStorage.setItem('momus.secret', await finish(starting));
+    render(<Screen />);
+    await settle(() => expect(screen.getByRole('heading', { name: 'Set-up' })).toBeDefined());
+    fill('Text of the job post', FIXTURE.post);
   };
 
   it('are waited for, as long as the backend can take, with nothing said to have failed', async () => {
@@ -708,6 +740,13 @@ describe('questions whose request was cut off', () => {
     // They are not asked for a second time by themselves, which could be paid for twice.
     expect(send).not.toHaveBeenCalled();
 
+    // The next request is waited for as long as the first.
+    await submitAndCut('nothing');
+    await pass(LONGEST_WRITING_MS - 1);
+    expectWaiting();
+    await pass(1);
+    await settle(() => expect(screen.getByRole('alert').textContent).toBe(FAILED));
+
     fireEvent.click(screen.getByRole('button', { name: 'Write my questions' }));
     await settle(() => expect(screen.getByText('Step 2 of 2')).toBeDefined());
   });
@@ -728,11 +767,12 @@ describe('questions whose request was cut off', () => {
     await openFilled();
     await submitAndCut('nothing');
     expectWaiting();
-    await backend().run(async (ctx) => {
+    const deleting = backend().run(async (ctx) => {
       for (const { _id } of await ctx.db.query('sessions').collect()) {
         await ctx.db.delete(_id);
       }
     });
+    await finish(deleting);
 
     await settle(() => expect(screen.getByText('gone')).toBeDefined());
     expect(screen.queryByText('busy')).toBeNull();
@@ -741,16 +781,14 @@ describe('questions whose request was cut off', () => {
   it('are not waited for when they came before the page heard that the request was cut off', async () => {
     await openFilled();
     let cut = (): void => {};
-    const run = backend().action;
-    vi.spyOn(backend(), 'action').mockImplementationOnce((async (
-      ...asked: Parameters<typeof run>
-    ) => {
-      await run(...asked);
+    const run = backend().action as Run;
+    vi.spyOn(backend(), 'action').mockImplementationOnce((async (of: never, args: never) => {
+      await run(of, args);
       await new Promise<void>((resolve) => {
         cut = resolve;
       });
       throw new Error(CUT_OFF);
-    }) as typeof run);
+    }) as Run as never);
     fireEvent.click(screen.getByRole('button', { name: 'Write my questions' }));
     await settle(() => expect(screen.getByText('Your questions are ready.')).toBeDefined());
     expect(screen.getByText('busy')).toBeDefined();
