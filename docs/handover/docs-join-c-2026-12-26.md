@@ -46,11 +46,10 @@ In `tests/harness/deployCheck.test.ts`, the group "followed on a stand-in for th
 | Its own preparation, before each case | 10 seconds, the default | 60 seconds |
 
 Every expectation is as it was: with the two limits set aside, `diff` of the file at `5e7cd59` and here shows nothing and
-exits 0. No other group's limit moved. A case of this group that hangs is now reported after 60 seconds, not 5.
+exits 0. No other group's limit moved. A case of this group is now failed as too slow after 60 seconds, not 5. The limit is judged when the case comes back: the cases wait for git with `spawnSync`, so a command that never ends is not reported by this limit, before this change or after it.
 
 Why 60: in the runs below no case took a full second, but the first pass and its reader saw single cases take 12 to 18
-seconds on a busy disk. 60 is more than three times the slowest of those, and it is the limit that this file
-already gives to its other slow steps.
+seconds on a busy disk. 60 is more than three times the slowest of those, and it is the limit that this file already gives to its preparation and to its cases that start Node afresh.
 
 What each case took, in milliseconds, without its preparation: the file alone, three runs before the change.
 
