@@ -1148,7 +1148,9 @@ describe('docs/deploy.md', () => {
     });
 
     it('says that a push from the copy is refused and reaches no host, as it is', () => {
-      placeOf('is refused, and nothing reaches the git host');
+      placeOf(
+        'what you push there goes to the folder it was copied from and never to the git host. git refuses it',
+      );
       run(copy, 'echo undone > page; git commit -qam "fix: page"');
 
       expect(follow(copy, PUSH)).toMatchObject({

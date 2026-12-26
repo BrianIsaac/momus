@@ -426,8 +426,10 @@ Until then:
 
 ## 7. Do it again, or undo it
 
-In the folder that holds `main`, the one you pushed from in part 1. Not in `momus-build`: a push from there
-is refused, and nothing reaches the git host. From `momus-build`, the first command of part 6 takes you there.
+In the folder that holds `main`, the one you pushed from in part 1. Not in `momus-build`: what you push there
+goes to the folder it was copied from and never to the git host. git refuses it, or answers
+`Everything up-to-date`, which there does not mean that the git host has your change.
+From `momus-build`, the first command of part 6 takes you there.
 From anywhere else, such as a new terminal, `cd` to the folder you pushed from in part 1. `git remote -v` then
 shows the address on the git host. **Not run** on a git host or on Vercel. The git commands were **run** on a
 stand-in for the git host.
