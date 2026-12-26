@@ -2,8 +2,9 @@
 
 - **Link to the video:** none yet. Nothing has been recorded.
 - **Length:** 2 minutes 55 seconds. The limit is three minutes.
-- **Spoken:** 346 words by the speaker, counted at 140 words a minute: 2 minutes 28 seconds of
-  speaking. The app's own voice also reads one question, for which six seconds are kept.
+- **Spoken:** 346 words, counted at 140 words a minute: 2 minutes 28 seconds of speaking. That includes
+  the 19 words of the answer that beat 1 plays before beat 4 does. The app's own voice also reads one
+  question, for which six seconds are kept.
 - **Made up:** the job post, the notes and the answer. No firm, person, address or number in them is
   real, and the video says so on the screen.
 - **Real:** everything else. The interview, its nudge and its review come from the live address, in one
@@ -14,8 +15,8 @@ on the screen or in the code letter for letter, from the file beside them.
 
 ## Quoted from the first page
 
-Every sentence of the first page that this script uses stands here and nowhere else. The beats name
-the row. When the page changes, change this table.
+What this script quotes from the first page stands in this table, and beats 2 and 7 name its rows. When
+the page changes, change this table. F3 is also what the interview itself shows in beats 1 and 4.
 
 | Row | Words on the screen | File |
 |---|---|---|
@@ -226,8 +227,8 @@ interview.
 
 | From | To | Screen | What is seen |
 |---|---|---|---|
-| 2:40 | 2:52 | Consent | C1, then C2 to C6 down the page, each marked as the voice names it |
-| 2:52 | 2:55 | The first page | The pointer rests on F4 |
+| 2:40 | 2:51 | Consent | C1, then C2 to C6 down the page, each pointed at as the voice names it |
+| 2:51 | 2:55 | The first page | F6, then the pointer rests on F4 |
 
 | From | To | Who | Words |
 |---|---|---|---|
@@ -238,10 +239,10 @@ interview.
 | 2:50.0 | 2:51.3 | Voice-over | Sentry logs faults. |
 | 2:51.4 | 2:54.8 | Voice-over | The sample needs no sign-up and no microphone. |
 
-**Caption, to 2:52:** Built on Convex, Hedra, AssemblyAI, Firecrawl and Sentry. Firecrawl reads a post
+**Caption, to 2:51:** Built on Convex, Hedra, AssemblyAI, Firecrawl and Sentry. Firecrawl reads a post
 given as a link; this one was pasted.
 
-**Caption, from 2:52:** the live address, once there is one.
+**Caption, from 2:51:** the live address, once there is one.
 
 ## What is pasted
 
@@ -266,8 +267,8 @@ Seed order page, last spring. I was the only developer. Two members tested it fo
 **The nudge.**
 
 - The nudge about the result is considered only from 40 seconds after the first word, so the silence at
-  1:41 must not start sooner than 39 seconds in. At 150 words a minute the answer just reaches that; at
-  160 it does not, and no nudge comes. If the first word comes within three seconds of the clock's
+  1:41 must not start sooner than 38 seconds after it. Aim for 41. At 150 words a minute the answer just
+  reaches 38; at 160 it does not, and no nudge comes. If the first word comes within three seconds of the clock's
   start, a clock at 2:18 or less is late enough.
 - Then say nothing for two whole seconds. Leave out "in the end", "as a result" and "which meant" before
   that point: the engine takes them for a result.
@@ -281,7 +282,7 @@ seconds, start the shot later in the question and show the cut.
 
 **The camera.** Say yes to the camera on the consent screen, and take the three-second look at the
 check. Without that look the review has no figure for beat 5. Whoever watches the video sees the
-picture of the speaker.
+picture of the speaker, because the video is a recording of the screen.
 
 **What must hold.** Voice, model, transcription and spending limit are set on the deployment, with
 `HEDRA_VOICE_ID` for the app's voice and `SENTRY_DSN` for the sentence on Sentry. If either is not
