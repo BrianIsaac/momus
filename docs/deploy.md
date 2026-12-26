@@ -9,7 +9,9 @@ account on a git host, the repository and the Vercel account are made in part 1,
 part 3.
 
 **Until the redaction work has been read and is on the production branch, give the page's address to
-nobody and leave `DAILY_SPEND_CAP_CENTS` unset.** Part 6 says what you see until then, and the order after
+nobody and leave `DAILY_SPEND_CAP_CENTS` unset.** That work takes the names and contact details that momus finds
+out of a text before a text model gets it. It is on `main` now, so the first push of part 1 carries it, and it is
+live once the first deployment of part 4 has succeeded. Part 6 says what you see until then, and the order after
 it: the deployment, the check, the limit, and the address last.
 
 Each step is marked. **Run** means it was run on a copy of this repository with no key set. **Not run**
@@ -59,11 +61,11 @@ what needs a missing one then does not work.
 
 - **`HEDRA_API_KEY`**: the [developer console](https://www.hedra.com/develop/api-keys) of your Hedra
   account.
-- **`HEDRA_TEXT_MODEL`**: the `model` of `HEDRA_TEXT` in `shared/spend/prices.ts`, letter for letter. A
-  model without a price there is refused. While `HEDRA_TEXT` is `null`, no price has been filled in, so
-  leave the setting out.
+- **`HEDRA_TEXT_MODEL`**: the `model` of `HEDRA_TEXT` in `shared/spend/prices.ts`, letter for letter.
+  Today that is `glm-5.3-flash`. momus refuses a model that has no price there.
 - **`HEDRA_VOICE_ID`**: the id of one voice in the list that Hedra gives for your key. The end of part 3
-  has the command. While nothing under `convex/` reads the setting, leave it out.
+  has the command. momus has the questions spoken with that voice. Without the setting, the browser reads
+  them with a voice of the device, where it has one.
 - **`ASSEMBLYAI_API_KEY`** and **`FIRECRAWL_API_KEY`**: the page of API keys in your account with each.
 - **`SENTRY_DSN`** and **`VITE_SENTRY_DSN`**: the DSN of a Sentry project for the backend and of one for
   the page. Without them nothing is reported.
@@ -194,7 +196,8 @@ You should see `Test Files` and `Tests` near the end, each with a number `passed
 pnpm build
 ```
 
-You should see a list of files under `dist/`, then `built in` and a time.
+You should see a list of files under `dist/`, then `built in` and a time. Between them may stand a warning that
+some chunks are larger than 500 kB. It stops nothing.
 
 Then look for the name of every secret in what was built. The names come from `.env.example` and from
 what the code reads, never from an env file.
@@ -235,8 +238,8 @@ that you are signed in:
 pnpm exec convex login
 ```
 
-You should see your browser open, and after you agree `Saved credentials to` and the path of a file in
-your home folder.
+You should see it ask for a device name and whether to open the browser: press Enter for each. Then your browser
+opens, and after you agree you see `Saved credentials to` and the path of a file in your home folder.
 
 Then, for each setting, do the next three lines. First take its value without showing it. Paste it and press
 Enter:
@@ -342,8 +345,9 @@ wrong, and the last line is then `FAILED`. With YOUR-PAGE or YOUR-BACKEND still 
   to its end; whether the backend is ready; whether the page was built for that backend and carries the
   policy of `shared/policy/`; and whether the host sends the headers of `vercel.json`.
 - **What it asks for**: the files that the page's first file names as code or styles, and no others. The
-  face engine, its model and any code that is loaded later are not asked for. It reads the code and does
-  not run it: code that the host itself cut short, and sends uncompressed as if it were all, can pass.
+  pictures, the font, the face engine, its model and any code that is loaded later are not asked for. It
+  reads the code and does not run it: code that the host itself cut short, and sends uncompressed as if it
+  were all, can pass.
 - **What to compare yourself**: it prints the host that the page reports its failures to. Any address under
   `sentry.io` passes, another project's too, so compare that host with the one in your `VITE_SENTRY_DSN`.
 - It gives up after 20 seconds in all, reads no key and sends none. After a failure the shell may add
@@ -383,8 +387,9 @@ this takes you back to the folder it was copied from:
 cd "$(git remote get-url origin)"
 ```
 
-You should see nothing. If it says that there is no such file or directory, you were not in `momus-build`.
-Then ask where you are:
+You should see nothing. If it says that there is no such file or directory, you were not in `momus-build`. If it
+says `not a git repository`, you are in neither folder: go to the folder you pushed from in part 1. Then ask
+where you are:
 
 ```sh
 git remote -v
@@ -394,7 +399,8 @@ You should see the address of the repository on the git host. If it is a folder 
 still in `momus-build`.
 
 **Give the page's address to nobody, and leave `DAILY_SPEND_CAP_CENTS` unset, until the redaction work has
-been read and is on the production branch.** Then, in this order:
+been read and is on the production branch.** That work is on `main` now. If you pushed `main` with it in part 1,
+there is nothing more to push, and step 1 begins with the wait. Then, in this order:
 
 1. Push it as part 7 says. Wait for its deployment to succeed. On the branch is not yet live: after a failed
    build the old code still answers, and the limit would open paid calls to it. On Vercel, under Deployments,
@@ -408,19 +414,22 @@ been read and is on the production branch.** Then, in this order:
 Until then:
 
 - **While it is unset, every paid call is refused.** The page opens, and consent can be given. On the
-  set-up screen, "Write my questions" with a link to a job post then answers
-  `DAILY_SPEND_CAP_CENTS is not set to an amount, so nothing is paid for.` That is the limit at work and not
-  a fault. If a provider's setting or price is missing too, that may be named first.
+  set-up screen, "Write my questions" then answers
+  `momus cannot use its paid services, because the most it may spend in a day has not been set.` It does so
+  for a link to a job post and for a pasted one. The log of the production deployment, in the Convex dashboard,
+  names the setting. That is the limit at work and not a fault. If a provider's setting is missing too, or the text
+  model has no price, you may be told of that first.
 - **The address can be found without you.** GitHub, for one, shows the deployments of a public repository
   to everybody who can read it
   ([documentation](https://docs.github.com/en/repositories/viewing-activity-and-data-for-your-repository/viewing-deployment-activity-for-your-repository)).
-  Until the redaction work is there, the unset limit is what keeps a visitor's words from the paid services.
+  Until you set the limit, that refusal is what keeps a visitor's words from the paid services.
 
 ## 7. Do it again, or undo it
 
 In the folder that holds `main`, the one you pushed from in part 1. Not in `momus-build`: a push from there
-is refused, and nothing reaches the git host. The first two commands of part 6 take you to the right folder
-and show that you are in it. **Not run** on a git host or on Vercel. The git commands were **run** on a
+is refused, and nothing reaches the git host. From `momus-build`, the first command of part 6 takes you there.
+From anywhere else, such as a new terminal, `cd` to the folder you pushed from in part 1. `git remote -v` then
+shows the address on the git host. **Not run** on a git host or on Vercel. The git commands were **run** on a
 stand-in for the git host.
 
 ### Publish a change
@@ -476,12 +485,30 @@ A changed setting on Convex counts from the next call. A changed setting on Verc
    You should see `main -> main`.
 
 4. On Vercel, under Deployments, look for the new deployment. You should see the build command in its log, and
-   at the end that it is ready. If there is no new deployment, the backend has not been put back: redeploy the
-   deployment that is marked as current
-   ([documentation](https://vercel.com/docs/deployments/managing-deployments#redeploy-a-project)), and you
-   should see the build command in the log of that one.
+   at the end that it is ready. Then go on with step 5.
+
+   If there is no new deployment, the backend has not been put back. Look at the deployment that is marked as
+   current, and first at its commit. The list of step 1 shows whether that commit is older than the change.
+
+   - **It is older than the change you undid.** Redeploy that deployment
+     ([documentation](https://vercel.com/docs/deployments/managing-deployments#redeploy-a-project)). You should
+     see the build command in the log of the new one.
+   - **It is the change you undid, or a later one.** Then do not redeploy it: that publishes the change again.
+     Your push has started no build. In the project's settings, under Git, look whether the repository of part 1
+     is still connected
+     ([documentation](https://vercel.com/docs/project-configuration/git-settings)), and connect it if it is not.
+     Then make something to push, and do step 3 again:
+
+     ```sh
+     git commit --allow-empty -m "chore: build again"
+     ```
+
+     You should see `[main`, a new short name and `chore: build again`.
 
 5. Run the check of part 5, in this folder. You should see `PASSED`.
+
+**To bring the change back later**, do step 2 with the short name of the commit that undid it, and then the steps
+after it. Merging the same branch again does not bring it back: git counts that branch as merged.
 
 ### Vercel's own rollback
 
@@ -504,15 +531,17 @@ Neither of these was seen on a live project:
   ([documentation](https://vercel.com/docs/git/vercel-for-github#updating-the-production-domain)), and not
   whether the build command runs.
 
-One command shows both, in `momus-build` with its packages installed and `pnpm exec convex login` done. Run it
-after pushing a change that adds a function to the backend or takes one away:
+One command shows each of them, in `momus-build` with its packages installed and `pnpm exec convex login` done. It
+needs a change that adds a function to the backend or takes one away. For the first, roll back, push such a change,
+run the command, and then undo the rollback as above. For the second, push such a change, push the commit that
+undoes it, and run the command:
 
 ```sh
 pnpm exec convex function-spec --deployment YOUR-DEPLOYMENT
 ```
 
-You should see the functions of the live backend, but not with YOUR-DEPLOYMENT still in the line. If the
-change shows there, the push published the backend.
+You should see the functions of the live backend, but not with YOUR-DEPLOYMENT still in the line. If they are
+those of your last push, that push published the backend.
 
 ### The copy, once `main` has moved
 

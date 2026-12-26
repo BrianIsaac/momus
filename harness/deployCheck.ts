@@ -8,9 +8,9 @@ import { contentPolicy } from '../shared/policy/contentPolicy.ts';
 
 /** How long the whole check may take before it gives up on what has not answered. */
 export const PATIENCE_MS = 20_000;
-/** The most it reads of the page or of the backend's answer. The page is about 1,000 characters. */
+/** The most it reads of the page or of the backend's answer. The page is under 2,000 characters. */
 const MOST_BYTES = 1_000_000;
-/** The most it reads of one file of code or styles. The largest that a build names is under 0.5 MB. */
+/** The most it reads of one file of code or styles. The largest that a build names is about 0.5 MB. */
 const MOST_FILE_BYTES = 10_000_000;
 
 const USAGE = `Give the address of the page and the address of the backend, and nothing else:

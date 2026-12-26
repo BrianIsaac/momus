@@ -12,7 +12,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { brotliCompressSync, gzipSync } from 'node:zlib';
+import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import { getFunctionName } from 'convex/server';
 import { convexTest } from 'convex-test';
 import { build, type Rolldown } from 'vite';
@@ -21,6 +21,7 @@ import { api, internal } from '../../convex/_generated/api';
 import schema from '../../convex/schema';
 import { main, PATIENCE_MS, type Send, send } from '../../harness/deployCheck.ts';
 import { contentPolicy } from '../../shared/policy/contentPolicy.ts';
+import { PRICES } from '../../shared/spend/prices';
 import { modules } from '../convex/modules';
 
 /** What `vercel.json` holds, as far as these tests read it. */
@@ -170,9 +171,13 @@ function headersOf(path: string): Record<string, string> {
   return Object.fromEntries(listHeaders(path));
 }
 
-/** Compresses what a file holds, as a host would. */
+/**
+ * Compresses what a file holds, as a host would. Brotli's own default is its slowest level, which
+ * takes most of a second for the code of the page, and that second would count as the host's.
+ */
 function compress(coding: 'gzip' | 'br', body: string | Uint8Array): Buffer {
-  return coding === 'gzip' ? gzipSync(body) : brotliCompressSync(body);
+  const params = { [constants.BROTLI_PARAM_QUALITY]: 5 };
+  return coding === 'gzip' ? gzipSync(body) : brotliCompressSync(body, { params });
 }
 
 /**
@@ -917,14 +922,19 @@ describe('docs/deploy.md', () => {
 
   it('repeats what a refused call says while no limit is set', async () => {
     vi.stubEnv('DAILY_SPEND_CAP_CENTS', '');
-    const refusal = 'DAILY_SPEND_CAP_CENTS is not set to an amount, so nothing is paid for.';
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const refusal =
+      'momus cannot use its paid services, because the most it may spend in a day has not been set.';
     const call = convexTest(schema, modules).mutation(internal.spend.startCall, {
       service: 'nothing',
       worst: {},
     });
 
     await expect(call).rejects.toThrow(refusal);
-    placeOf(refusal);
+    expect(log.mock.calls.join()).toContain('DAILY_SPEND_CAP_CENTS');
+    log.mockRestore();
+    placeOf('The log of the production deployment, in the Convex dashboard, names the setting');
+    placeOf(`\`${refusal}\``);
   });
 
   it('gives each command on one line, and what you should see after it', () => {
@@ -957,12 +967,16 @@ describe('docs/deploy.md', () => {
     ['a password being refused', '## 1. ', 'GitHub refuses the password of your account'],
     ['a token or a key', '## 1. ', 'personal access token'],
     ['the network', '## 2. ', 'so it needs the network'],
+    ['a warning of the build', '## 2. ', 'chunks are larger than 500 kB'],
+    ['two questions before the sign-in', '## 3. ', 'press Enter for each'],
     ['which setting is written', '## 3. ', 'in place of `HEDRA_API_KEY`'],
     ['an account with Hedra', '## 3. ', 'a Hedra account and its key'],
     ['the parts before it', '## 4. ', 'the repository of part 1 and the deploy key of part 3'],
     ['a deployment', '## 5. ', 'the deployments of parts 3 and 4'],
     ['a word in capitals left in the check', '## 5. ', '`cannot be reached (ENOTFOUND)`'],
     ['a word in capitals left in a curl line', '## 5. ', 'prints nothing at all'],
+    ['the removal being on main', '## 6. ', 'That work is on `main` now'],
+    ['a deployment not to be built again', '## 7. ', 'do not redeploy it'],
   ])('says in its part what a step needs or does: %s', (_name, part, words) => {
     const rest = said.slice(placeOf(part));
 
@@ -1075,6 +1089,47 @@ describe('docs/deploy.md', () => {
       expect(hosted('page')).toMatch(/^good\n/);
     });
 
+    it('says what the line back answers in any folder but the copy, and where to go from there', () => {
+      placeOf(
+        'From `momus-build`, the first command of part 6 takes you there. From anywhere else',
+      );
+      placeOf('If it says `not a git repository`, you are in neither folder');
+      for (const line of [BACK, 'git remote -v']) {
+        const { output } = follow(root, line);
+        expect(output).toContain('not a git repository');
+        expect(output.startsWith(`${root}\n`)).toBe(true);
+      }
+
+      placeOf('no such file or directory, you were not in `momus-build`');
+      run(main, 'git remote set-url origin https://git.example.com/made-up/momus.git');
+      const { output } = follow(main, BACK);
+      expect(output).toContain('No such file or directory');
+      expect(output.startsWith(`${main}\n`)).toBe(true);
+    });
+
+    it('brings an undone change back by undoing the commit that undid it, and not by the same merge', () => {
+      placeOf('Merging the same branch again does not bring it back');
+      follow(main, REVERT, { COMMIT: 'HEAD' });
+
+      expect(run(main, 'git merge --no-ff --no-edit change').output).toContain(
+        'Already up to date',
+      );
+      expect(readFileSync(join(main, 'page'), 'utf8')).toBe('good\n');
+      expect(follow(main, REVERT, { COMMIT: 'HEAD' }).status).toBe(0);
+      expect(readFileSync(join(main, 'page'), 'utf8')).toBe('bad\n');
+    });
+
+    it('gives a line that makes something to push when there is nothing new', () => {
+      follow(main, PUSH);
+      const before = readFileSync(join(main, 'page'), 'utf8');
+
+      expect(follow(main, 'git commit --allow-empty -m "chore: build again"').output).toMatch(
+        /^\[main \w+\] chore: build again\n/,
+      );
+      expect(follow(main, PUSH).output).toMatch(/\w+\.\.\w+ +main -> main/);
+      expect(readFileSync(join(main, 'page'), 'utf8')).toBe(before);
+    });
+
     it('undoes a change that is no merge with the same line', () => {
       run(main, 'echo worse > page; git commit -qam "fix: page"');
 
@@ -1166,9 +1221,11 @@ describe('docs/deploy.md', () => {
     placeOf(`${packageManager.replace('@', ' ')}, and Node`);
   });
 
-  it('says where the name of the text model is to be found', () => {
+  it('says where the name of the text model is to be found, and what it is', () => {
     placeOf('the `model` of `HEDRA_TEXT` in `shared/spend/prices.ts`');
     expect(readFileSync('shared/spend/prices.ts', 'utf8')).toMatch(/^const HEDRA_TEXT\b/m);
+    expect(PRICES.hedra_questions?.model).toMatch(/./);
+    placeOf(`Today that is \`${PRICES.hedra_questions?.model}\``);
   });
 
   it('names no address of a deployment, no repository and no folder of a machine', () => {
@@ -1216,17 +1273,19 @@ describe('docs/deploy.md', () => {
     expect(searchFor('').status).not.toBe(0);
   });
 
-  it('lists every setting that the backend reads', () => {
+  it('lists every setting that the backend reads, and says of no other that the backend reads it', () => {
     const files = execFileSync('git', ['ls-files', 'convex'], { encoding: 'utf8' })
       .split('\n')
       .filter((path) => path.endsWith('.ts') && !path.includes('_generated'))
       .map((path) => readFileSync(path, 'utf8'))
       .filter((code) => code.includes('process.env'));
     const read = files.flatMap(
-      (code) => code.match(/(?<=process\.env\.|')[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/g) ?? [],
+      (code) => code.match(/(?<=\bprocess\.env\.|\breadSetting\(')[A-Z][A-Z0-9_]*\b/g) ?? [],
     );
+    const rows = [...GUIDE.matchAll(/^\| `([A-Z][A-Z0-9_]+)` \|[^|]*\| The backend\b/gm)];
 
     expect(new Set(read).size).toBeGreaterThan(4);
     expect(read.filter((name) => !listSecrets().includes(name))).toEqual([]);
+    expect([...new Set(read)].sort()).toEqual(rows.map(([, name]) => name).sort());
   });
 });
