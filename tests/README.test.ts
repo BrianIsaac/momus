@@ -16,8 +16,15 @@ it('begins with the one sentence', () => {
   expect(README.split('\n').slice(0, 3)).toEqual([
     '# momus',
     '',
-    'Practise the interview out loud. momus tells you what is missing while you are still talking.',
+    'Practise the interview out loud. momus tells you what is missing while you talk, and can see how much you face the camera.',
   ]);
+});
+
+it('says of the camera what the landing page says, and that it is counted on the device', () => {
+  expect(flatten(README)).toContain(
+    'If you turn your camera on, it also counts, on your device, how much you faced the camera and ' +
+      'how often you looked away for more than three seconds.',
+  );
 });
 
 it('names only commands, files and settings that exist', () => {

@@ -60,7 +60,7 @@ describe('renderApp', () => {
 
     expect(openedClients).toEqual([]);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-      'Practise the interview out loud. momus tells you what is missing while you are still talking.',
+      'Practise the interview out loud. momus tells you what is missing while you talk, and can see how much you face the camera.',
     );
     pressStart();
     expect(screen.getByText(/VITE_CONVEX_URL is not set/)).toBeDefined();
@@ -75,7 +75,7 @@ describe('renderApp', () => {
 
     expect(openedClients).toEqual([]);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-      'Practise the interview out loud. momus tells you what is missing while you are still talking.',
+      'Practise the interview out loud. momus tells you what is missing while you talk, and can see how much you face the camera.',
     );
     pressStart();
     expect(screen.getByText(/VITE_CONVEX_URL is not a full web address/)).toBeDefined();
