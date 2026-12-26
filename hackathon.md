@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** assemblyai-stt-3-7-realtime-agent for transcription; glm-5.3-flash on Hedra for text, the only text model the backend will call; elevenlabs-v3 on Hedra for the voice; MediaPipe's face_landmarker in the browser
 - **Started:** 2026-12-23T18:12:31Z
-- **Last updated:** 2026-12-26T03:00:38Z
+- **Last updated:** 2026-12-26T03:02:12Z
 
 ## Partner evidence
 
@@ -168,3 +168,12 @@ voice, the words and the picture go, stands "You need to be 18 or over." (`src/s
 Nothing checks a person's age, and the screen does not ask for it. The tests hold the sentence, its
 place, and that the only things to fill in or press on the screen are the boxes for the microphone
 and the camera and its two buttons (`tests/src/screens/Consent.test.tsx`).
+
+### 2026-12-26 - bc3d88b
+The files for hosting momus exist. They are files and not a deployment: the page is served nowhere yet.
+`vercel.json` tells Vercel the one command that builds the page with the backend's address and then
+publishes the backend, and which headers to send. `harness/deployCheck.ts` is a check to run after a
+deployment. Given the addresses of a page and its backend, it says whether the page loads with the code
+and styles it names, was built for that backend and carries its content policy, whether the backend is
+ready, and whether the host sends the headers of `vercel.json`. It has been tested only against
+stand-ins (`tests/harness/deployCheck.test.ts`). The steps to deploy are in `docs/deploy.md`.
