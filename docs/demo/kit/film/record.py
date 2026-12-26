@@ -37,7 +37,7 @@ from playwright.async_api import (
 )
 
 from film.cuts import write_marks
-from film.layout import STAGE
+from film.layout import SCALE, STAGE
 from film.listen import Listener
 from film.script import SCRIPT, Script, read_script
 from film.sound import FILM_RATE, Sound, lay, write_sound
@@ -46,8 +46,6 @@ from film.takes import Spoken, lay_answer
 REPOSITORY: Final = Path(__file__).resolve().parents[4]
 STAND: Final = Path(__file__).with_name("stand.mjs")
 IN_PAGE: Final = Path(__file__).with_name("in-page.js")
-SCALE: Final = 1.25
-"""How much larger than usual the browser draws, so that the page can be read in a film."""
 PORTS: Final = {"interview": (4390, 4391), "pages": (4392, 4393)}
 """Where the page and the backend answer. The first page and the consent screen ask no backend, so
 both halves can be recorded side by side."""
@@ -60,7 +58,9 @@ ANSWER_FROM: Final = 58.0
 OPENING: Final = 0.25
 """About how long the browser takes to open its microphone."""
 DONE_AT: Final = 109.5
-ASIDE: Final = (1130, 300)
+CUT_MS: Final = 500
+"""How long an edge of the picture may cut a line or a control before it is told of."""
+ASIDE: Final = (722, 164)
 """Where the pointer rests beside the page, over none of its words."""
 
 
@@ -112,6 +112,7 @@ class Film:
         self._began = time.time()
         width, height = STAGE
         size = {"maxWidth": width, "maxHeight": height}
+        await self.page.evaluate("window.__cut = {}")
         await self._send("Page.startScreencast", {"format": "jpeg", "quality": 95, **size})
 
     async def _send(self, method: str, params: dict[str, Any]) -> None:
@@ -191,7 +192,7 @@ class Film:
         await self.page.mouse.up()
 
     async def scroll(self, top: float, seconds: float) -> None:
-        """Scroll the page gently until a place in it is at the top."""
+        """Scroll the page gently until a place in it is near the top, with no line of it cut."""
         await self.page.evaluate("([top, ms]) => window.__scroll(top, ms)", [top, seconds * 1000])
 
     async def scroll_to(self, text: str, seconds: float, below: float = 40) -> None:
@@ -209,6 +210,25 @@ class Film:
         )
         await self.scroll(max(float(top) - below, 0), seconds)
 
+    async def scroll_to_box(self, selector: str, seconds: float, below: float) -> None:
+        """Scroll gently until a box of the page is near the top.
+
+        Args:
+            selector: What finds it.
+            seconds: How long it takes.
+            below: How far below the top it comes to rest.
+        """
+        box = self.page.locator(selector).first
+        top = await box.evaluate("(box) => box.getBoundingClientRect().top + window.scrollY")
+        await self.scroll(float(top) - below, seconds)
+
+    async def tell_cut(self) -> None:
+        """Name what an edge of the picture cut in two while the page stood still."""
+        for name, cut in (await self.page.evaluate("window.__cut")).items():
+            if cut["ms"] >= CUT_MS:
+                last = cut["last"] / 1000 - self._began
+                print(f'CUT: "{name}" for {cut["ms"] / 1000:.1f} s, until {last:.1f} s', flush=True)
+
     async def end(self, out: Path) -> None:
         """Stop filming, and write the film and its marks.
 
@@ -220,6 +240,7 @@ class Film:
         """
         last = self.now
         await self._send("Page.stopScreencast", {})
+        await self.tell_cut()
         if not self._frames:
             msg = f"nothing was filmed for {out.name}"
             raise RecordError(msg)
@@ -364,14 +385,16 @@ async def film_interview(
         await page.get_by_role("button", name="Agree and continue").click()
         await page.get_by_role("heading", name="Set-up").wait_for()
         await asyncio.sleep(0.5)
+        await film.scroll(0, 0)
         await film.begin()
-        await film.point(900, 60, 0.1)
+        await film.point(*ASIDE, 0.1)
         await asyncio.sleep(0.5)
 
         await film_set_up(film, read_pasted())
         await film_answer(film, transcriber, answer)
 
         await page.get_by_text("A better answer").first.wait_for()
+        await film.scroll(0, 0)
         await film.point(*ASIDE, 0.2)
         await asyncio.sleep(0.4)
         await show_review(film, script)
@@ -385,24 +408,26 @@ async def film_set_up(film: Film, pasted: tuple[str, str]) -> None:
     page = film.page
     post = film.mark("post")
     await asyncio.sleep(0.4)
-    await film.scroll_to("What are you preparing for?", 0.7, 90)
+    await film.scroll_to("Text of the job post", 0.7, 12)
     await film.point_at("Text of the job post", 0.5, role="textbox")
     await page.get_by_label("Text of the job post").fill(pasted[0])
     await film.wait_until(post + 3.4)
+    await film.scroll_to("Notes on your work", 0, 12)
+    await film.point(*ASIDE, 0.05)
     film.mark("notes")
-    await film.scroll_to("Your name", 0.8, 40)
-    await film.point_at("Notes on your work", 0.4, role="textbox")
+    await asyncio.sleep(0.4)
+    await film.point_at("Notes on your work", 0.5, role="textbox")
     await page.get_by_label("Notes on your work").fill(pasted[1])
-    await film.wait_until(post + 6.0)
+    await film.wait_until(film.marks["notes"] + 2.6)
     await film.press("Write my questions", 0.5)
 
     await page.get_by_text("Your questions are ready.").wait_for()
-    await page.evaluate("window.scrollTo(0, 0)")
-    await film.point(1100, 200, 0.2)
+    await film.scroll(0, 0)
+    await film.point(*ASIDE, 0.2)
     await asyncio.sleep(0.3)
     questions = film.mark("questions")
-    await film.wait_until(questions + 4.0)
-    await film.scroll(400, 2.0)
+    await film.wait_until(questions + 3.0)
+    await film.scroll(340, 1.4)
     await film.wait_until(questions + 8.2)
     await film.press("Start the interview", 0.6)
 
@@ -411,13 +436,16 @@ async def film_answer(film: Film, transcriber: Transcriber, answer: list[Spoken]
     """Hear the question out, answer it and press "Done", with every mark the cut needs."""
     page = film.page
     await page.get_by_role("button", name="Stop the voice").wait_for()
+    await film.scroll_to("Tell me about a slow page", 0, 24)
     asked = film.mark("asked")
-    await page.evaluate("window.scrollTo(0, 0)")
-    await film.point(*ASIDE, 0.7)
-    await film.wait_until(asked + 6.3)
+    await film.point(*ASIDE, 0.3)
+    await film.wait_until(asked + 6.9)
     await film.press("Start my answer", 0.6)
     pressed = film.mark("pressed")
-    await film.point(*ASIDE, 0.8)
+    await asyncio.sleep(0.4)
+    # From above the place of the nudge to below "Done": all that changes during the answer.
+    await film.scroll_to_box(".nudge", 0.8, 38)
+    await film.point(*ASIDE, 0.5)
     while transcriber.first_sound_at is None:
         await asyncio.sleep(0.02)
         if film.now > pressed + 10:
@@ -437,16 +465,18 @@ async def show_review(film: Film, script: Script) -> None:
     begun = film.mark("review")
     beat = next(beat for beat in script.beats if beat.number == 5)
     says = [each.start - beat.start for each in script.voice_over if each.beat == beat.number]
+    # When, which words come near the top, how far below it, and how long the way there takes.
     stops = (
-        (says[1], "What worked and what was missing", 0.9),
-        (says[2], "A better answer", 1.0),
-        (says[4] - 0.4, "Missing, for you to add", 1.2),
-        (says[5], "Delivery", 1.0),
+        (says[1] - 0.3, "What worked and what was missing", 12, 0.8),
+        (says[1] + 1.8, "This was missing", 170, 0.8),
+        (says[2] - 0.1, "A better answer", 12, 0.8),
+        (says[3] - 0.3, "So I changed the list", 90, 1.0),
+        (says[4] - 0.4, "Missing, for you to add", 200, 1.0),
+        (says[5] - 0.4, "Delivery", 12, 0.9),
+        (says[5] + 3.0, "Pauses", 12, 0.9),
     )
-    for at, words, seconds in stops:
-        await film.wait_until(begun + at - 0.3)
-        # A gap stands at the foot of the better answer, so the sentences above it stay in sight.
-        below = 380 if words.startswith("Missing") else 24
+    for at, words, below, seconds in stops:
+        await film.wait_until(begun + at)
         await film.scroll_to(words, seconds, below)
     await film.wait_until(begun + beat.end - beat.start + 0.5)
 
@@ -465,8 +495,13 @@ async def film_first_page(browser: Browser, work: Path) -> None:
         await film.page.get_by_role("button", name="Watch the sample").wait_for()
         shown = await film.page.evaluate("window.__noted['shown']")
         begun = film.mark("start", shown / 1000 + 0.05)
-        await film.wait_until(begun + 18.4)
-        await film.point_at("Start with my job post", 0.8, role="button")
+        # A little down, so that the whole of the row with its label is in sight.
+        await film.scroll(20, 0)
+        await film.wait_until(begun + 4.4)
+        await film.scroll_to_box(".prepared h2", 1.0, 3)
+        await film.wait_until(begun + 17.4)
+        await film.scroll_to("Watch the sample", 0.9, 200)
+        await film.point_at("Start with my job post", 0.6, role="button")
         await film.wait_until(begun + 21)
         for name, at in (await film.page.evaluate("window.__noted")).items():
             film.mark(name, at / 1000)
@@ -478,21 +513,22 @@ async def film_consent(browser: Browser, work: Path, script: Script) -> None:
         await film.page.goto(film.address)
         await film.page.get_by_role("button", name="Start with my job post").click()
         await film.page.get_by_text("Here is where your voice").wait_for()
+        await film.scroll(0, 0)
         await film.begin()
-        await film.point(1000, 60, 0.1)
+        await film.point(*ASIDE, 0.1)
         await asyncio.sleep(0.4)
         begun = film.mark("start")
         beat = script.beats[-1]
         says = [each.start - beat.start for each in script.voice_over if each.beat == beat.number]
-        await film.wait_until(begun + 0.4)
-        await film.scroll_to("Your camera picture never", 0.5, 420)
-        await film.point_at("Your camera picture never", 0.35, left=True)
+        await film.wait_until(begun + 0.2)
+        await film.scroll_to("Your camera picture never", 0.5, 230)
+        await film.point_at("Your camera picture never", 0.3, left=True)
         await film.wait_until(begun + says[1] - 0.3)
-        await film.scroll_to("Here is where your voice", 0.7, 20)
+        await film.scroll_to("Here is where your voice", 0.6, 12)
         await film.point_at("Your voice goes to AssemblyAI", 0.4, left=True)
-        await film.wait_until(begun + says[2] - 0.2)
-        await film.scroll_to("Your words may be kept", 0.5, 420)
-        await film.point_at("Your words may be kept", 0.5, left=True)
+        await film.wait_until(begun + says[2] - 0.3)
+        await film.scroll_to("The text of what you say", 0.6, 16)
+        await film.point_at("Your words may be kept", 0.4, left=True)
         await film.wait_until(begun + says[2] + 1.7)
         await film.point_at("The text of what you say", 0.5, left=True)
         await film.wait_until(begun + says[3] - 0.1)
@@ -505,14 +541,14 @@ async def film_last_page(browser: Browser, work: Path) -> None:
     async with open_film(browser, work, "last-page") as film:
         await film.page.goto(film.address)
         await film.page.get_by_role("button", name="Watch the sample").wait_for()
-        await film.scroll_to("There is no sign-up.", 0.01, 300)
+        await film.scroll_to("There is no sign-up.", 0, 200)
         await film.begin()
-        await film.point(900, 380, 0.1)
+        await film.point(*ASIDE, 0.1)
         await asyncio.sleep(0.4)
         begun = film.mark("start")
         await film.point_at("There is no sign-up.", 0.4, left=True)
         await film.wait_until(begun + 1.7)
-        await film.scroll(0, 0.8)
+        await film.scroll_to("Watch the sample", 0.8, 200)
         await film.point_at("Watch the sample", 0.5, role="button")
         await film.wait_until(begun + 5.2)
 
@@ -525,27 +561,28 @@ async def film_harness(browser: Browser, work: Path) -> None:
     async with open_film(browser, work, "harness") as film:
         await film.page.set_content(
             "<style>body{margin:0;background:#171614;color:#f3f0ea}"
-            "pre{margin:0;padding:28px 60px;font:22px/32px 'DejaVu Sans Mono',monospace}</style>"
-            "<pre></pre>"
+            "pre{box-sizing:border-box;height:324px;margin:2px 0;padding:0 16px;overflow:hidden;"
+            "font:12.4px/18px 'DejaVu Sans Mono',monospace}</style><pre></pre>"
         )
-        await film.page.evaluate(
-            "(text) => { document.querySelector('pre').textContent = text; }",
-            f"$ {' '.join(command)}\n{done.stdout}",
-        )
+        lines = [f"$ {' '.join(command)}", *done.stdout.splitlines()]
         # The line after the third pass is not in the shot.
-        end = await film.page.evaluate(
-            """() => {
-                const pre = document.querySelector('pre');
-                const lines = pre.textContent.split('\\n');
-                const last = lines.findIndex((line) => /^(PASSED|FAILED):/.test(line));
-                return 28 + (last - 1) * 32 + 8 - window.innerHeight;
-            }"""
+        last = next(at for at, line in enumerate(lines) if line.startswith(("PASSED:", "FAILED:")))
+        tops = [at for at, line in enumerate(lines) if line.startswith("Pass ")]
+        pre = film.page.locator("pre")
+        await pre.evaluate(
+            "(pre, text) => { pre.textContent = text; }", "\n".join(lines[: last - 1])
         )
         await film.begin()
         await asyncio.sleep(0.4)
         begun = film.mark("start")
-        await film.wait_until(begun + 2)
-        await film.scroll(float(end), 16)
+        # It moves by whole lines, as a terminal does, and rests on each pass.
+        shown = 0
+        for top, at, seconds in zip(tops, (2.6, 6.6, 13.0), (0.4, 1.5, 1.5), strict=True):
+            begins = shown
+            while shown < top:
+                shown += 1
+                await film.wait_until(begun + at + seconds * (shown - begins) / (top - begins))
+                await pre.evaluate("(pre, line) => { pre.scrollTop = line * 18; }", shown)
         await film.wait_until(begun + 21)
 
 

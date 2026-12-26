@@ -10,21 +10,32 @@ from PIL import ImageFont
 
 FRAME: Final = (1920, 1080)
 FPS: Final = 30
-HEAD: Final = 84
+HEAD: Final = 104
 """Two lines: what stands in for the sound, and what stands in for the picture."""
-WORDS: Final = 58
-CAPTION: Final = 46
-DRAFT: Final = 42
+WORDS: Final = 60
+CAPTION: Final = 50
+DRAFT: Final = 46
 STAGE: Final = (FRAME[0], FRAME[1] - HEAD - WORDS - CAPTION - DRAFT)
 """The room for the picture. A recording is fitted into it whole."""
 STAGE_FOOT: Final = HEAD + STAGE[1]
+SCALE: Final = 2.5
+"""How much larger than usual the page is drawn, as a browser's zoom of 250% does. The window is
+then as wide as one of 768 points, and the page has the layout of that width."""
+LEAST_TYPE: Final = 30
+"""The smallest type that has to be read, by its em, in pixels of the picture. A phone held upright
+shows the picture about 390 points wide, so this is a type of 6 points there."""
+LEAST_PAGE_TYPE: Final = 14
+"""The smallest type of the page itself, in its own points: the source under a sentence of the
+better answer."""
+EM: Final = 0.859
+"""The em of the font in what libass takes for its size, which is the whole height of the font."""
 
 FONT: Final = "DejaVu Sans"
-HEAD_SIZE: Final = 25
-WORDS_SIZE: Final = 36
-CAPTION_SIZE: Final = 26
-DRAFT_SIZE: Final = 26
-MARGIN: Final = 28
+HEAD_SIZE: Final = 38
+WORDS_SIZE: Final = 42
+CAPTION_SIZE: Final = 36
+DRAFT_SIZE: Final = 32
+MARGIN: Final = 24
 
 GROUND: Final = "15181C"
 """The colour behind every band but the last, red, green and blue."""
@@ -40,8 +51,7 @@ type Line = tuple[str, float, float, int, str]
 def measure_text(text: str, size: int, *, bold: bool = False) -> float:
     """Measure how wide a line is in the picture, in pixels."""
     font = ImageFont.truetype(f"DejaVuSans{'-Bold' if bold else ''}.ttf", 200)
-    # libass takes a size for the whole height of a font, and Pillow for its em.
-    return font.getlength(text) / 200 * size * 0.859
+    return font.getlength(text) / 200 * size * EM
 
 
 def fits(text: str, size: int, *, bold: bool = False) -> bool:

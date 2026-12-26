@@ -8,10 +8,21 @@ import numpy as np
 import pytest
 
 from film.captions import split_line, time_cues, write_srt
-from film.cut import list_captions, list_stand_ins, main, mix, repeat_end
+from film.cut import Voices, assemble, list_captions, list_stand_ins, main, mix, repeat_end
 from film.cuts import CutError, parse_time, read_cuts, read_marks
-from film.interview import read_interview
-from film.layout import CAPTION_SIZE, FRAME, HEAD_SIZE, STAGE, WORDS_SIZE, fits
+from film.interview import Interview, read_interview
+from film.layout import (
+    CAPTION_SIZE,
+    EM,
+    FRAME,
+    HEAD_SIZE,
+    LEAST_PAGE_TYPE,
+    LEAST_TYPE,
+    SCALE,
+    STAGE,
+    WORDS_SIZE,
+    fits,
+)
 from film.listen import Listener, Word, compare, time_words
 from film.script import SCRIPT, find_problems, read_script, read_time, write_time
 from film.sound import FILM_RATE, Sound, find_voice, lay, settle_words, write_sound
@@ -130,6 +141,27 @@ def test_every_line_fits_its_band() -> None:
     )
     assert STAGE[1] % 2 == 0
     assert STAGE[1] < FRAME[1]
+
+
+def test_all_type_can_be_read_on_a_phone() -> None:
+    """No band, and no line of the page, has smaller type than the least."""
+    assert min(HEAD_SIZE, WORDS_SIZE, CAPTION_SIZE) * EM >= LEAST_TYPE
+    assert LEAST_PAGE_TYPE * SCALE >= LEAST_TYPE
+
+
+@pytest.mark.parametrize("name", ["interview", "first-page", "consent", "last-page"])
+def test_a_local_build_is_called_one(name: str) -> None:
+    """Wherever the page is shown, the head band says that it is a local build."""
+    rows = [cut for cut in read_cuts(SCRIPT_READ) if cut.source == name]
+    assert rows
+    assert all("a local build" in cut.stands_for for cut in rows)
+
+
+def test_the_counts_of_the_review_are_labelled() -> None:
+    """While the review shows, the head band says where the words and times it counts come from."""
+    review = next(cut for cut in read_cuts(SCRIPT_READ) if cut.mark == "review")
+    assert (review.start, review.end) == (110, 140)
+    assert "Delivery counts words and times taken from the script" in review.stands_for
 
 
 def test_captions_are_the_scripts() -> None:
@@ -266,6 +298,75 @@ def test_marks_that_cannot_be_used_are_refused(tmp_path: Path, marks: str, why: 
         read_interview(SCRIPT_READ, tmp_path / "none.mp4", path, SureListener([]))
 
 
+class TimedListener(Listener):
+    """Hears the answer at the times it is given: a second for the last word, the rest before."""
+
+    def __init__(self, begins: float, stop: float, ends: float) -> None:
+        """Say when the answer begins, how long its stop is, and when its last word ends."""
+        self._begins, self._stop, self._ends = begins, stop, ends
+
+    def hear(self, sound: Sound, hint: str | None = None) -> list[Word]:
+        """Hear the seven sentences."""
+        del sound, hint
+        words = [word for each in SCRIPT_READ.answer for word in each.text.split()]
+        after = SCRIPT_READ.answer[-1].words
+        step = (self._ends - self._begins - self._stop) / len(words)
+        return [
+            Word(word, at, at + step)
+            for index, word in enumerate(words)
+            for at in [
+                self._begins + index * step + (self._stop if index >= len(words) - after else 0)
+            ]
+        ]
+
+
+def hear_interview(
+    folder: Path, patch: pytest.MonkeyPatch, *, stop: float, ends: float
+) -> Interview:
+    """Read a made-up recording whose answer is started at 0:20.
+
+    Args:
+        folder: Where its marks go.
+        patch: Puts a sound and a length in the place of a film's.
+        stop: How long the silence before the last sentence is.
+        ends: When the last word ends, counted from the press of "Start my answer".
+    """
+    marks = folder / "interview.marks"
+    marks.write_text("post 1\nnotes 5\nquestions 9\nanswer 20\nreview 90", encoding="utf-8")
+    # The voice never pauses here, so the times that count are the listener's.
+    patch.setattr("film.interview.read_sound", lambda _: make_voice(118, 1, 1))
+    patch.setattr("film.interview.measure_length", lambda _: 120.0)
+    return read_interview(
+        SCRIPT_READ, folder / "interview.mp4", marks, TimedListener(2, stop, ends)
+    )
+
+
+def test_an_answer_within_its_beat_is_taken(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The last word comes 50 seconds after the press, as `record.md` asks for."""
+    interview = hear_interview(tmp_path, monkeypatch, stop=2.9, ends=50)
+    assert interview.answer[-1].words[-1][1] == pytest.approx(108, abs=0.02)
+
+
+def test_an_answer_that_runs_past_its_beat_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The last word has to end 51.9 seconds after the press at the latest."""
+    assert hear_interview(tmp_path, monkeypatch, stop=2.9, ends=51.85)
+    with pytest.raises(TakeError, match="runs past the end of beat 4"):
+        hear_interview(tmp_path, monkeypatch, stop=2.9, ends=51.95)
+
+
+def test_a_stop_that_is_too_short_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The engine takes no silence below 1.2 seconds for a stall."""
+    assert hear_interview(tmp_path, monkeypatch, stop=1.3, ends=50)
+    with pytest.raises(TakeError, match=r"is 1\.1 s, too short for a nudge"):
+        hear_interview(tmp_path, monkeypatch, stop=1.1, ends=50)
+
+
 def test_marks_are_read(tmp_path: Path) -> None:
     """A mark is a name and a time, and what follows a # is a note."""
     path = tmp_path / "interview.marks"
@@ -301,6 +402,60 @@ def test_nothing_is_final_while_something_stands_in(
     assert "cannot be final" in told
     assert "a made voice" in told
     assert not (tmp_path / "out").exists()
+
+
+def write_no_film(command: list[str], **_: object) -> None:
+    """Stand in for ffmpeg: write a file where the film would go."""
+    Path(command[-1]).write_bytes(b"film")
+
+
+def test_a_video_that_is_too_long_is_not_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """2 minutes 57 seconds are kept, and a frame more is refused and thrown away."""
+    monkeypatch.setattr("film.cut.subprocess.run", write_no_film)
+    voices = Voices([], [], [], Sound(np.zeros(FILM_RATE, np.float32), FILM_RATE))
+    film = tmp_path / "film.mp4"
+    monkeypatch.setattr("film.cut.measure_length", lambda _: 177 + 1 / 30)
+    with pytest.raises(CutError, match="past 177 s"):
+        assemble(tmp_path / "pieces.txt", voices, "", tmp_path, film)
+    assert list(tmp_path.glob("*.mp4")) == []
+    monkeypatch.setattr("film.cut.measure_length", lambda _: 177.0)
+    assert assemble(tmp_path / "pieces.txt", voices, "", tmp_path, film) == 177
+    assert film.is_file()
+
+
+@pytest.mark.parametrize("final", [False, True])
+def test_only_a_final_video_has_no_draft_band(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, final: bool
+) -> None:
+    """Without `--final` the band says DRAFT from the first frame to the last."""
+    drawn: list[str] = []
+
+    def keep_bands(_: Path, voices: Voices, subtitles: str, *__: object) -> float:
+        """Keep what would be drawn, in place of making the video."""
+        drawn.append(subtitles)
+        return voices.track.length
+
+    answer = [make_spoken(number, each.slot) for number, each in enumerate(SCRIPT_READ.answer)]
+    monkeypatch.setattr("film.cut.lay_voice_over", lambda *_, **__: [])  # pyright: ignore
+    monkeypatch.setattr("film.cut.lay_answer", lambda *_: answer)
+    monkeypatch.setattr("film.cut.find_sources", lambda *_: {})
+    monkeypatch.setattr("film.cut.cut_picture", lambda *_: tmp_path / "pieces-out")
+    monkeypatch.setattr("film.cut.read_back", lambda *_, **__: "")  # pyright: ignore
+    monkeypatch.setattr("film.cut.assemble", keep_bands)
+    if final:
+        monkeypatch.setattr("film.cut.list_stand_ins", lambda *_, **__: [])  # pyright: ignore
+    (tmp_path / "pieces-out").mkdir()
+    folders = ["--work", str(tmp_path), "--out", str(tmp_path / "out"), "--models", str(tmp_path)]
+    assert main([*folders, "--no-frames", *(["--final"] if final else [])]) == 0
+    band = [line for line in drawn[0].splitlines() if ",Draft,," in line]
+    assert len(band) == (0 if final else 2)
+    assert all(
+        line.startswith(("Dialogue: 0,0:00:00.00,0:02:57.00", "Dialogue: 1,0:00:00.00,0:02:57.00"))
+        for line in band
+    )
+    assert ("DRAFT" in drawn[0]) != final
 
 
 def test_a_sound_past_the_end_is_cut() -> None:
