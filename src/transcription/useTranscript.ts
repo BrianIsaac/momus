@@ -2,9 +2,9 @@ import { useAction } from 'convex/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../convex/_generated/api';
 import { redact } from '../../shared/redact/redact';
-import { type DeviceProblem, nameProblem } from '../session/deviceProblem';
+import type { DeviceProblem } from '../session/deviceProblem';
 import { AnswerStream, type Phase, type StreamState, type Timing, VOICE_LEVEL } from './assemblyai';
-import { type Microphone, openMicrophone } from './microphone';
+import { type Microphone, MicrophoneNotGiven, openMicrophone } from './microphone';
 import type { SoundFrame } from './pcmWorklet';
 import { joinTexts } from './turns';
 
@@ -313,7 +313,9 @@ export function useTranscript(): Transcript {
           onLost: () => void answer.finish(MICROPHONE_LOST),
         });
       } catch (error) {
-        answer.abandon(NO_MICROPHONE[nameProblem(error)]);
+        answer.abandon(
+          NO_MICROPHONE[error instanceof MicrophoneNotGiven ? error.problem : 'failed'],
+        );
         return;
       }
       if (answer.state.phase === 'starting') {

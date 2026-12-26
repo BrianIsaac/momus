@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { agreeTo, withdrawConsent } from '../../../src/session/consent';
-import { openMicrophone } from '../../../src/transcription/microphone';
+import { MicrophoneNotGiven, openMicrophone } from '../../../src/transcription/microphone';
 import type { SoundFrame } from '../../../src/transcription/pcmWorklet';
 import {
   FakeContext,
@@ -117,14 +117,26 @@ describe('the microphone', () => {
     expect(FakeContext.made).toEqual([]);
   });
 
+  it('says why the browser gave none', async () => {
+    agreeTo({ microphone: true, camera: false });
+    getUserMedia.mockRejectedValue(new DOMException('in use', 'NotReadableError'));
+
+    const opening = openMicrophone({ onSound, onLost });
+
+    await expect(opening).rejects.toBeInstanceOf(MicrophoneNotGiven);
+    await expect(opening).rejects.toMatchObject({ problem: 'busy' });
+  });
+
   it('is let go when the worklet cannot be loaded', async () => {
     agreeTo({ microphone: true, camera: false });
     FakeContext.loads = async () => {
       throw new Error('stopped by the policy');
     };
 
-    await expect(openMicrophone({ onSound, onLost })).rejects.toThrow('stopped by the policy');
+    const opening = openMicrophone({ onSound, onLost });
 
+    await expect(opening).rejects.toThrow('stopped by the policy');
+    await expect(opening).rejects.not.toBeInstanceOf(MicrophoneNotGiven);
     expect(track.stop).toHaveBeenCalled();
     expect(FakeContext.made[0]?.close).toHaveBeenCalledTimes(1);
   });
