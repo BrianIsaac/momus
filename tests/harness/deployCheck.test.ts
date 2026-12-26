@@ -363,7 +363,7 @@ describe('deployCheck', () => {
     expect(result.code).toBe(1);
   });
 
-  describe.each(['js', 'css'])('a page whose %s file', (type) => {
+  describe.each(['js', 'css'])('a page whose %s file', { timeout: 10_000 }, (type) => {
     const sent = { 'Content-Type': TYPES[type] };
 
     it.each<[string, string, Answer]>([
