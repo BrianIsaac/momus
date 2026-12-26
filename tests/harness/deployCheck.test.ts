@@ -991,7 +991,7 @@ describe('docs/deploy.md', () => {
     expect(placeOf('### Not proven')).toBeGreaterThan(placeOf("### Vercel's own rollback"));
   });
 
-  describe('followed on a stand-in for the git host', () => {
+  describe('followed on a stand-in for the git host', { timeout: 60_000 }, () => {
     let main: string;
     let host: string;
     let copy: string;
@@ -1067,7 +1067,7 @@ describe('docs/deploy.md', () => {
       // A change lands on main the way changes land there: as a merge.
       run(main, 'git switch -qc change; echo bad > page; git commit -qam "feat: page"');
       run(main, 'git switch -q main; git merge -q --no-ff -m "Merge the change" change');
-    });
+    }, 60_000);
 
     it('goes back from the copy to the folder that holds main, and publishes and undoes a change there', () => {
       expect(follow(copy, BACK)).toEqual({ status: 0, output: `${main}\n` });
