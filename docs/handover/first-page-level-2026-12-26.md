@@ -46,7 +46,7 @@ against itself.
 it down. Now it fills its side: the question is at the top, and the card stays at the foot.
 
 `public/preview.png` was taken again at 1,200 by 630. The earlier file had the same pixels as a picture taken from `main`; the new one
-differs only in the example, which is about 46 pixels higher.
+differs only in the example, which is 29.9 pixels higher at that width.
 
 ## Checks
 
@@ -80,7 +80,7 @@ were, so there is a little more room between the answer and the card. On a phone
 ## Calls
 
 1. **The card stays where it is, and the room left over is above it.** Recommended: moved up with the rest, the card would lie over the
-   lower edge of the two buttons at 1,280, 1,440 and 1,920. The other choice: a heading short enough for five lines, which closes that room.
+   lower edge of the second button at 1,280, 1,440 and 1,920. The other choice: a heading short enough for five lines, which closes that room.
 
 ## Not proven
 
