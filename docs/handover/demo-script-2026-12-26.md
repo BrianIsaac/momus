@@ -36,9 +36,11 @@ These were run with small scripts outside the repository.
 | `pnpm format:check` | 0 |
 | `pnpm typecheck` | 0 |
 | `pnpm run test --exclude tests/src/nudges/useNudges.test.tsx` (108 files, 4,164 tests) | 0 |
-| `pnpm run test tests/src/nudges/useNudges.test.tsx` | PENDING |
+| `pnpm run test tests/src/nudges/useNudges.test.tsx` (683 tests) | 0 |
 
-The suite was run in these two pieces and not as one command. Only `docs/` differs from `main`.
+The suite was run in these two pieces and not as one command. It ran at `ba23b06`; after that only this
+handover and one sentence of the script changed, and the tests that read a document, the linter and the
+format check were run again on the final text (exit 0 each). Only `docs/` differs from `main`.
 
 ## For his card
 
