@@ -2,31 +2,34 @@
 
 - **Project:** momus
 - **Event:** Build Break
-- **What it does:** An AI interview coach: a spoken mock interview for a real job post, with coaching while you answer. So far the repository holds the backend for interview sessions, a consent screen, a placeholder screen for each other step, a nudge engine tried on ten labelled answers in a harness, and the delivery measures. They are not joined up into an interview yet.
+- **What it does:** An AI interview coach: a spoken mock interview for a real job post, with coaching while you answer. The screens, the backend and the coaching are joined up into one app, which also plays a sample with a made-up answer. An interview has been run only with stand-ins for the microphone and the outside services.
 - **Live app:** not deployed
 - **Repo:** none
 - **Frontend:** not deployed
 - **Convex deployment:** not deployed
 - **Components:** none
-- **Partner stack:** convex, hedra
+- **Partner stack:** convex, firecrawl, assemblyai, sentry, hedra
 - **Convex features:** schema, tables, indexes, queries, mutations, actions, crons, scheduled functions, file storage, realtime queries
 - **Auth:** none
-- **AI models:** none
+- **AI models:** assemblyai-stt-3-7-realtime-agent for transcription; glm-5.3-flash on Hedra for text, the only text model the backend will call; elevenlabs-v3 on Hedra for the voice; MediaPipe's face_landmarker in the browser
 - **Started:** 2026-12-23T18:12:31Z
-- **Last updated:** 2026-12-24T17:56:17Z
+- **Last updated:** 2026-12-26T03:00:38Z
 
 ## Partner evidence
 
-- **Convex:** a schema with five indexed tables, two of them for a spending cap on paid calls, of which the app makes none yet, an action that starts a session, mutations that move it on, and a query the page subscribes to that says which step the interview is at (`convex/schema.ts`, `convex/sessions.ts`, `convex/questions.ts`, `convex/answers.ts`, `src/session/useSession.ts`, `src/renderApp.tsx`)
-- **Hedra:** build tooling, off by default: a text client that only the nudge harness uses, when it is run with `--live` and a key. It has never been run against Hedra itself, and the app does not call it (`shared/hedra/chat.ts`, `harness/hedraJudge.ts`, `harness/run.ts`)
+- **Convex:** a schema with five indexed tables, two of them for a spending cap on paid calls, such as those the set-up screen asks for, an action that starts a session, mutations that move it on, and a query the page subscribes to that says which step the interview is at (`convex/schema.ts`, `convex/sessions.ts`, `convex/questions.ts`, `convex/answers.ts`, `src/session/useSession.ts`, `src/renderApp.tsx`)
+- **Firecrawl:** reads the page behind a link to a job post, when a person gives a link in place of the text. It needs a key, and has been tested only against a fake (`convex/lib/firecrawl.ts`, `convex/prepare.ts`, `src/screens/Setup.tsx`)
+- **AssemblyAI:** live transcription of a spoken answer. The backend asks for a short-lived token, and the browser sends the sound. It needs a key, and has been tested only against a fake (`convex/transcription.ts`, `src/transcription/assemblyai.ts`, `src/screens/Interview.tsx`)
+- **Sentry:** reports of failures in the page and in the backend's calls to providers, off while no address is set. They have been tested only against a fake (`src/errors/sentry.ts`, `src/main.tsx`, `convex/lib/report.ts`)
+- **Hedra:** off by default: a text client that the backend uses to have questions written from a job post, to find what has been said of an answer so far, and to have the answer reviewed, and that the nudge harness uses when it is run with `--live` and a key; and a voice that reads the questions aloud when one is set. Neither has ever been run against Hedra itself, and the backend refuses the calls while no daily spending cap is set (`shared/hedra/chat.ts`, `convex/lib/hedraText.ts`, `convex/lib/hedraSpeech.ts`, `convex/prepare.ts`, `convex/nudges.ts`, `convex/feedback.ts`, `convex/voice.ts`, `harness/hedraJudge.ts`, `harness/run.ts`)
 
 ## Log
 
 Dates and times are UTC.
 
 ### 2026-12-23 - fa94f65
-Started momus as a new app. The page says what the product is and whether its
-backend can be reached, or which setting is missing (`src/App.tsx`,
+Started momus as a new app. At this landing the page said what the product is and whether its
+backend could be reached, or which setting was missing (`src/App.tsx`,
 `src/renderApp.tsx`). The backend has a sessions table and a health query, both
 tested without a deployment (`convex/schema.ts`, `convex/health.ts`). Added ten
 interview answers, written by hand with a time for every word, and labelled with
@@ -48,15 +51,15 @@ a simulated clock, with a scripted judge that reads the labels and calls no mode
 of three passes shows the six expected nudges and no false one (`harness/run.ts`,
 `shared/nudge/scriptedJudge.ts`). A `--live` option would ask a text model on Hedra
 instead; it needs a key, has been tested only against a fake, and has never been run
-against Hedra itself (`shared/hedra/chat.ts`, `tests/harness/run.test.ts`). No page uses
-the engine yet.
+against Hedra itself (`shared/hedra/chat.ts`, `tests/harness/run.test.ts`). No page used
+the engine at this landing.
 
 ### 2026-12-24 - bc882e0
 The backend now has functions that keep interview sessions with their questions and answers.
 A random
 secret, given to the page once, opens a session for two hours, and the backend keeps
 only its SHA-256 (`convex/sessions.ts`, `convex/lib/owner.ts`). The page has a screen for
-each step from consent to finished, all placeholders that say "This screen is not
+each step from consent to finished, all placeholders at this landing that said "This screen is not
 built yet.", and once consent has been given a reload comes back to the same step
 (`src/App.tsx`, `src/screens/`,
 `src/session/useSession.ts`). It follows the session instead of the health query, so
@@ -72,7 +75,7 @@ a quote for it, the time to the first concrete point (`shared/delivery/measure.t
 comparison, and an answer nobody checked for a concrete point is not said to have none
 (`shared/delivery/describe.ts`). They are tested on the ten labelled answers against
 values worked out by hand (`tests/shared/delivery/measure.test.ts`). A component draws
-the sentences, but no page shows it yet (`src/review/Delivery.tsx`).
+the sentences, but no page showed it at this landing (`src/review/Delivery.tsx`).
 
 ### 2026-12-24 - bfac6f1
 The nudge engine asks its judge less often. It remembers which parts of an answer
@@ -80,16 +83,16 @@ earlier replies have found, and asks only at a pause where, by what it knows, a 
 could still come (`shared/nudge/engine.ts`). On the ten labelled answers it now asks 23
 times in a pass instead of 45, and still shows the six expected nudges and no false one
 (`tests/harness/labelledAnswers.test.ts`). That is with the scripted judge, which calls
-no model. No page uses the engine yet.
+no model. No page used the engine at this landing.
 
 ### 2026-12-24 - 3e76631
-The backend has a daily spending cap for paid calls, and the app makes no such call yet.
+The backend has a daily spending cap for paid calls, and the app made no such call at this landing.
 The most a call is said to cost is held against the day's cap before it starts. Room held
 for one call is replaced by what the call did cost once that is written down; room held
 for several calls together stays held until the last of them is written down or the hold
 is closed. With no cap set, no room left or
 no known price, the hold is refused and the call is not made (`convex/spend.ts`,
-`convex/lib/paidCall.ts`). Hedra's prices are not known yet (`shared/spend/prices.ts`).
+`convex/lib/paidCall.ts`). Hedra's prices were not known at this landing (`shared/spend/prices.ts`).
 At most 20 sessions can be started in an hour, by everybody together
 (`convex/sessions.ts`). The cap is tested in memory, with made-up prices
 (`tests/convex/spend.test.ts`). Convex features: schema, indexes, query, mutations,
@@ -98,12 +101,70 @@ scheduled functions.
 ### 2026-12-24 - 7b40787
 The consent step has a real screen. It asks for the microphone and the camera separately,
 and the page starts no session until the microphone is agreed to (`src/screens/Consent.tsx`,
-`src/session/consent.ts`). The page opens neither of them yet, and the app calls none of
+`src/session/consent.ts`). At this landing the page opened neither of them, and the app called none of
 AssemblyAI, Hedra and Firecrawl, which the screen names. The backend can delete a session
 with its questions, answers and voice files, and a job set for every 15 minutes deletes
-those whose two hours are up (`convex/retention.ts`, `convex/crons.ts`). No voice file is
-made yet. A function removes names and contact details from text where it can find them;
-it misses some, and no text goes through it yet (`shared/redact/redact.ts`). A built page
+those whose two hours are up (`convex/retention.ts`, `convex/crons.ts`). No voice file was
+made at this landing. A function removes names and contact details from text where it can find them;
+it misses some, and no text went through it at this landing (`shared/redact/redact.ts`). A built page
 carries a policy that names the hosts it may load from and connect to
 (`shared/policy/contentPolicy.ts`, `vite.config.ts`). Convex features: mutations, crons,
 scheduled functions, file storage.
+
+### 2026-12-25 - 87574ca
+The set-up step has a real screen. A person pastes a job post or gives a link to it, and the
+backend is built to have a text model on Hedra write up to six questions, each shown with
+words quoted from the post (`src/screens/Setup.tsx`, `convex/prepare.ts`). Hedra's price was
+not known at this landing, so the backend refused that call and no questions were written
+(`shared/spend/prices.ts`). A link is read through Firecrawl (`convex/lib/firecrawl.ts`).
+The post, the company, the notes and the questions go through the function that removes
+names and contact details where it can find them, and so does an answer when it is saved
+(`convex/questions.ts`, `convex/answers.ts`). Starting a session takes a stated yes to the
+microphone, which the backend cannot check (`convex/sessions.ts`). At this landing two parts could be tried on
+bench pages only: live transcription through AssemblyAI (`src/transcription/`,
+`convex/transcription.ts`), and a count, made in the browser, of the share of an answer for
+which the person faced the camera (`src/camera/`, `shared/gaze/`). Failures can be reported
+to Sentry, and a screen that cannot be drawn gives way to an error screen (`src/errors/`,
+`convex/lib/report.ts`). The tests use fakes for all four services. Since 25 December 2026 a
+Convex development deployment exists and holds `main` at `a1ddcc3`; there is no production
+deployment and no public address, and no model call has been made from the app. Convex
+features: queries, mutations, actions, realtime query.
+
+### 2026-12-25 - 407e7b2
+Live nudges, the interviewer's voice and the review of an answer exist. No screen of the app
+used them at this commit, only bench pages, and it reached `main` with the next entry. The
+page gives the words it hears to the nudge engine, and the backend asks a text model on Hedra
+which parts of an answer have been said (`src/nudges/`, `convex/nudges.ts`). The backend can
+have a voice on Hedra speak each question, and keeps the file until the session is deleted;
+without a file the browser's own speech can read the question (`convex/voice.ts`, `src/voice/`).
+For the review, the text model writes comments and a better answer. A comment is kept only
+when the words it quotes are in the answer. In the better answer, a number, a date or a
+capitalised name that momus does not find in what the person said or noted becomes a gap,
+though it can miss some (`convex/feedback.ts`, `shared/feedback/`). Hedra's prices were not known
+at this commit, so the backend refused any such call. Convex features: queries, mutations,
+actions, scheduled functions, file storage.
+
+### 2026-12-26 - 5b85b6b
+The parts are joined up into one app, and no screen says any more that it is not built. A
+question is shown and can be read aloud, the person answers into the microphone, and at most
+two nudges can come meanwhile (`src/screens/Interview.tsx`). The review of the answer follows, with
+the delivery sentences and, after a yes to the camera and a three-second look at it, the share
+of the answer for which the person faced it (`src/screens/Review.tsx`, `src/session/OnDevice.tsx`).
+Words such as "um" are not counted there yet. At the end the session is deleted, and the
+person can save a summary that is made in the browser (`src/screens/Finished.tsx`, `src/report/`).
+A sample plays a made-up answer through the nudge engine, with the scripted judge, and shows a
+review whose comments and better answer were written by hand. It asks the backend for nothing
+(`src/sample/`, `shared/sample/`). The first page has its own design and can play the last part
+of that answer (`src/screens/Landing.tsx`). Hedra's prices are known, for one text model and for
+the voice, so the lack of a price no longer stops those calls (`shared/spend/prices.ts`). The
+interview has been run in tests, on the backend's own functions in memory, with two questions put
+in by the test and stand-ins for the microphone, the camera, the transcriber and Hedra
+(`tests/src/screens/Interview.test.tsx`). No interview has been held with a real key or a real
+microphone. Convex features: realtime queries, mutations, actions.
+
+### 2026-12-26 - 10cc590
+The consent screen now says who may use momus. Right under its heading, before it says where the
+voice, the words and the picture go, stands "You need to be 18 or over." (`src/screens/Consent.tsx`).
+Nothing checks a person's age, and the screen does not ask for it. The tests hold the sentence, its
+place, and that the only things to fill in or press on the screen are the boxes for the microphone
+and the camera and its two buttons (`tests/src/screens/Consent.test.tsx`).
