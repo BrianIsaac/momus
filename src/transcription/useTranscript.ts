@@ -2,13 +2,20 @@ import { useAction } from 'convex/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../convex/_generated/api';
 import { redact } from '../../shared/redact/redact';
+import type { DeviceProblem } from '../session/deviceProblem';
 import { AnswerStream, type Phase, type StreamState, type Timing, VOICE_LEVEL } from './assemblyai';
-import { type Microphone, openMicrophone } from './microphone';
+import { type Microphone, MicrophoneNotGiven, openMicrophone } from './microphone';
 import type { SoundFrame } from './pcmWorklet';
 import { joinTexts } from './turns';
 
-const NO_MICROPHONE =
-  'momus could not open the microphone. Allow it in your browser and start again.';
+/** Why there is no microphone. What the person can do instead is said after it. */
+const NO_MICROPHONE: Readonly<Record<DeviceProblem, string>> = {
+  refused:
+    'Your browser did not allow the microphone. To answer out loud, allow it for this page and answer again.',
+  missing: 'No microphone was found.',
+  busy: 'The microphone did not start. Another program may be using it.',
+  failed: 'momus could not open the microphone.',
+};
 const MICROPHONE_LOST = 'The microphone stopped.';
 const PAGE_LEFT = 'momus stopped listening when you left the page.';
 
@@ -305,8 +312,10 @@ export function useTranscript(): Transcript {
           },
           onLost: () => void answer.finish(MICROPHONE_LOST),
         });
-      } catch {
-        answer.abandon(NO_MICROPHONE);
+      } catch (error) {
+        answer.abandon(
+          NO_MICROPHONE[error instanceof MicrophoneNotGiven ? error.problem : 'failed'],
+        );
         return;
       }
       if (answer.state.phase === 'starting') {

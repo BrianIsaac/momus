@@ -18,7 +18,6 @@ import type { Price, Service } from '../../../shared/spend/prices';
 import { App } from '../../../src/App';
 import { WithErrorScreen } from '../../../src/errors/ErrorScreen';
 import { reportFailure } from '../../../src/errors/sentry';
-import { sayPlainly } from '../../../src/screens/Interview';
 import { withdrawConsent } from '../../../src/session/consent';
 import { CameraSentences } from '../../../src/session/OnDevice';
 import { forgetTab, useTabRecord } from '../../../src/session/tabRecord';
@@ -1107,7 +1106,7 @@ describe('a step that fails once the person can type', () => {
   const LOST =
     'momus lost the connection to the transcriber. Your words so far are kept, and you can type the rest.';
   const REFUSED =
-    'momus could not open the microphone. Allow it in your browser and start again. You can type your answer.';
+    'Your browser did not allow the microphone. To answer out loud, allow it for this page and answer again. You can type your answer.';
 
   /** Reads the line that says how the answer stands. */
   function readLine(): string | null | undefined {
@@ -1970,6 +1969,48 @@ describe('the camera', () => {
     }
   });
 
+  it.each([
+    ['is refused', 'NotAllowedError', 'Your browser did not allow the camera.', 1],
+    // Each camera check and each answer looks for one again, which asks the person nothing.
+    ['is not there', 'NotFoundError', 'No camera was found.', 4],
+  ])('leaves the whole interview to the voice when it %s', async (_when, name, said, asked) => {
+    const give = getUserMedia.getMockImplementation() ?? expect.fail('there is no microphone');
+    getUserMedia.mockImplementation(async (wanted) => {
+      if (wanted.video) {
+        throw new DOMException('no', name);
+      }
+      return await give(wanted);
+    });
+    await startInterview({ camera: true });
+    expect(readPage()).toContain(said);
+    expect(readPage()).toContain('You can also go on without it.');
+    await press('Go on to the question');
+
+    for (const [question, words] of [
+      [FIRST, REVIEW.transcript],
+      [SECOND, 'I would listen first.'],
+    ] as const) {
+      expect(screen.getByText(question)).toBeDefined();
+      await startAnswer();
+      await say(words, 20_000);
+      expect(readPage()).toContain(said);
+      await finishAnswer();
+      await pass(100);
+
+      expect(readTitle()).toBe('Review');
+      expect(screen.getByRole('heading', { name: 'A better answer' })).toBeDefined();
+      expect(screen.queryByRole('heading', { name: 'Body language' })).toBeNull();
+      expect(readPage()).not.toMatch(/camera/i);
+      await press(question === FIRST ? 'Next question' : 'Finish');
+    }
+
+    expect(readTitle()).toBe('Finished');
+    const summary = await readSummary();
+    expect(summary).toContain('I would listen first.');
+    expect(summary).not.toMatch(/camera|body language/i);
+    expect(getUserMedia.mock.calls.filter(([{ video }]) => video)).toHaveLength(asked);
+  });
+
   it('is never asked for without a yes to it', async () => {
     await startInterview();
     await startAnswer();
@@ -1999,7 +2040,7 @@ describe('when something fails in the middle', () => {
     getUserMedia.mockRejectedValue(new DOMException('Permission denied', 'NotAllowedError'));
     await startInterview();
     await press('Start my answer');
-    expect(readPage()).toContain('momus could not open the microphone.');
+    expect(readPage()).toContain('Your browser did not allow the microphone.');
     expect(readPage()).not.toContain('Permission denied');
 
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'I led it.' } });
@@ -2271,15 +2312,5 @@ describe('what the page says on the way through a question', () => {
     act(() => FakeSocket.made.at(-1)?.tell({ type: 'Termination' }));
     await pass();
     expect(listLines()).toEqual([LINES[4]]);
-  });
-});
-
-describe('sayPlainly', () => {
-  it.each([
-    ['HEDRA_API_KEY is not set, so momus cannot ask the text model.', 'instead'],
-    ['hedra_feedback has no price, so it cannot be called.', 'instead'],
-    ['momus has reached what it may spend today.', 'momus has reached what it may spend today.'],
-  ])('%s', (sentence, said) => {
-    expect(sayPlainly(sentence, 'instead')).toBe(said);
   });
 });

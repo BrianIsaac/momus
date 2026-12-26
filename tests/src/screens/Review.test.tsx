@@ -7,6 +7,7 @@ import { measureDelivery } from '../../../shared/delivery/measure';
 import type { Feedback } from '../../../shared/feedback/parse';
 import type { LiveState } from '../../../shared/interview/types';
 import { Review } from '../../../src/screens/Review';
+import { NO_CONNECTION, PATIENCE_MS } from '../../../src/session/ConnectionLine';
 import { agreeTo, withdrawConsent } from '../../../src/session/consent';
 import {
   forgetTab,
@@ -20,6 +21,7 @@ import type { SessionHandle } from '../../../src/session/useSession';
 const backend = vi.hoisted(() => ({
   queries: {} as Record<string, unknown>,
   calls: vi.fn<(name: string, args: Record<string, unknown>) => Promise<unknown>>(),
+  isConnected: true,
 }));
 
 vi.mock('convex/react', () => {
@@ -29,6 +31,7 @@ vi.mock('convex/react', () => {
     useMutation: call,
     useQuery: (of: never, args: unknown) =>
       args === 'skip' ? undefined : backend.queries[getFunctionName(of)],
+    useConvexConnectionState: () => ({ isWebSocketConnected: backend.isConnected }),
   };
 });
 
@@ -109,6 +112,7 @@ async function press(name: string): Promise<void> {
 
 beforeEach(() => {
   backend.queries = {};
+  backend.isConnected = true;
   backend.calls.mockReset().mockResolvedValue(null);
   agreeTo({ microphone: true, camera: false });
 });
@@ -182,6 +186,77 @@ describe('the review', () => {
 
     expect(screen.getByRole('status').textContent).toBe(sentence);
     expect(screen.getByRole('button', { name: 'Next question' })).toHaveProperty('disabled', false);
+    expect(listCalls()).toEqual(['feedback:write']);
+  });
+
+  it('is asked for once more when the connection went while it was written', async () => {
+    const cutOff = new Error('Connection lost while action was in flight');
+    backend.calls.mockRejectedValueOnce(cutOff).mockResolvedValueOnce(FEEDBACK);
+    keep(ANSWER);
+    await show();
+
+    expect(listCalls()).toEqual(['feedback:write', 'feedback:write']);
+    expect(screen.getByText('You said who led it.')).toBeDefined();
+    cleanup();
+
+    backend.calls.mockReset().mockRejectedValue(cutOff);
+    keep(ANSWER);
+    await show();
+
+    expect(listCalls()).toEqual(['feedback:write', 'feedback:write']);
+    expect(screen.getByRole('status').textContent).toBe(
+      `momus could not write a review of this answer. ${GO_ON}`,
+    );
+  });
+
+  it.each([
+    ['fails', ANSWER, 'momus could not write a review of this answer.'],
+    [
+      'has no words',
+      { ...ANSWER, transcript: '' },
+      'There are no words of this answer, so there is nothing to review.',
+    ],
+  ])(
+    'does not speak of going on when it %s and no question is left',
+    async (_what, answer, sentence) => {
+      backend.calls.mockRejectedValue(new Error('Server Error'));
+      keep({ ...answer, question: 1 });
+      await show({ question: 1 });
+
+      expect(screen.getByRole('status').textContent).toBe(sentence);
+    },
+  );
+
+  it('is said to wait for the connection when that has gone, once, and no more when it is there', async () => {
+    vi.useFakeTimers();
+    try {
+      backend.isConnected = false;
+      let write: (feedback: Feedback) => void = () => {};
+      backend.calls.mockReturnValue(
+        new Promise((resolve) => {
+          write = resolve;
+        }),
+      );
+      keep(ANSWER);
+      await show();
+      expect(document.body.textContent).not.toContain('no connection');
+      await act(() => vi.advanceTimersByTimeAsync(PATIENCE_MS));
+      expect(document.body.textContent).toContain(NO_CONNECTION);
+
+      await act(async () => write(FEEDBACK));
+      expect(document.body.textContent).not.toContain(NO_CONNECTION);
+      cleanup();
+
+      // What was pressed waits as well, and App says so for it.
+      backend.calls.mockReturnValue(new Promise(() => {}));
+      keep(ANSWER);
+      await show({ busy: true });
+      expect(document.body.textContent).toContain(WAITING);
+      await act(() => vi.advanceTimersByTimeAsync(PATIENCE_MS));
+      expect(document.body.textContent).not.toContain(NO_CONNECTION);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('comes from what the backend keeps when an earlier request was still running', async () => {

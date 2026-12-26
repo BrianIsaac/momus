@@ -235,6 +235,46 @@ describe('opening the camera', () => {
     expect(camera().state).toBe('on');
   });
 
+  it('is not asked for again after a refusal, by an answer or by the next question', async () => {
+    const refusal = Object.assign(new Error('no'), { name: 'NotAllowedError' });
+    getUserMedia.mockRejectedValueOnce(refusal);
+    const first = start();
+    await pass(0);
+    first.use({ answering: 1 });
+    await pass(0);
+    expect(first.camera()).toMatchObject({ state: 'refused', isAnswering: true });
+    first.use({ isWanted: false });
+    first.unmount();
+
+    const next = start();
+    await pass(0);
+    next.use({ answering: 2 });
+    await pass(0);
+    expect(next.camera().state).toBe('refused');
+    expect(getUserMedia).toHaveBeenCalledOnce();
+
+    act(() => next.camera().tryAgain());
+    await pass(0);
+    expect(next.camera().state).toBe('on');
+    next.use({ isWanted: false });
+    next.use({ answering: 3 });
+    await pass(0);
+    expect(next.camera().state).toBe('on');
+  });
+
+  it('is asked for again after a refusal once the person has agreed again', async () => {
+    getUserMedia.mockRejectedValueOnce(Object.assign(new Error('no'), { name: 'NotAllowedError' }));
+    const { unmount } = start();
+    await pass(0);
+    unmount();
+    agreeTo({ microphone: true, camera: true });
+
+    const { camera } = start();
+    await pass(0);
+
+    expect(camera().state).toBe('on');
+  });
+
   it('turns the camera off when the engine does not load or fails', async () => {
     load.mockRejectedValueOnce(new Error('no engine'));
     const { camera } = start();

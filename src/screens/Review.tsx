@@ -5,16 +5,11 @@ import { api } from '../../convex/_generated/api';
 import { BetterAnswer } from '../review/BetterAnswer';
 import { Delivery } from '../review/Delivery';
 import { Feedback } from '../review/Feedback';
+import { ConnectionLine } from '../session/ConnectionLine';
+import { sayPlainly, wasCutOff } from '../session/failures';
 import { CameraSentences } from '../session/OnDevice';
 import { type KeptAnswer, keepFeedback, useTabRecord } from '../session/tabRecord';
-import {
-  Agreed,
-  type LiveScreen,
-  type OpenScreen,
-  Progress,
-  sayPlainly,
-  useEnding,
-} from './Interview';
+import { Agreed, type LiveScreen, type OpenScreen, Progress, useEnding } from './Interview';
 import './Review.css';
 
 const GO_ON = 'You can go on with the interview.';
@@ -47,6 +42,7 @@ function Reviewed({ secret, state, questionCount, session }: OpenScreen): ReactE
   const end = useEnding({ secret, state, session });
   const problem = useFeedback(secret, isEnding ? undefined : answer);
   const isLast = question + 1 >= questionCount;
+  const isWriting = answer !== undefined && !answer.feedback && problem === null;
 
   const goOn = (): Promise<void> =>
     session.attempt(async () => {
@@ -77,10 +73,11 @@ function Reviewed({ secret, state, questionCount, session }: OpenScreen): ReactE
         </>
       )}
       <p className="review-status" role="status">
-        {answer &&
-          !answer.feedback &&
-          (problem ?? 'momus is writing the review. It can take 20 seconds.')}
+        {isWriting && 'momus is writing the review. It can take 20 seconds.'}
+        {!answer?.feedback && (isLast ? problem?.replace(` ${GO_ON}`, '') : problem)}
       </p>
+      {/* App says it for whatever was pressed. */}
+      <ConnectionLine isWaiting={isWriting && !session.busy} />
       {answer?.feedback && (
         <>
           <Feedback comments={answer.feedback.comments} />
@@ -117,7 +114,8 @@ function Reviewed({ secret, state, questionCount, session }: OpenScreen): ReactE
  * Has the review of an answer written, and puts it into the record of the tab whenever it comes.
  *
  * It is asked for once, and not without words that the backend has. After a reload the first request may
- * still be running, and a second is then refused, so what the backend keeps is followed as well.
+ * still be running, and a second is then refused, so what the backend keeps is followed as well. A
+ * request whose connection went is made once more, because it may never have arrived.
  *
  * @param secret - The secret of the session.
  * @param answer - The answer, or nothing as long as there is none to review.
@@ -138,10 +136,17 @@ function useFeedback(secret: string, answer: KeptAnswer | undefined): string | n
   useEffect(() => {
     if (isWanted && question !== undefined && !wasAsked.current) {
       wasAsked.current = true;
-      write({ secret, question }).then(
-        (feedback) => keepFeedback(secret, question, feedback),
-        (error: unknown) => setProblem(explain(error)),
-      );
+      write({ secret, question })
+        .catch((error: unknown) => {
+          if (wasCutOff(error)) {
+            return write({ secret, question });
+          }
+          throw error;
+        })
+        .then(
+          (feedback) => keepFeedback(secret, question, feedback),
+          (error: unknown) => setProblem(explain(error)),
+        );
     }
   }, [isWanted, question, secret, write]);
 

@@ -1,4 +1,5 @@
 import { readConsent } from '../session/consent';
+import { type DeviceProblem, nameProblem } from '../session/deviceProblem';
 import type { SoundFrame } from './pcmWorklet';
 import workletAddress from './pcmWorklet.ts?worker&url';
 
@@ -16,6 +17,20 @@ export interface MicrophoneEvents {
   readonly onLost: () => void;
 }
 
+/** What is thrown when the browser gives no microphone, and nothing else. */
+export class MicrophoneNotGiven extends Error {
+  readonly problem: DeviceProblem;
+
+  /**
+   * @param cause - What the browser's own request threw.
+   */
+  constructor(cause: unknown) {
+    super('The browser gave no microphone.', { cause });
+    this.name = 'MicrophoneNotGiven';
+    this.problem = nameProblem(cause);
+  }
+}
+
 /**
  * Opens the microphone, if the person has said yes to it on the consent screen.
  *
@@ -23,19 +38,13 @@ export interface MicrophoneEvents {
  *
  * @param events - Whom to tell.
  * @returns The open microphone.
- * @throws Error when there is no yes, and whatever the browser says when it does not open one.
+ * @throws {MicrophoneNotGiven} When the browser does not give one.
+ * @throws Error when there is no yes, and whatever goes wrong once the microphone was given. A file of
+ *   the page that does not load throws what a device in use does, so it is not to be read for a reason.
  */
 export async function openMicrophone({ onSound, onLost }: MicrophoneEvents): Promise<Microphone> {
   requireYes();
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      channelCount: 1,
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true,
-    },
-    video: false,
-  });
+  const stream = await requestStream();
   let context: AudioContext | null = null;
   let isOpen = true;
   const stop = (): void => {
@@ -82,6 +91,27 @@ export async function openMicrophone({ onSound, onLost }: MicrophoneEvents): Pro
     throw error;
   }
   return { stop };
+}
+
+/**
+ * Asks the browser for the microphone.
+ *
+ * @throws {MicrophoneNotGiven} When it does not give one.
+ */
+async function requestStream(): Promise<MediaStream> {
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      audio: {
+        channelCount: 1,
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+      video: false,
+    });
+  } catch (error) {
+    throw new MicrophoneNotGiven(error);
+  }
 }
 
 /**
