@@ -1159,6 +1159,21 @@ describe('docs/deploy.md', () => {
       expect(readFileSync(join(main, 'page'), 'utf8')).toBe('bad\n');
     });
 
+    it('says that a push from a copy with no commit of its own answers up to date, and reaches no host', () => {
+      placeOf(
+        'answers `Everything up-to-date`, which there does not mean that the git host has your change',
+      );
+      follow(main, 'rm -rf ../momus-build');
+      follow(main, 'git clone . ../momus-build');
+
+      expect(follow(copy, PUSH)).toEqual({
+        status: 0,
+        output: `${copy}\nEverything up-to-date\n`,
+      });
+      expect(readFileSync(join(main, 'page'), 'utf8')).toBe('bad\n');
+      expect(hosted('page')).toMatch(/^good\n/);
+    });
+
     it('leaves the copy as it was when main moves, and gives the lines that make a new one', () => {
       placeOf('It does not follow `main`');
       expect(readFileSync(join(copy, 'page'), 'utf8')).toBe('good\n');
