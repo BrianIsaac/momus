@@ -1,14 +1,15 @@
 # momus
 
-Practise the interview out loud. momus tells you what is missing as you talk, and can see if you face the camera.
+Practise the interview out loud. momus tells you what is missing as you talk, and can tell you about your body language.
 
 momus is a spoken mock interview for a real job post. It writes the questions from the post. While
 you answer, it can show one short line when something is missing, such as "You have not said the
 result yet." After each answer it says what worked and builds a better answer from what you said and
-noted. If you turn your camera on, it also counts, on your device, how much you faced the camera and
-how often you looked away for more than three seconds. It gives no score and does not guess your
-feelings. It leaves a gap in the better answer for a number, a date or a capitalised name that it does
-not find in what you said or noted. It can miss some, and it can get other things wrong.
+noted. If you turn your camera on and first look into it for three seconds, momus also counts, on your
+device, how much you faced the camera and how often you looked away for more than three seconds. It
+gives no score and does not guess your feelings. It leaves a gap in the better answer for a number, a
+date or a capitalised name that it does not find in what you said or noted. It can miss some, and it
+can get other things wrong.
 
 Started on 24 December 2026 for [Build Break](https://buildbreak.sh).
 
