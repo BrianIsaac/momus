@@ -543,7 +543,8 @@ def read_pasted(path: Path = SCRIPT) -> tuple[str, str]:
 async def film_first_page(browser: Browser, work: Path) -> None:
     """Open the first page and let its example play, as in beat 2.
 
-    The example's label stays in sight for as long as any word of its answer does.
+    The example's label stays in sight while the nudge shows, and the page does not rest with its
+    answer in sight and its label out of it.
     """
     async with open_film(browser, work, "first-page") as film:
         await film.begin()

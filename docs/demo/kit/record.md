@@ -65,7 +65,8 @@ again if you misread it.
 
 It is recorded once, at the live address, by the ten steps under "For whoever records it" in the script. Read
 that whole section first: it says what must be set, how to see whether the first question can earn the nudge,
-and what to do when the nudge does not come.
+and what to do when the nudge does not come. For the zoom, the scrolling and when to press `Done`, follow the steps
+below.
 
 1. Use a new browser profile with no other tab. Allow the microphone and the camera for the live address
    before the recording.
@@ -104,12 +105,18 @@ and what to do when the nudge does not come.
    - **The question.** `Start my answer` is just below the window. As soon as the screen appears, scroll down a little
      until the question is at the top. Both are then in sight. Leave them so while the voice reads.
    - **The answer.** The page jumps to its top when you press `Start my answer`. As you begin to speak, scroll
-     until your small picture is at the top of the window. The place of the nudge and `Done` are then in sight, and
-     you do not scroll again until `Done` is pressed.
-5. Press `Done`, and touch nothing for three seconds, because the video still shows them. Then, while the review is
-   being written, set the zoom to 300%: its smallest type is smaller than the rest. When it is
-   written, stay at its top for five seconds. Then go down it slowly, over 25 seconds: the comments, the better
-   answer, the gap, `Delivery`, `Body language`. The video shows these 30 seconds as they are.
+     until your small picture is at the top of the window. The place of the nudge, the clock and `Done` are then in
+     sight. Do not scroll again before step 6 says so.
+5. **Press `Done` only when the clock shows 2:09 or less, then touch nothing for three seconds. The video shows the 52
+   seconds from your press of `Start my answer`, and the kit refuses a recording whose `review` mark comes sooner than
+   that.** The clock is the one on the page, on the right above your words. It counts down from 3:00.
+
+   You will often have finished before that: at the pace asked for, the clock shows about 2:14 to 2:10 at your last
+   word. If it shows more than 2:09, say nothing, touch nothing and look into the camera until it shows 2:09.
+6. After the three seconds, set the zoom to 300%: the review has smaller type than the rest. Wait until the review is
+   written, and go to its top. That is the moment of the mark `review`. Stay there for five seconds. Then go down it
+   slowly, over 25 seconds: the comments, the better answer, the gap, `Delivery`, `Body language`. The video shows
+   these 30 seconds as they are.
 
 Write down when things happen in the recording, one to a line, in a text file, here called MARKS:
 
@@ -118,7 +125,7 @@ post 0:21.0        # just before the job post is pasted. 3.5 seconds are shown f
 notes 0:33.5       # just before the notes are pasted. 3.5 seconds, to the press of "Write my questions"
 questions 0:52.0   # the questions are there. 9 seconds, to the press of "Start the interview"
 answer 1:20.4      # the press of "Start my answer". 7 seconds before it and 52 after it are shown, uncut
-review 2:31.0      # the review is written. 30 seconds
+review 2:31.0      # the zoom is 300%, the review is written and you are at its top. 30 seconds
 ```
 
 Then make the cut again, with that recording in beats 1, 3, 4 and 5:
