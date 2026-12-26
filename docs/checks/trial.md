@@ -19,8 +19,9 @@ Tried on 26 December 2026, on one laptop running Linux. This is unit 16 of
   so the page was given a tone and a drawn picture in their place.
 
 - **A second pass, on the same day,** mended what a reading of the first one found. The rows that say
-  "Chromium, second pass" were run then, on the mended page and in that engine alone. So were the other
-  rows on the microphone, the camera and the set-up, again with the result that they had.
+  "Chromium, second pass" were run then, on the mended page and in that engine alone. Four older rows were
+  run again there too, with the result that they had: "Microphone refused", "Camera refused", "Dropped while
+  the questions are written" and "Dropped while a link is read".
 
 "All three" below means those three engines. A sentence in quotation marks is what stood on the page.
 
@@ -48,7 +49,7 @@ Tried on 26 December 2026, on one laptop running Linux. This is unit 16 of
 | Dropped while the questions are written, and back before they are done | No network for 4.5 seconds, while the backend took 20 to write | "Writing the questions." all the time, with the sentence about the connection while there was none. "Start again" was not offered. The questions came by themselves, and the backend was asked once | `Setup.test.tsx`, "are waited for, as long as the backend can take, with nothing said to have failed" | Passes in Chromium, second pass. Before the mend the page said "Something went wrong. Try again." and offered "Start again", which ends the interview that the questions were being written for |
 | The request for the questions is lost on the way | The request never reaches the backend, and the network is back after two seconds | "Writing the questions." for 75 seconds after that, then "Something went wrong. Try again." Pressed again, the questions came | `Setup.test.tsx`, "are said to have failed once the backend can no longer be writing them" | Passes in Chromium, second pass |
 | Dropped while a link is read | The same with a link | "momus could not read that page. Paste the text instead.", with the box for it open | `Setup.test.tsx`, "says to paste the text when the connection drops while a link is read" | Passes in all three. Before the mend it said "Try again", though an interview has one try at a link and the box for it was gone |
-| No network at "Agree and continue" | Pressed on the consent screen, with no network for 8 seconds | The button is grey, and after three seconds the screen says once, below its buttons: "momus has no connection at the moment. It keeps trying, so leave this tab open." Nothing else on it changes. "See the sample instead" can be pressed. With the network back, the set-up opened by itself | `Consent.test.tsx`, "is one sentence more at its end, while "Agree and continue" can do nothing" and "is nothing more once there is one"; `ConnectionLine.test.tsx`, "says it once on the consent screen, and adds nothing else to its words" | Passes in Chromium, second pass. On the first pass it failed in all three, because nothing said why the button was grey |
+| No network at "Agree and continue" | Pressed on the consent screen, with no network for 8 seconds | The button is grey, and after three seconds the screen says once, below its buttons: "momus has no connection at the moment. It keeps trying, so leave this tab open." Nothing else on it changes. "See the sample instead" can be pressed. With the network back, the set-up opened by itself | `Consent.test.tsx`, "is one sentence more at its end, while "Agree and continue" can do nothing" and "is nothing more while there is one"; `ConnectionLine.test.tsx`, "says it once on the consent screen, and adds nothing else to its words" | Passes in Chromium, second pass. On the first pass it failed in all three, because nothing said why the button was grey |
 
 ## The tab, long texts and the address
 
