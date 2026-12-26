@@ -404,10 +404,24 @@
     padding: 1.25rem calc(var(--across) / 2 + 1.25rem) 0 var(--edge);
   }
 
+  /*
+   * The question starts level with the heading, and the card stays at the foot, clear of the buttons. When
+   * the heading's side is the taller one, the room left over is between the answer and the card.
+   */
   .landing-example {
+    display: grid;
     grid-area: 1 / 2 / 4 / 3;
-    align-self: end;
+    grid-template-rows: auto 1fr;
     padding: 3.75rem var(--edge) 3.5rem var(--gap);
+  }
+
+  .landing-replay,
+  .landing .sample-replay {
+    display: grid;
+  }
+
+  .landing .sample-replay {
+    grid-template-rows: auto 1fr;
   }
 
   .landing-question {
@@ -435,6 +449,7 @@
 
   .landing .nudge,
   .landing-still {
+    align-self: end;
     justify-content: center;
     text-align: center;
   }
