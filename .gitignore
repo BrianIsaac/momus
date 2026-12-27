@@ -12,3 +12,7 @@ coverage/
 # Local Convex state
 .convex/
 convex/.env*
+
+# Working documents, kept on the machine of whoever writes them
+/docs/
+/AGENTS.md
