@@ -87,6 +87,9 @@ async function unpack(bytes: Uint8Array<ArrayBuffer>, wanted: string): Promise<s
   while (end >= 0 && view.getUint32(end, true) !== LIST_END) {
     end -= 1;
   }
+  if (end < 0) {
+    throw new Error('The zip file has no list.');
+  }
   let at = view.getUint32(end + 16, true);
   for (let left = view.getUint16(end + 10, true); left > 0; left -= 1) {
     if (view.getUint32(at, true) !== LIST_ITEM) {

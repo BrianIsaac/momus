@@ -237,9 +237,13 @@ function expectWaiting(): void {
   expect(screen.getByRole('alert').textContent).toBe('');
   expect(screen.getByText('busy')).toBeDefined();
   expect(screen.getAllByRole('button').map(({ textContent }) => textContent)).toEqual([
+    'Choose a file',
     'Write my questions',
   ]);
-  expect(screen.getByRole('button')).toHaveProperty('disabled', true);
+  expect(screen.getByRole('button', { name: 'Write my questions' })).toHaveProperty(
+    'disabled',
+    true,
+  );
 }
 
 /**
@@ -480,13 +484,18 @@ describe('Setup', () => {
     fill('Text of the job post', `${FIXTURE.post}\nQuillon would fit.`);
     fill('Company, if you like', 'Vark Parcels');
     fill('Notes on your work', 'Quillon Vark led it.');
+    fill('Your résumé', 'QUILLON VARK\nkwabs.studio\nExperience\nVark led two depots.');
 
     await submit();
 
     await screen.findByText('Step 2 of 2');
     expect(fake.asked.join('\n')).toContain('[name] would fit.');
-    expect(fake.asked.join('\n')).not.toMatch(/Quillon|Vark/);
-    expect(JSON.stringify(send.mock.calls)).not.toMatch(/Quillon|Vark/);
+    expect(JSON.parse(fake.asked.at(-1) ?? '')).toMatchObject({
+      resume: '[name]\n[contact]\nExperience\n[name] led two depots.',
+    });
+    expect(fake.asked.join('\n')).not.toMatch(/Quillon|Vark/i);
+    expect(JSON.stringify(send.mock.calls)).toContain('led two depots.');
+    expect(JSON.stringify(send.mock.calls)).not.toMatch(/Quillon|Vark|kwabs/i);
     expect(readOwnName(secret)).toBe('Quillon Vark');
     expect(readOwnName('another secret')).toBe('');
     expect(JSON.stringify({ ...sessionStorage, ...localStorage })).not.toContain('Quillon');
@@ -598,6 +607,7 @@ describe('Setup', () => {
       Round: 'final',
       'Your name': 'Quillon Vark',
       'Notes on your work': 'I led it.',
+      'Your résumé': 'Planner at Fernhollow',
     };
     const first = await open();
     fireEvent.click(screen.getByLabelText('Give a link to it'));

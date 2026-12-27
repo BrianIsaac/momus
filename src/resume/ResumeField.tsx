@@ -56,11 +56,16 @@ export function ResumeField({
         ref={box}
         id={id}
         rows={8}
-        readOnly={isReading}
+        aria-readonly={isReading}
         aria-invalid={fault !== null}
         aria-describedby={`${id}-hint ${id}-fault`}
         value={value}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => {
+          // A box that is `readOnly` is not checked by the browser, and the form would go.
+          if (!isReading) {
+            onChange(event.target.value);
+          }
+        }}
       />
       <p id={`${id}-fault`} className="resume-fault">
         {fault}
@@ -89,7 +94,7 @@ export function ResumeField({
             }
           }}
         />
-        <p role="status">{said}</p>
+        <p aria-live="polite">{said}</p>
       </div>
     </div>
   );
