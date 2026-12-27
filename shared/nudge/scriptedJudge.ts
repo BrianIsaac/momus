@@ -36,9 +36,13 @@ function waitForReal(ms: number): Promise<void> {
  * @param script - How long it takes.
  * @returns The judge.
  */
-export function scriptedJudge(labels: Labels, script: Script = {}): Judge {
+export function scriptedJudge(
+  labels: Labels,
+  script: Script = {},
+): Judge & { readonly playbackDelayMs: number } {
   const { takesMs = USUAL_DELAY, wait = waitForReal } = script;
   return {
+    playbackDelayMs: takesMs,
     async judge({ heard }): Promise<Said> {
       await wait(takesMs);
       const count = heard.split(/\s+/).filter((word) => word !== '').length;

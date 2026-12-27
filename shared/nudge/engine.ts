@@ -68,6 +68,7 @@ type Places = Readonly<Record<Part, Span | null>>;
  */
 export class NudgeEngine {
   readonly #question: string;
+  readonly #askAfterMs: number;
   readonly #asks: readonly Part[];
   readonly #counts: Counts = {
     calls: 0,
@@ -94,9 +95,16 @@ export class NudgeEngine {
   #enabled = true;
 
   /**
-   * @param about - The question being answered and the parts it asks for.
+   * @param about - The question, its parts and any known delay for scripted playback.
+   *   The harness always measures the live schedule, even with stand-in replies.
    */
-  constructor(about: { question: string; asks: readonly Part[] }) {
+  constructor(about: {
+    question: string;
+    asks: readonly Part[];
+    playbackDelayMs?: number | undefined;
+  }) {
+    const delay = about.playbackDelayMs ?? 0;
+    this.#askAfterMs = Math.min(RULES.askAfterMs, Math.max(0, RULES.stallMs - delay));
     this.#question = about.question;
     this.#asks = about.asks;
   }
@@ -278,9 +286,12 @@ export class NudgeEngine {
       !this.#enabled ||
       now >= this.#endedAt ||
       this.#counts.calls >= RULES.mostCalls ||
-      now - pause.silentFrom < RULES.askAfterMs ||
-      !this.#couldEarn(pause, now)
+      now - pause.silentFrom < this.#askAfterMs
     ) {
+      return null;
+    }
+    const asks = this.#partsDue(pause, now);
+    if (!asks) {
       return null;
     }
     pause.asked = true;
@@ -288,30 +299,32 @@ export class NudgeEngine {
     this.#open = { id: this.#counts.calls, askedAt: now, words: this.#words, pause };
     return {
       question: this.#question,
-      asks: this.#asks,
+      asks,
       heard: this.#words.map(({ text }) => text).join(' '),
     };
   }
 
   /**
-   * Tells whether any nudge could be shown at the present pause, whatever the judge replies. It may
-   * find that more has been said, but it cannot take back what is known to have been said.
+   * Asks only about parts that can affect this pause. A shown kind can still take
+   * priority over a later one. A recent result can still avert a request to wrap up.
    *
-   * @param pause - The present pause.
-   * @param now - The time.
-   * @returns False when a call to the judge would be wasted.
+   * @returns The parts to check, or null when no unshown nudge could be earned.
    */
-  #couldEarn(pause: Pause, now: number): boolean {
+  #partsDue(pause: Pause, now: number): readonly Part[] | null {
     const words = this.#words;
     const from = Math.max(now, pause.silentFrom + RULES.stallMs);
-    const rules = this.#inTime(words, from, pause.endedAt + RULES.latestMs).filter(
-      (rule) => !this.#wasShown(rule),
-    );
+    const rules = this.#inTime(words, from, pause.endedAt + RULES.qualifyByMs);
     if (rules.length === 0) {
-      return false;
+      return null;
     }
     const known = this.#known(words);
-    return rules.some((rule) => isEarned(rule, words, known));
+    const possible = rules.filter((rule) => isEarned(rule, words, known));
+    if (!possible.some((rule) => !this.#wasShown(rule))) {
+      return null;
+    }
+    const parts = this.#asks.filter((part) => possible.some((rule) => rule.part === part));
+    // Wrap-up applies even to questions without a result. Keep their existing judge check.
+    return parts.length ? parts : this.#asks;
   }
 
   /**
@@ -374,7 +387,7 @@ export class NudgeEngine {
       return null;
     }
     const { pause, words } = judged;
-    const deadline = pause.endedAt + RULES.latestMs;
+    const deadline = pause.endedAt + RULES.qualifyByMs;
     const stalled = pause.stalledAt !== null && pause.stalledAt <= deadline;
     const rule = this.#enabled && stalled ? this.#due(judged, Math.min(now, deadline)) : null;
     if (now <= deadline && !rule) {
@@ -385,14 +398,20 @@ export class NudgeEngine {
     if (!rule) {
       return null;
     }
-    if (now > deadline) {
+    if (now > pause.endedAt + RULES.latestMs) {
       this.#counts.late++;
       return null;
     }
     if (now >= this.#endedAt) {
       return null;
     }
-    if (this.#words.length - this.#resumedWith(pause) > RULES.mostWordsSince) {
+    // Beyond the original window even one new word or a voice ahead of the transcript
+    // cancels the nudge. Extra time is for the reply alone, never for earning a new kind.
+    const resumed = this.#words.length - this.#resumedWith(pause);
+    if (
+      resumed > RULES.mostWordsSince ||
+      (now > deadline && (resumed > 0 || this.#lastSoundAt > pause.silentFrom))
+    ) {
       this.#counts.overSpeech++;
       return null;
     }

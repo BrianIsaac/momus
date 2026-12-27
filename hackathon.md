@@ -177,3 +177,9 @@ deployment. Given the addresses of a page and its backend, it says whether the p
 and styles it names, was built for that backend and carries its content policy, whether the backend is
 ready, and whether the host sends the headers of `vercel.json`. It has been tested only against
 stand-ins (`tests/harness/deployCheck.test.ts`). The steps to deploy were written down as well.
+
+### 2026-12-27 - e0fd8ef
+The nudge engine waits 900 ms before asking the judge and checks which parts matter at that pause.
+A pause must qualify within two seconds. While the speaker stays silent, the reply has until 3.4 seconds
+after the last word. In three passes with the live text model, all six expected nudges came within
+two seconds each time (`shared/nudge/engine.ts`, `harness/run.ts`).

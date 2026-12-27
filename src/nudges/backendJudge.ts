@@ -25,7 +25,7 @@ export interface BackendJudgeOptions {
   /** Holds room for the calls of the answer. */
   readonly open: () => Promise<unknown>;
   /** Asks the backend about words that have been redacted. */
-  readonly ask: (heard: string) => Promise<Said>;
+  readonly ask: (heard: string, parts: readonly Part[]) => Promise<Said>;
   /** Gives back what was not used. */
   readonly close: () => Promise<unknown>;
 }
@@ -62,7 +62,10 @@ export function useBackendJudge(options: {
       asks,
       readRedacted: () => readRedacted(ownName),
       open: () => open(about),
-      ask: (heard) => ask({ ...about, heard }),
+      ask: (heard, parts) =>
+        parts.length === asks.length
+          ? ask({ ...about, heard })
+          : ask({ ...about, heard, parts: [...parts] }),
       close: () => close(about),
     });
   }, [open, ask, close]);
@@ -109,7 +112,7 @@ export function backendJudge(options: BackendJudgeOptions): AnswerJudge {
         );
       }
     },
-    async judge({ heard }) {
+    async judge({ heard, asks: parts }) {
       if (asks.length === 0) {
         return NOTHING_SAID;
       }
@@ -118,7 +121,7 @@ export function backendJudge(options: BackendJudgeOptions): AnswerJudge {
         throw new JudgeFailure('error', NO_YES);
       }
       try {
-        return restoreQuotes(await ask(readRedacted()), heard);
+        return restoreQuotes(await ask(readRedacted(), parts), heard);
       } catch (error) {
         const failure = readFailure(error);
         if (failure.isFinal) {

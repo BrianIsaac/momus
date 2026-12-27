@@ -33,11 +33,12 @@ describe('the table of nudges', () => {
 });
 
 describe('the numbers', () => {
-  it('are those of the plan', () => {
+  it('keep eligibility separate from the reply deadline', () => {
     expect(RULES).toEqual({
-      askAfterMs: 600,
+      askAfterMs: 900,
       stallMs: 1_200,
-      latestMs: 2_000,
+      qualifyByMs: 2_000,
+      latestMs: 3_400,
       giveUpMs: 3_000,
       mostWordsSince: 3,
       mostNudges: 2,

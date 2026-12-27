@@ -60,7 +60,7 @@ class Driver {
    */
   constructor(
     said: Said | JudgeOutcome | ((call: number) => { outcome: JudgeOutcome; after: number }),
-    after = 400,
+    after = 300,
     asks = ALL_PARTS,
   ) {
     this.engine = new NudgeEngine({ question: 'What happened?', asks });
@@ -110,7 +110,7 @@ class Driver {
 }
 
 /**
- * Plays somebody who takes a breath of 800 ms at a steady interval, then stops talking.
+ * Plays somebody who takes a breath of 1100 ms at a steady interval, then stops talking.
  *
  * @param driver - The driver to play it on.
  * @param every - The time from one breath to the next.
@@ -121,14 +121,54 @@ class Driver {
 function breathe(driver: Driver, every: number, breaths: number, rest = 3_000): Word[] {
   let words: Word[] = [];
   for (let index = 0; index <= breaths; index++) {
-    const until = (index + 1) * every - 800;
+    const until = (index + 1) * every - 1_100;
     words = [...words, ...speak(index * every, until, 15, `part${index}x`)];
-    driver.pause(words, until + (index < breaths ? 790 : rest));
+    driver.pause(words, until + (index < breaths ? 1_090 : rest));
   }
   return words;
 }
 
 describe('a stall with a part missing', () => {
+  it('leaves the result for a pause that can earn it and keeps the earlier action', () => {
+    const engine = new NudgeEngine({ question: 'What happened?', asks: ALL_PARTS });
+    const first = speak(0, 27_000);
+    engine.hear(first);
+    expect(engine.tick(27_900)).toMatchObject([{ type: 'ask', input: { asks: ['ownPart'] } }]);
+    engine.reply(1, { said: { ...NOTHING_SAID, ownPart: 'word3' } }, 28_100);
+    engine.hear([...first, ...speak(28_100, 55_000, 40, 'next')]);
+
+    expect(engine.tick(55_900)).toMatchObject([
+      { type: 'ask', input: { asks: ['specifics', 'result'] } },
+    ]);
+  });
+
+  it('skips a short breath and gives the result judge time at the stop', () => {
+    const driver = new Driver({ ...NOTHING_SAID, ownPart: 'word3', specifics: 'word4' }, 2_231);
+    const first = speak(0, 27_000, 50);
+    driver.pause(first, 27_690);
+    driver.pause([...first, ...speak(27_700, 55_000, 46, 'next')], 59_000);
+
+    expect(driver.asked.map(({ at }) => at)).toEqual([55_900]);
+    expect(driver.nudges).toEqual([
+      {
+        kind: 'missing_result',
+        sentence: 'You have not said the result yet.',
+        afterWord: 95,
+        shownAt: 58_140,
+      },
+    ]);
+  });
+
+  it('does not use extra time when the microphone alone has heard speech resume', () => {
+    const driver = new Driver(NOTHING_SAID, 2_231);
+    driver.pause(speak(0, 45_000), 46_800);
+    driver.engine.sound(46_810);
+    driver.run(49_000);
+
+    expect(driver.nudges).toEqual([]);
+    expect(driver.engine.counts.overSpeech).toBe(1);
+  });
+
   it('shows the nudge once the silence is long enough, whichever is slower', () => {
     const quick = new Driver(NOTHING_SAID, 100);
     quick.pause(speak(0, 26_000), 30_000);
@@ -143,16 +183,16 @@ describe('a stall with a part missing', () => {
         shownAt: 27_200,
       },
     ]);
-    expect(slow.nudges.map(({ shownAt }) => shownAt)).toEqual([27_500]);
+    expect(slow.nudges.map(({ shownAt }) => shownAt)).toEqual([27_800]);
   });
 
-  it('asks the judge at 600 ms, once in a pause, with the words so far', () => {
+  it('asks the judge at 900 ms, once in a pause, with the words so far', () => {
     const driver = new Driver(NOTHING_SAID);
     const words = speak(0, 26_000);
     driver.pause(words, 40_000);
 
     expect(driver.asked).toEqual([
-      { id: 1, at: 26_600, heard: words.map(({ text }) => text).join(' ') },
+      { id: 1, at: 26_900, heard: words.map(({ text }) => text).join(' ') },
     ]);
     expect(driver.engine.counts.calls).toBe(1);
   });
@@ -273,7 +313,7 @@ describe('from 90 seconds, on a question that asks for no result', () => {
     { asks, said: { ...NOTHING_SAID, ownPart: 'word1', specifics: 'word2' } },
     { asks: ['specifics'] as const, said: NOTHING_SAID },
   ])('asks for an end when $asks are asked for and $said is said', ({ asks, said }) => {
-    const driver = new Driver(said, 400, asks);
+    const driver = new Driver(said, 300, asks);
     driver.pause(first, 93_900);
 
     expect(driver.nudges).toEqual([
@@ -287,7 +327,7 @@ describe('from 90 seconds, on a question that asks for no result', () => {
   });
 
   it('asks for it once', () => {
-    const driver = new Driver(NOTHING_SAID, 400, asks);
+    const driver = new Driver(NOTHING_SAID, 300, asks);
     driver.pause(first, 93_900);
     driver.pause(second, 123_000);
 
@@ -298,7 +338,7 @@ describe('from 90 seconds, on a question that asks for no result', () => {
     [39, []],
     [40, ['wrap_up']],
   ])('with %i words since a plain marker of a result, shows %j', (since, kinds) => {
-    const driver = new Driver(NOTHING_SAID, 400, asks);
+    const driver = new Driver(NOTHING_SAID, 300, asks);
     driver.pause(markResult(first, 99 - since), 94_000);
 
     expect(driver.nudges.map(({ kind }) => kind)).toEqual(kinds);
@@ -307,9 +347,9 @@ describe('from 90 seconds, on a question that asks for no result', () => {
   it('holds it back after such a marker also when the pause began before 90 seconds', () => {
     const words = speak(0, 88_500, 100);
     const said = { ...NOTHING_SAID, ownPart: 'word1', specifics: 'word2' };
-    const plain = new Driver(said, 400, asks);
+    const plain = new Driver(said, 300, asks);
     plain.pause(words, 93_000);
-    const marked = new Driver(said, 400, asks);
+    const marked = new Driver(said, 300, asks);
     marked.pause(markResult(words, 80), 93_000);
 
     expect(plain.nudges.map(({ shownAt }) => shownAt)).toEqual([90_000]);
@@ -319,11 +359,11 @@ describe('from 90 seconds, on a question that asks for no result', () => {
 
   it.each([
     ['fails', { failure: 'error', reason: 'It broke.' }, 400],
-    ['is slow', { said: NOTHING_SAID }, 1_500],
+    ['is slow', { said: NOTHING_SAID }, 2_510],
     ['is unsure', { said: { ...NOTHING_SAID, ownPart: 'made up' } }, 400],
   ] as const)('puts it off to a later pause when the call %s', (_, outcome, after) => {
     const driver = new Driver(
-      (call) => (call === 1 ? { outcome, after } : { outcome: { said: NOTHING_SAID }, after: 400 }),
+      (call) => (call === 1 ? { outcome, after } : { outcome: { said: NOTHING_SAID }, after: 300 }),
       400,
       asks,
     );
@@ -338,7 +378,7 @@ describe('from 90 seconds, on a question that asks for no result', () => {
   it('puts it off while another nudge is less than 20 seconds old', () => {
     const early = speak(0, 75_000, 80);
     const soon = [...early, ...speak(78_000, 91_000, 20, 'soon')];
-    const driver = new Driver(NOTHING_SAID, 400, asks);
+    const driver = new Driver(NOTHING_SAID, 300, asks);
     driver.pause(early, 77_900);
     driver.pause(soon, 93_900);
     driver.pause([...soon, ...speak(94_000, 100_000, 20, 'later')], 103_000);
@@ -355,7 +395,7 @@ describe('from 90 seconds, on a question that asks for no result', () => {
     const twice = new Driver(
       (call) => ({
         outcome: { said: { ...NOTHING_SAID, ownPart: call > 1 ? 'word1' : null } },
-        after: 400,
+        after: 300,
       }),
       400,
       asks,
@@ -363,7 +403,7 @@ describe('from 90 seconds, on a question that asks for no result', () => {
     twice.pause(early, 47_900);
     twice.pause(next, 71_900);
     twice.pause([...next, ...speak(72_000, 95_000, 60, 'last')], 98_000);
-    const breath = new Driver(NOTHING_SAID, 400, asks);
+    const breath = new Driver(NOTHING_SAID, 300, asks);
     breath.pause(first, 91_900);
     breath.engine.hear([...first, ...speak(91_900, 100_000, 20, 'more')]);
     breath.run(100_500);
@@ -400,7 +440,7 @@ describe('how often it speaks', () => {
   it('leaves 20 seconds between two', () => {
     const said = (call: number) => ({
       outcome: { said: call === 1 ? NOTHING_SAID : { ...NOTHING_SAID, ownPart: 'part0x1' } },
-      after: 400,
+      after: 300,
     });
     const soon = new Driver(said);
     stallAt(soon, [26_000, 45_100]);
@@ -422,7 +462,7 @@ describe('how often it speaks', () => {
           result: null,
         },
       },
-      after: 400,
+      after: 300,
     }));
     stallAt(driver, [26_000, 50_000, 75_000, 95_000]);
 
@@ -438,7 +478,7 @@ describe('how often it speaks', () => {
 
     // The six stalls before 23 seconds could earn nothing, so they cost none of the fifteen.
     expect(driver.asked.map(({ at }) => at)).toEqual(
-      Array.from({ length: 15 }, (_, index) => 26_600 + index * 4_000),
+      Array.from({ length: 15 }, (_, index) => 26_900 + index * 4_000),
     );
     expect(driver.engine.counts.calls).toBe(15);
   });
@@ -463,7 +503,7 @@ describe('speech that goes on', () => {
    * @returns The driver, after the reply.
    */
   function resumeWith(count: number): Driver {
-    const driver = new Driver(NOTHING_SAID, 1_200);
+    const driver = new Driver(NOTHING_SAID, 900);
     driver.pause(before, 27_250);
     driver.engine.hear([...before, ...speak(27_250, 27_700, count, 'more')]);
     driver.run(28_400);
@@ -482,10 +522,10 @@ describe('speech that goes on', () => {
   });
 
   it('counts one that is late as well as over speech as late', () => {
-    const driver = new Driver(NOTHING_SAID, 1_600);
+    const driver = new Driver(NOTHING_SAID, 2_510);
     driver.pause(before, 27_250);
     driver.engine.hear([...before, ...speak(27_250, 28_000, 5, 'more')]);
-    driver.run(28_400);
+    driver.run(29_500);
 
     expect(driver.nudges).toEqual([]);
     expect(driver.engine.counts).toMatchObject({ overSpeech: 0, late: 1 });
@@ -525,7 +565,7 @@ describe('a call is made only where a nudge could come', () => {
    * @returns How many calls were made, and when each nudge was shown.
    */
   function pauseAfter(words: Word[], asks = ALL_PARTS): { calls: number; shownAt: number[] } {
-    const driver = new Driver(NOTHING_SAID, 400, asks);
+    const driver = new Driver(NOTHING_SAID, 300, asks);
     driver.pause(words, (words.at(-1)?.end ?? 0) + 3_000);
     return {
       calls: driver.engine.counts.calls,
@@ -559,10 +599,10 @@ describe('a call is made only where a nudge could come', () => {
     later.pause(third, 91_000);
     later.pause([...third, ...speak(92_000, 120_000, 60, 'last')], 123_000);
 
-    expect(early.asked.map(({ at }) => at)).toEqual([26_600]);
-    expect(later.asked.map(({ at }) => at)).toEqual([26_600, 88_600]);
+    expect(early.asked.map(({ at }) => at)).toEqual([26_900]);
+    expect(later.asked.map(({ at }) => at)).toEqual([26_900, 88_900]);
     expect(later.nudges.map(({ kind, shownAt }) => [kind, shownAt])).toEqual([
-      ['missing_own_part', 27_200],
+      ['missing_own_part', 27_300],
       ['wrap_up', 90_000],
     ]);
   });
@@ -582,7 +622,7 @@ describe('a call is made only where a nudge could come', () => {
     const [soon, later] = [45_190, 45_200].map((until) => {
       const driver = new Driver((call) => ({
         outcome: { said: call === 1 ? NOTHING_SAID : { ...NOTHING_SAID, ownPart: 'word1' } },
-        after: 400,
+        after: 300,
       }));
       driver.pause(first, 29_000);
       driver.pause([...first, ...speak(30_000, until, 60, 'next')], 48_500);
@@ -607,7 +647,7 @@ describe('a call is made only where a nudge could come', () => {
   it('not after two nudges', () => {
     const driver = new Driver((call) => ({
       outcome: { said: { ...NOTHING_SAID, ownPart: call > 1 ? 'word1' : null } },
-      after: 400,
+      after: 300,
     }));
     const first = speak(0, 26_000);
     const second = [...first, ...speak(30_000, 50_000, 60, 'next')];
@@ -674,7 +714,7 @@ describe('a call is made only where a nudge could come', () => {
   });
 
   it.each([
-    { every: 6_000, breaths: 16, calls: 14 },
+    { every: 6_000, breaths: 16, calls: 13 },
     { every: 7_000, breaths: 13, calls: 11 },
   ])('so a breath every $every ms leaves a call for the real pause', (speaker) => {
     const { every, breaths, calls } = speaker;
@@ -727,7 +767,7 @@ describe('what earlier replies found', () => {
   it('asks again once a quote has been rewritten out of the transcript', () => {
     const driver = new Driver((call) => ({
       outcome: { said: call === 1 ? ALL_SAID : { ...ALL_SAID, specifics: null } },
-      after: 400,
+      after: 300,
     }));
     const words = breathe(driver, 5_000, 9);
     const before = driver.asked.map(({ at }) => at);
@@ -737,13 +777,13 @@ describe('what earlier replies found', () => {
     driver.pause([...rewritten, ...speak(53_000, 60_000, 15, 'more')], 63_000);
 
     expect(before).toEqual([24_800]);
-    expect(driver.asked.map(({ at }) => at)).toEqual([24_800, 60_600]);
+    expect(driver.asked.map(({ at }) => at)).toEqual([24_800, 60_900]);
     expect(driver.nudges.map(({ kind }) => kind)).toEqual(['missing_specifics']);
   });
 
   it('looks for the quote again while the pause lasts', () => {
     const driver = new Driver(ALL_SAID);
-    const words = breathe(driver, 5_000, 9, 700);
+    const words = breathe(driver, 5_000, 9, 1_000);
     driver.engine.hear(
       words.map((word) => (word.text === 'part0x1' ? { ...word, text: 'other' } : word)),
     );
@@ -767,7 +807,7 @@ describe('what earlier replies found', () => {
     const second = { ...NOTHING_SAID, ...OWN_PART, specifics: 'part5x4' };
     const driver = new Driver((call) => ({
       outcome: { said: call === 1 ? { ...NOTHING_SAID, ...SPECIFICS } : second },
-      after: 400,
+      after: 300,
     }));
     const words = breathe(driver, 5_000, 5);
     const rewritten = words.map((word) =>
@@ -785,7 +825,7 @@ describe('what earlier replies found', () => {
     ['is given up', { said: ALL_SAID }, 3_100],
   ] as const)('learns nothing from a first reply that %s', (_, outcome, after) => {
     const driver = new Driver((call) =>
-      call === 1 ? { outcome, after } : { outcome: { said: ALL_SAID }, after: 400 },
+      call === 1 ? { outcome, after } : { outcome: { said: ALL_SAID }, after: 300 },
     );
     breathe(driver, 5_000, 10);
 
@@ -801,7 +841,7 @@ describe('what earlier replies found', () => {
   });
 
   it('learns from a reply that came too late for a nudge', () => {
-    const driver = new Driver(ALL_SAID, 2_500);
+    const driver = new Driver(ALL_SAID, 2_510);
     breathe(driver, 5_000, 10);
 
     expect(driver.asked.map(({ at }) => at)).toEqual([24_800]);
@@ -814,7 +854,7 @@ describe('what earlier replies found', () => {
     ];
     const driver = new Driver((call) => ({
       outcome: { said: replies[call - 1] ?? NOTHING_SAID },
-      after: 400,
+      after: 300,
     }));
     breathe(driver, 5_000, 10);
 
@@ -825,12 +865,12 @@ describe('what earlier replies found', () => {
     const driver = new Driver(
       (call) => ({
         outcome: { said: { ...NOTHING_SAID, specifics: call === 1 ? 'part6x1' : null } },
-        after: 400,
+        after: 300,
       }),
       400,
       ['specifics'],
     );
-    breathe(driver, 5_000, 7, 790);
+    breathe(driver, 5_000, 7, 1_090);
 
     expect(driver.engine.counts.quotesNotFound).toBe(1);
     expect(driver.asked.map(({ at }) => at)).toEqual([29_800, 34_800, 39_800]);
@@ -843,22 +883,22 @@ describe('what earlier replies found', () => {
     ];
     const driver = new Driver((call) => ({
       outcome: { said: replies[call - 1] ?? NOTHING_SAID },
-      after: 400,
+      after: 300,
     }));
     const first = speak(0, 60_000, 100);
-    const second = [...first, ...speak(60_800, 80_000, 20, 'more')];
-    driver.pause(first, 60_790);
-    driver.pause(second, 80_790);
-    driver.pause([...second, ...speak(80_800, 91_000, 19, 'last')], 94_000);
+    const second = [...first, ...speak(61_000, 80_000, 20, 'more')];
+    driver.pause(first, 60_990);
+    driver.pause(second, 80_990);
+    driver.pause([...second, ...speak(81_000, 91_000, 19, 'last')], 94_000);
 
-    expect(driver.asked.map(({ at }) => at)).toEqual([60_600, 80_600]);
+    expect(driver.asked.map(({ at }) => at)).toEqual([60_900, 80_900]);
     expect(driver.nudges).toEqual([]);
   });
 
   it('asks for no part that an earlier reply found, though a later one says it is unsaid', () => {
     const driver = new Driver((call) => ({
       outcome: { said: call === 1 ? { ...NOTHING_SAID, ...OWN_PART, ...RESULT } : NOTHING_SAID },
-      after: 400,
+      after: 300,
     }));
     breathe(driver, 5_000, 9);
 
@@ -873,7 +913,7 @@ describe('what earlier replies found', () => {
     const first = speak(0, 60_000, 100);
     const driver = new Driver((call) => ({
       outcome: { said: call === 1 ? { ...ALL_SAID_IN_WORDS, result: 'word99' } : NOTHING_SAID },
-      after: 400,
+      after: 300,
     }));
     driver.pause(first, 62_900);
     driver.pause([...first, ...speak(63_000, 91_000, since, 'more')], 94_000);
@@ -887,7 +927,7 @@ describe('a transcript that changes', () => {
   it('does not ask again when the last word is only corrected', () => {
     const driver = new Driver(NOTHING_SAID, 100);
     const words = speak(0, 26_000);
-    driver.pause(words, 26_700);
+    driver.pause(words, 26_990);
     const last = words.at(-1) as Word;
     driver.engine.hear([...words.slice(0, -1), { ...last, text: 'better', end: 26_020 }]);
     driver.run(29_000);
@@ -901,7 +941,7 @@ describe('a transcript that changes', () => {
     const driver = new Driver(NOTHING_SAID, 100);
     driver.engine.hear(words.slice(0, -2));
     driver.engine.sound(25_900);
-    driver.run(26_700);
+    driver.run(26_990);
     driver.engine.hear(words);
     driver.run(29_000);
 
@@ -917,7 +957,7 @@ describe('a transcript that changes', () => {
     driver.engine.hear([...words]);
     driver.run(29_000);
 
-    expect(driver.asked.map(({ at }) => at)).toEqual([26_700]);
+    expect(driver.asked.map(({ at }) => at)).toEqual([27_000]);
     expect(driver.nudges.map(({ shownAt }) => shownAt)).toEqual([27_300]);
   });
 });
@@ -958,13 +998,13 @@ describe('silence when unsure', () => {
     expect(driver.engine.counts.quotesNotFound).toBe(0);
   });
 
-  it('drops a nudge that would come after two seconds, and counts it', () => {
-    const inTime = new Driver(NOTHING_SAID, 1_400);
+  it('drops a nudge that would come after the reply deadline, and counts it', () => {
+    const inTime = new Driver(NOTHING_SAID, 2_500);
     inTime.pause(words, 50_000);
-    const late = new Driver(NOTHING_SAID, 1_410);
+    const late = new Driver(NOTHING_SAID, 2_510);
     late.pause(words, 50_000);
 
-    expect(inTime.nudges.map(({ shownAt }) => shownAt)).toEqual([47_000]);
+    expect(inTime.nudges.map(({ shownAt }) => shownAt)).toEqual([48_400]);
     expect(late.nudges).toEqual([]);
     expect(late.engine.counts).toMatchObject({ late: 1, timeout: 0 });
   });
@@ -981,10 +1021,10 @@ describe('silence when unsure', () => {
   it('counts a reply that took too long as a timeout even if nobody looked meanwhile', () => {
     const engine = new NudgeEngine({ question: 'What happened?', asks: ALL_PARTS });
     engine.hear(words);
-    engine.tick(45_600);
-    engine.reply(1, { said: NOTHING_SAID }, 48_700);
+    engine.tick(45_900);
+    engine.reply(1, { said: NOTHING_SAID }, 49_000);
 
-    expect(engine.tick(48_700)).toEqual([]);
+    expect(engine.tick(49_000)).toEqual([]);
     expect(engine.counts).toMatchObject({ timeout: 1, late: 0 });
   });
 
@@ -993,7 +1033,7 @@ describe('silence when unsure', () => {
     { after: 3_000, timeout: 1 },
   ])('counts $timeout timeouts for a reply after $after ms, whoever looks first', (expected) => {
     const { after, timeout } = expected;
-    const askedAt = 45_600;
+    const askedAt = 45_900;
     const replied = new NudgeEngine({ question: 'What happened?', asks: ALL_PARTS });
     const looked = new NudgeEngine({ question: 'What happened?', asks: ALL_PARTS });
     for (const engine of [replied, looked]) {
@@ -1009,13 +1049,13 @@ describe('silence when unsure', () => {
     expect(looked.counts.timeout).toBe(timeout);
   });
 
-  it('drops a nudge when the clock itself was stopped past two seconds', () => {
+  it('drops a nudge when the clock itself was stopped past the deadline', () => {
     const engine = new NudgeEngine({ question: 'What happened?', asks: ALL_PARTS });
     engine.hear(words);
-    engine.tick(45_600);
+    engine.tick(45_900);
     engine.reply(1, { said: NOTHING_SAID }, 45_900);
 
-    expect(engine.tick(47_500)).toEqual([]);
+    expect(engine.tick(48_500)).toEqual([]);
     expect(engine.counts.late).toBe(1);
   });
 });
@@ -1029,8 +1069,8 @@ describe('the end of the answer', () => {
     early.engine.end(45_310);
     early.run(50_000);
     const between = new Driver(NOTHING_SAID, 100);
-    between.pause(words, 45_800);
-    between.engine.end(45_810);
+    between.pause(words, 46_000);
+    between.engine.end(46_010);
     between.run(50_000);
 
     expect(early.asked).toEqual([]);
@@ -1041,11 +1081,11 @@ describe('the end of the answer', () => {
 
   it('still counts a call that was open', () => {
     const failed = new Driver({ failure: 'error', reason: 'It broke.' }, 1_000);
-    failed.pause(words, 45_800);
-    failed.engine.end(45_810);
+    failed.pause(words, 46_000);
+    failed.engine.end(46_010);
     const waiting = failed.engine.waiting;
     failed.run(50_000);
-    const late = new Driver(NOTHING_SAID, 2_000);
+    const late = new Driver(NOTHING_SAID, 2_510);
     late.pause(words, 46_500);
     late.engine.end(46_510);
     late.run(50_000);
@@ -1064,7 +1104,7 @@ describe('the switch', () => {
     before.engine.setEnabled(false);
     before.pause(words, 50_000);
     const during = new Driver(NOTHING_SAID);
-    during.pause(words, 45_800);
+    during.pause(words, 46_000);
     during.engine.setEnabled(false);
     during.run(50_000);
 

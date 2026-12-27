@@ -100,9 +100,9 @@ export const open = mutation({
  *   before it was made is the last one of the answer.
  */
 export const judge = action({
-  args: { ...ofAnswer, heard: v.string() },
+  args: { ...ofAnswer, heard: v.string(), parts: v.optional(questionFields.asks) },
   returns: v.object({ ownPart: quote, specifics: quote, result: quote }),
-  handler: async (ctx, { heard, ...about }): Promise<Said> => {
+  handler: async (ctx, { heard, parts, ...about }): Promise<Said> => {
     let answer: Id<'answers'> | null = null;
     try {
       const redacted = redactHeard(heard);
@@ -112,9 +112,11 @@ export const judge = action({
       };
       const taken = await ctx.runMutation(internal.nudges.takeCall, about);
       answer = taken.answer;
-      const request = writeRequest(taken, redacted);
+      // The page may narrow the saved question, never add parts or enlarge its hold.
+      const asks = taken.asks.filter((part) => !parts || parts.includes(part));
+      const request = writeRequest({ text: taken.text, asks }, redacted);
       return await heldCall(ctx, { service: SERVICE, answer }, (spent) =>
-        askForQuotes(access, request, taken.asks, spent),
+        askForQuotes(access, request, asks, spent),
       );
     } catch (error) {
       if (error instanceof ProviderFailure) {

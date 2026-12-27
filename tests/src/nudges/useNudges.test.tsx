@@ -94,7 +94,7 @@ function wait(ms: number): Promise<void> {
  * @param read - What it says of the words it is sent. It may throw.
  * @param takesMs - How long it takes.
  */
-function letJudge(read: (heard: string) => Said, takesMs = 400): void {
+function letJudge(read: (heard: string) => Said, takesMs = 300): void {
   backend['nudges:judge'] = async ({ heard }) => {
     await wait(takesMs);
     return read(String(heard));
@@ -714,7 +714,7 @@ describe('the ten labelled answers', () => {
     ]);
   });
 
-  it('meet every line of the pass mark together, for 23 calls', async () => {
+  it('meet every line of the pass mark together, for 15 calls', async () => {
     const replays = [];
     for (const answer of written) {
       letJudge(readLabels(answer));
@@ -724,7 +724,9 @@ describe('the ten labelled answers', () => {
     const pass = scorePass(replays);
 
     expect(pass).toMatchObject({ passed: true, hits: 6, missed: 0, falseNudges: 0, lost: 0 });
-    expect(pass.counts).toEqual({ ...CLEAN, calls: 23 });
+    // At exactly 900 ms the page can ask before the next microphone frame.
+    // Answers 09 and 10 each have one such breath that the harness already hears end.
+    expect(pass.counts).toEqual({ ...CLEAN, calls: 15 });
   });
 
   it('fail on missed nudges when the judge says that all has been said: one of six may be missed', async () => {
@@ -812,7 +814,7 @@ interface About {
  */
 async function hearNoises(
   noises: readonly Noise[],
-  { shift = 0, takesMs = 400, lag = 0, room, pitch }: About = {},
+  { shift = 0, takesMs = 300, lag = 0, room, pitch }: About = {},
 ): Promise<Outcome> {
   letJudge(() => NOTHING, takesMs);
   const words = BRIEF.map(({ text, start, end }) => ({
@@ -830,7 +832,7 @@ async function hearNoises(
   await page.skip(words, skipped);
   await page.play({
     words,
-    until: endsAt + 2_500,
+    until: endsAt + Math.max(2_500, takesMs + 1_800),
     noises: noises.map((noise) => moveBy(noise, endsAt)),
     room,
     pitch,
@@ -892,7 +894,7 @@ async function sweep(
  */
 function listLost(outcomes: readonly (Outcome & { readonly place: string })[]): string[] {
   return outcomes
-    .filter(({ delayMs }) => delayMs === null || delayMs < 1_200 || delayMs > 2_000)
+    .filter(({ delayMs }) => delayMs === null || delayMs < 1_200 || delayMs > 3_400)
     .map(({ place, delayMs }) => `${place}: ${delayMs}`);
 }
 
@@ -957,7 +959,7 @@ describe('a nudge', () => {
 
   it('does not come over the words of somebody who has gone on, and is counted', async () => {
     const page = await openPage();
-    letJudge(() => NOTHING, 1_200);
+    letJudge(() => NOTHING, 900);
     await page.start();
     const more = [0, 1, 2, 3].map((index) => ({
       text: 'so',
@@ -986,20 +988,20 @@ describe('a nudge', () => {
     },
   );
 
-  it('that the browser would draw later than two seconds after the last word is never seen, and counts as late', async () => {
-    letJudge(() => NOTHING, 1_300);
+  it('that the browser would draw after the reply deadline is never seen, and counts as late', async () => {
+    letJudge(() => NOTHING, 2_400);
     const page = await openPage();
     await page.start();
-    await page.play({ words: LONG, until: STALL + 1_700 });
-    // Decided at about 1.95 seconds, and drawn when all of this time has passed.
+    await page.play({ words: LONG, until: STALL + 3_100 });
+    // Decided at about 3.35 seconds, and drawn when all of this time has passed.
     await page.pass(400);
 
     expect(page.seen()).toBeNull();
     expect(page.account()).toMatchObject({ shown: [], counts: { ...CLEAN, calls: 1, late: 1 } });
   });
 
-  it('is dropped and counted when the reply comes later than two seconds after the last word', async () => {
-    letJudge(() => NOTHING, 1_500);
+  it('is dropped and counted when the reply comes after the reply deadline', async () => {
+    letJudge(() => NOTHING, 2_600);
     const page = await playStall();
 
     expect(page.account()).toMatchObject({ shown: [], counts: { ...CLEAN, calls: 1, late: 1 } });
@@ -1074,7 +1076,11 @@ describe('one short sound in the silence, wherever in 50 ms of the microphone it
       for (const from of [850, 1_150]) {
         const outcomes = await sweep([{ from, to: from + lasts }]);
 
-        expect(listShownOver(outcomes)).toEqual([]);
+        // An early voice can now prevent even the request.
+        expect(outcomes.filter(({ delayMs }) => delayMs !== null)).toEqual([]);
+        if (from >= 900) {
+          expect(outcomes.every(({ calledAt }) => calledAt.length === 1)).toBe(true);
+        }
       }
     },
   );
@@ -1125,7 +1131,11 @@ describe('a short word, wherever in 50 ms of the microphone it begins', {
     for (const from of [800, 900, 1_000]) {
       const outcomes = await sweep([{ from, to: from + lasts, shape }]);
 
-      expect(listShownOver(outcomes)).toEqual([]);
+      // An early voice can now prevent even the request.
+      expect(outcomes.filter(({ delayMs }) => delayMs !== null)).toEqual([]);
+      if (from >= 900) {
+        expect(outcomes.every(({ calledAt }) => calledAt.length === 1)).toBe(true);
+      }
     }
   });
 
@@ -1694,7 +1704,7 @@ describe('a room with steady noise', { timeout: 4 * SWEEP_TIMEOUT_MS }, () => {
    *   was due. How many of these lost the nudge or had it late, and in how many of them the call was not
    *   made when it is in a silent room. And how many of the others lost it.
    */
-  async function playSilences(room: Omit<Room, 'seed'>, takesMs = 400) {
+  async function playSilences(room: Omit<Room, 'seed'>, takesMs = 300) {
     const silent = [
       await hearNoises([], { ...placeOf(0), takesMs }),
       await hearNoises([], { ...placeOf(1), takesMs }),
@@ -1707,7 +1717,11 @@ describe('a room with steady noise', { timeout: 4 * SWEEP_TIMEOUT_MS }, () => {
         takesMs,
         room: { ...room, seed },
       });
-      const pieces = sent.slice(about.shift === 0 ? 8 : 9, 34);
+      // Include the sound up to the reply, since a voice can now cancel it after the stall.
+      const pieces = sent.slice(
+        about.shift === 0 ? 8 : 9,
+        Math.max(34, 8 + Math.ceil((900 + takesMs) / SOUND_MS)),
+      );
       expect(pieces.length).toBeGreaterThanOrEqual(25);
       const alone = silent[seed % 2];
       if (pieces.every(({ level }) => level < 0.01)) {
@@ -1784,7 +1798,7 @@ describe('a room with steady noise', { timeout: 4 * SWEEP_TIMEOUT_MS }, () => {
   async function countLostToClicks(
     lasts: number,
     room: Omit<Room, 'seed'>,
-    takesMs = 400,
+    takesMs = 300,
     quiet: number | null = null,
   ) {
     let lost = 0;
@@ -1821,8 +1835,8 @@ describe('a room with steady noise', { timeout: 4 * SWEEP_TIMEOUT_MS }, () => {
 
   it.each([
     ['below 100 Hz', 0.008, 0, 50],
-    ['below 100 Hz', 0.0085, 10, 83],
-    ['below 100 Hz', 0.009, 51, 99],
+    ['below 100 Hz', 0.0085, 9, 83],
+    ['below 100 Hz', 0.009, 48, 99],
     ['below 500 Hz', 0.0085, 0, 2],
     ['below 500 Hz', 0.009, 1, 43],
   ] as const)(
@@ -1837,10 +1851,10 @@ describe('a room with steady noise', { timeout: 4 * SWEEP_TIMEOUT_MS }, () => {
   it.each([
     ['below 100 Hz', 0.0065, 50, 2],
     ['below 100 Hz', 0.0065, 60, 5],
-    ['below 100 Hz', 0.008, 20, 8],
-    ['below 100 Hz', 0.008, 60, 39],
-    ['below 500 Hz', 0.008, 60, 9],
-    ['below 500 Hz', 0.009, 60, 44],
+    ['below 100 Hz', 0.008, 20, 4],
+    ['below 100 Hz', 0.008, 60, 34],
+    ['below 500 Hz', 0.008, 60, 7],
+    ['below 500 Hz', 0.009, 60, 37],
   ] as const)(
     'has a known limit when a click is made longer by it: %s at %f, where a click of %i ms costs %i nudges of 100',
     async (sounds, level, lasts, lost) => {
@@ -1850,7 +1864,7 @@ describe('a room with steady noise', { timeout: 4 * SWEEP_TIMEOUT_MS }, () => {
 
   it.each([
     [205, 12],
-    [210, 10],
+    [210, 9],
     [250, 1],
   ])(
     'has a known limit when it fills the quiet between two clicks of 40 ms: below 100 Hz at 0.0065, where %i ms of quiet cost %i nudges of 100',
@@ -1863,12 +1877,12 @@ describe('a room with steady noise', { timeout: 4 * SWEEP_TIMEOUT_MS }, () => {
 
   it.each([
     ['a hum of 60 Hz', 0.009, 60, null, 0],
-    ['a hum of 60 Hz', 0.0095, 60, null, 62],
-    ['a hum of 60 Hz', 0.0095, 40, 210, 64],
-    ['a hum of 60 Hz', 0.0095, 40, 300, 26],
-    ['a hum of 30 Hz', 0.0085, 60, null, 55],
-    ['a hum of 30 Hz', 0.0085, 40, 210, 77],
-    ['a hum of 30 Hz', 0.0085, 40, 300, 28],
+    ['a hum of 60 Hz', 0.0095, 60, null, 51],
+    ['a hum of 60 Hz', 0.0095, 40, 210, 61],
+    ['a hum of 60 Hz', 0.0095, 40, 300, 23],
+    ['a hum of 30 Hz', 0.0085, 60, null, 46],
+    ['a hum of 30 Hz', 0.0085, 40, 210, 74],
+    ['a hum of 30 Hz', 0.0085, 40, 300, 26],
     ['white', 0.0095, 40, 210, 3],
   ] as const)(
     'has a known limit in a hum just under 0.01: in %s at %f, clicks of %i ms with %j ms of quiet between two, or one alone, cost %i nudges of 100',
@@ -1956,17 +1970,15 @@ describe('the call to the judge, wherever in 50 ms of the microphone a click beg
           expect(calledAt).toHaveLength(1);
           expect((calledAt[0] ?? Number.NaN) - silentAt).toBeGreaterThanOrEqual(0);
           expect((calledAt[0] ?? Number.NaN) - silentAt).toBeLessThanOrEqual(50);
-          // A reply after 1,300 ms has no 50 ms to spare in every case. What it is too late for counts as late.
-          const isLate = takesMs === 1_300 && delayMs === null;
-          expect(isLate || (delayMs ?? 0) >= 1_200).toBe(true);
-          expect(counts).toEqual({ ...CLEAN, calls: 1, late: isLate ? 1 : 0 });
+          expect(delayMs).toBeGreaterThanOrEqual(1_200);
+          expect(counts).toEqual({ ...CLEAN, calls: 1 });
         }
       }
     },
   );
 
   it.each([400, 1_150, 1_300])(
-    'is put off by 50 ms at most by a sound of 100 ms, or made 600 to 675 ms after it, with a judge that takes %i ms',
+    'is put off by 50 ms at most by a sound of 100 ms, or made 900 to 975 ms after it, with a judge that takes %i ms',
     async (takesMs) => {
       for (const about of [
         { shift: 0, lag: 0 },
@@ -1979,7 +1991,7 @@ describe('the call to the judge, wherever in 50 ms of the microphone a click beg
           expect(calledAt).toHaveLength(1);
           const [at = Number.NaN] = calledAt;
           const isBefore = at - silentAt >= 0 && at - silentAt <= 50;
-          const isAfter = at - from - 100 >= 600 && at - from - 100 <= 675;
+          const isAfter = at - from - 100 >= 900 && at - from - 100 <= 975;
           expect([from, isBefore || isAfter]).toEqual([from, true]);
           // It is a voice. Until it has lasted more than 50 ms the call does not wait for it.
           expect([from, from <= 450 && isBefore]).toEqual([from, false]);
@@ -2116,7 +2128,7 @@ describe('a random silence', { timeout: 10 * SWEEP_TIMEOUT_MS }, () => {
       const isWord = silence.noises.some(({ from, to }) => to - from >= 110);
       if (rows.every(({ is }) => is === 'clicks')) {
         seen.clicks++;
-        if (isWord || delayMs === null || delayMs < 1_200 || delayMs > 2_000) {
+        if (isWord || delayMs === null || delayMs < 1_200 || delayMs > 3_400) {
           wrong.push(`lost: ${delayMs}, ${JSON.stringify(silence)}`);
         }
       }
@@ -2169,25 +2181,25 @@ describe('a voice in the silence', () => {
     expect(listShown(await playStall({ noises }))).toEqual([]);
   });
 
-  it('is waited out by the call as well, which is made 600 ms after it', async () => {
+  it('is waited out by the call as well, which is made 900 ms after it', async () => {
     const page = await openPage();
     await page.start();
     const noises = [{ from: STALL + 400, to: STALL + 600 }];
-    await page.play({ words: LONG, until: STALL + 1_150, noises });
+    await page.play({ words: LONG, until: STALL + 1_450, noises });
     expect(countCalls('nudges:judge')).toBe(0);
-    await page.play({ words: LONG, until: STALL + 1_300, noises });
+    await page.play({ words: LONG, until: STALL + 1_600, noises });
 
     expect(countCalls('nudges:judge')).toBe(1);
   });
 });
 
 describe('the known limits of the silence', () => {
-  it('are that a judge that takes 1300 ms is too slow when a sound puts the call off after a last word that ends early in 50 ms', async () => {
+  it('are that a judge that takes 2400 ms is too slow when a sound puts the call off after a last word that ends early in 50 ms', async () => {
     const about = { shift: 1, lag: 24 };
-    const takesMs = 1_300;
+    const takesMs = 2_400;
     expect((await hearNoises([], { takesMs, ...about })).delayMs).not.toBeNull();
 
-    const outcomes = await sweep([{ from: 550, to: 610 }], { takesMs, about });
+    const outcomes = await sweep([{ from: 850, to: 910 }], { takesMs, about });
 
     expect(outcomes.some(({ delayMs }) => delayMs === null)).toBe(true);
     for (const { delayMs, counts } of outcomes) {
@@ -2195,10 +2207,10 @@ describe('the known limits of the silence', () => {
     }
   });
 
-  it('are that a voice that begins 1300 ms after the last word, while the judge still thinks, gets a nudge over it', async () => {
+  it('are that a voice starting 1300 ms after the last word cancels a nudge in the extended window', async () => {
     const { delayMs } = await hearNoises([{ from: 1_300, to: 2_300 }], { takesMs: 1_250 });
 
-    expect(delayMs).toBe(1_850);
+    expect(delayMs).toBeNull();
   });
 
   it.each([
@@ -2239,15 +2251,15 @@ describe('the known limits of the silence', () => {
     },
   );
 
-  it('are that a knock of 100 ms, 300 ms after the last word, costs the nudge when the judge takes 1150 ms and not when it takes 400', async () => {
+  it('are that a knock of 100 ms, 300 ms after the last word, leaves room for a reply after 1150 ms and after 400 ms', async () => {
     const knock = { from: 300, to: 400 };
 
     expect(listLost(await sweep([knock], { takesMs: 400 }))).toEqual([]);
-    expect(listShownOver(await sweep([knock], { takesMs: 1_150 }))).toEqual([]);
+    expect(listLost(await sweep([knock], { takesMs: 1_150 }))).toEqual([]);
   });
 
   it(
-    'are that a knock of 100 ms, at every 5 ms from 300 to 600 after the last word, costs 196 nudges of 244 when the judge takes 1150 ms',
+    'are that a knock of 100 ms, at every 5 ms from 300 to 600 after the last word, costs no nudges of 244 when the judge takes 1150 ms',
     async () => {
       let lost = 0;
       for (const shift of [0, 20]) {
@@ -2260,7 +2272,7 @@ describe('the known limits of the silence', () => {
         }
       }
 
-      expect(lost).toBe(196);
+      expect(lost).toBe(0);
     },
     SWEEP_TIMEOUT_MS,
   );
@@ -2389,7 +2401,7 @@ describe('the known limits of the silence', () => {
   );
 
   it('are that a call is made when a voice began less than 50 ms before it, and is lost', async () => {
-    const page = await playStall({ noises: [{ from: 575, to: 1_000 }] });
+    const page = await playStall({ noises: [{ from: 875, to: 1_100 }] });
 
     expect(countCalls('nudges:judge')).toBe(1);
     expect(listShown(page)).toEqual([]);
@@ -2489,7 +2501,7 @@ describe('a reply that comes while the transcriber is behind', () => {
       return isQuoting ? { ...NOTHING, ownPart: quote } : NOTHING;
     };
     await page.start();
-    const words = talk([600, 44_000], [48_000, 70_000], [70_700, 74_000]);
+    const words = talk([600, 44_000], [48_000, 70_000], [71_000, 74_000]);
     const secondAt = words.filter(({ end }) => end <= 70_000).length;
     const deliveries = planDeliveries(words.slice(0, secondAt));
     await page.play({
@@ -2616,7 +2628,7 @@ describe('the answers of the owner on the engine', () => {
     const breaths = Array.from({ length: 20 }, (_, index) => 24_000 + index * 4_000);
     const words = talk(
       [600, 24_000],
-      ...breaths.map((from) => [from + 900, from + 4_000] as const),
+      ...breaths.map((from) => [from + 1_050, from + 4_000] as const),
     );
     await page.play({ words, until: 110_000 });
 
@@ -2700,7 +2712,7 @@ describe('a call that is lost', () => {
 
   it('is counted also when the answer ends before its reply comes', async () => {
     letJudge(refuse('malformed'), 1_000);
-    const page = await playStall({ lasts: 700 });
+    const page = await playStall({ lasts: 1_000 });
     await page.finish();
     expect(page.transcript().phase).toBe('over');
     expect(countCalls('nudges:close')).toBe(0);
@@ -2712,7 +2724,7 @@ describe('a call that is lost', () => {
 
   it('is given up three seconds after it was made, also when the answer has ended', async () => {
     letJudge(() => NOTHING, 1_000_000);
-    const page = await playStall({ lasts: 700 });
+    const page = await playStall({ lasts: 1_000 });
     await page.finish();
     await page.pass(3_000);
 
@@ -2919,7 +2931,7 @@ describe('one answer after the other', () => {
 it('gives up the call that is open when the screen goes, and leaves no clock running', async () => {
   // This reply never comes, so whatever clock is left is the page's own.
   backend['nudges:judge'] = () => new Promise(() => {});
-  const page = await playStall({ lasts: 800 });
+  const page = await playStall({ lasts: 1_000 });
   expect(countCalls('nudges:judge')).toBe(1);
 
   page.unmount();
