@@ -20,8 +20,8 @@ declare const process: { readonly env: Readonly<Record<string, string | undefine
 
 /** The most of an answer that is sent, in characters. Three minutes of fast speech is about half. */
 export const MAX_HEARD_LENGTH = 6_000;
-/** Room for three short quotes. The harness asks for as much. */
-const MAX_TOKENS = 200;
+/** Room for a little reasoning and three short quotes. The harness asks for as much. */
+const MAX_TOKENS = 600;
 const SERVICE = 'hedra_judge';
 /** What redaction leaves of a text it gives up. A model would find nothing said in it. */
 const GIVEN_UP = '[contact]';

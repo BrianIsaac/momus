@@ -62,7 +62,7 @@ describe('asking for a completion', () => {
       model: 'some-model',
       messages: [{ role: 'user', content: 'Hello' }],
       max_tokens: 200,
-      reasoning_effort: 'none',
+      reasoning_effort: 'minimal',
       response_format: {
         type: 'json_schema',
         json_schema: { name: 'said', strict: true, schema: { type: 'object' } },

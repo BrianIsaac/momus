@@ -18,8 +18,8 @@ import { LIMITS } from './spend';
 /** The longest notes that are kept, and the longest name of a company, in characters. */
 export const MAX_NOTES_LENGTH = 10_000;
 export const MAX_COMPANY_LENGTH = 100;
-/** Room for six questions with their quotes. */
-const MAX_TOKENS = 1500;
+/** Room for six questions with their quotes, and for the reasoning that comes before them. */
+const MAX_TOKENS = 4000;
 /** How long to wait for the questions, in milliseconds. */
 const WAIT_MS = 30_000;
 /** What a person can do once both calls are used. The set-up screen keeps what was filled in. */
