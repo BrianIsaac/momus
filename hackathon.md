@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** assemblyai-stt-3-7-realtime-agent for transcription; glm-5.3-flash on Hedra for text, the only text model the backend will call; elevenlabs-v3 on Hedra for the voice; MediaPipe's face_landmarker in the browser
 - **Started:** 2026-12-23T18:12:31Z
-- **Last updated:** 2026-12-27T19:50:47Z
+- **Last updated:** 2026-12-27T19:52:04Z
 
 ## Partner evidence
 
@@ -183,3 +183,17 @@ The nudge engine waits 900 ms before asking the judge and checks which parts mat
 A pause must qualify within two seconds. While the speaker stays silent, the reply has until 3.4 seconds
 after the last word. In three passes with the live text model, all six expected nudges came within
 two seconds each time (`shared/nudge/engine.ts`, `harness/run.ts`).
+
+### 2026-12-27 - 7b31532
+The sample asks for its scripted reply 600 ms into a pause so it can be ready when the pause
+reaches 1.2 seconds (`src/sample/playWords.ts`, `src/nudges/useNudges.ts`,
+`shared/nudge/scriptedJudge.ts`, `shared/nudge/engine.ts`, `shared/nudge/rules.ts`).
+In a live interview the Convex action checks all parts of the saved question by default.
+The page sends a list only when the judge needs to check fewer parts
+(`src/nudges/backendJudge.ts`, `convex/nudges.ts`).
+
+The site went live at 15:50 UTC on 27 December. The latest deployment runs this commit.
+In a live interview with a microphone and camera, momus showed "You have not said the result yet."
+during a pause. The review showed the share of the answer spent facing the camera, measured on
+the device (`src/screens/Interview.tsx`, `shared/nudge/rules.ts`, `src/screens/Review.tsx`,
+`src/session/OnDevice.tsx`).
