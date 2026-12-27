@@ -80,7 +80,7 @@
   color-scheme: light dark;
   --wall: light-dark(#17483a, #1c5544);
   --on-wall: #f1f7f3;
-  --on-wall-muted: #c3d8cd;
+  --on-wall-muted: #e2f0e8;
   --on-wall-rule: #8bb0a0;
   --card: light-dark(#ffc27a, #f0b066);
   --on-card: #12261f;
@@ -170,7 +170,7 @@ body {
 
 button {
   min-height: 2.75rem;
-  padding: 0.5rem 1.25rem;
+  padding: 0.75rem 1.25rem;
   border: 1px solid var(--rule);
   border-radius: 0.25rem;
   background: transparent;
@@ -241,6 +241,8 @@ button:disabled {
 .page.sides {
   /* From the edge of the window to the text. */
   --edge: max(1rem, (100vw - 36rem) / 2);
+  /* A little darker than on the first page, for the longer texts here. */
+  --muted: light-dark(#40524a, #a7b8ae);
   display: grid;
   flex: 1 0 auto;
   grid-template-columns: minmax(0, 1fr);
@@ -281,7 +283,7 @@ button:disabled {
 /* The card, as on the first page: quiet with no nudge on it, and in its colour with one. */
 .sides .nudge {
   justify-content: center;
-  padding: 0.5rem 1.25rem;
+  padding: 0.75rem 1.25rem;
   border-radius: 0.1875rem;
   background: var(--card-back);
   color: var(--on-card);
@@ -309,12 +311,16 @@ button:disabled {
   }
 }
 
-/* What went wrong stands along the foot of the window, below whatever was pressed, and stays in sight. */
+/*
+ * What went wrong stands along the edge of the window and stays in sight: at the top of a phone, where it
+ * covers no button that was just pressed, and with two sides at the foot, where there is room for both.
+ */
 .failure:has(.notice) {
   position: sticky;
-  bottom: 0;
+  top: 0;
   z-index: 1;
-  padding: 0.75rem max(1rem, (100vw - 82rem) / 2);
+  order: -1;
+  padding: 0.75rem max(1rem, (100vw - 36rem) / 2);
   background: var(--ink);
   color: var(--paper);
 }
@@ -326,7 +332,7 @@ button:disabled {
 }
 
 :root:has(.failure .notice) {
-  scroll-padding-bottom: 6rem;
+  scroll-padding-block: 6rem;
 }
 
 @media (min-width: 40rem) {
@@ -372,6 +378,9 @@ button:disabled {
   }
 
   .failure:has(.notice) {
+    top: auto;
+    bottom: 0;
+    order: 0;
     padding-inline: max(2rem, (100vw - 82rem) / 2);
   }
 }
