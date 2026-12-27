@@ -289,8 +289,8 @@ describe('what is said of invented facts', () => {
 
     expect(flatten(heading.nextElementSibling?.textContent ?? '')).toBe(
       'It leaves a gap in your better answer for a number, a date or a capitalised name that it ' +
-        'does not find in what you said or noted. It can miss some, and it can get other things ' +
-        'wrong, so read the answer before you use it.',
+        'does not find in what you said or noted, or in your résumé. It can miss some, and it can ' +
+        'get other things wrong, so read the answer before you use it.',
     );
   });
 

@@ -66,8 +66,8 @@ it('names every service that gets something, and says that the picture and the n
 it('says of invented facts what the landing page says, and no more', () => {
   expect(flatten(README)).toContain(
     'It gives no score and does not guess your feelings. It leaves a gap in the better answer for ' +
-      'a number, a date or a capitalised name that it does not find in what you said or noted. It ' +
-      'can miss some, and it can get other things wrong.',
+      'a number, a date or a capitalised name that it does not find in what you said or noted, or in ' +
+      'your résumé. It can miss some, and it can get other things wrong.',
   );
   expect(README).not.toMatch(/make up|invent/i);
 });

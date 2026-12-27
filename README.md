@@ -9,8 +9,8 @@ builds a better answer from what you said and noted and from your résumé. If y
 and first look into it for three seconds, momus also counts, on your device, how much you faced the
 camera and how often you looked away for more than three seconds. It gives no score and does not
 guess your feelings. It leaves a gap in the better answer for a number, a date or a capitalised name
-that it does not find in what you said or noted. It can miss some, and it can get other things
-wrong.
+that it does not find in what you said or noted, or in your résumé. It can miss some, and it can get
+other things wrong.
 
 Started on 24 December 2026 for [Build Break](https://buildbreak.sh).
 

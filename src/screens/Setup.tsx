@@ -229,7 +229,9 @@ function Preparation({
       <form onSubmit={submit}>
         <div className="wall">
           {title}
-          <p className="lead">momus writes up to six questions from a job post.</p>
+          <p className="lead">
+            momus writes up to six questions from a job post, and from your résumé if you give one.
+          </p>
           <p className="progress">Step 1 of 2</p>
         </div>
 
