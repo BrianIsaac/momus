@@ -387,8 +387,8 @@ const UNTOUCHED: readonly string[] = [
 ];
 
 /**
- * What redaction is known to miss, one or two of each kind that the handover lists. The consent
- * screen says that not every name is caught.
+ * What redaction is known to miss, one or two of each kind. The consent screen says that
+ * not every name is caught.
  */
 const MISSED: readonly string[] = [
   // Names.

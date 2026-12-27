@@ -4,8 +4,8 @@ import { parseSync } from 'vite';
 import { describe, expect, it } from 'vitest';
 
 /**
- * The camera rule of unit 10 in `docs/plans/build-2026-12-24.md`: a file that touches the camera does
- * not send, only `src/camera/` asks for video, and one door stands between the two.
+ * The camera rule: a file that touches the camera does not send, only `src/camera/` asks
+ * for video, and one door stands between the two.
  *
  * No test fails if a file holds a measure under another name. Whoever reads a change looks for that.
  */
