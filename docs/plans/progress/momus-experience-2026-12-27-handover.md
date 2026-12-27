@@ -23,7 +23,7 @@ of things to avoid in `docs/research/web-design-skills-2026-12-26.md` takes its 
 **The idea.** The first page is a table with two sides: the green wall is the interviewer's, the pale table is that of the person
 who answers, and one card lies between them. Every other screen becomes the same room. The wall holds what momus says and asks,
 and the button that answers it. The table holds what is the person's: their fields, their words, their picture, their review.
-The card is for a nudge and for nothing else, so orange never means anything else.
+The card is for a nudge and for nothing else. Its orange is used for one more thing, the ring around what the keyboard is on.
 
 **Colour.** The first page's own: wall `#17483a`, table `#e3ebe6`, ink `#12261f`, card `#ffc27a`, card without a nudge `#c9d7ce`,
 each with its dark one. Added: a quieter text and a quieter edge for the wall.
