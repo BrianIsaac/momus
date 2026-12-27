@@ -182,7 +182,7 @@ button {
   touch-action: manipulation;
 }
 
-.page :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+.page :is(input:not([type="checkbox"], [type="radio"], [hidden]), select, textarea) {
   box-sizing: border-box;
   display: block;
   width: 100%;

@@ -50,8 +50,28 @@ export function ResumeField({
   };
 
   return (
-    <div className="setup-field">
-      <label htmlFor={id}>Your résumé</label>
+    <div className="setup-field resume-field">
+      <div className="resume-head">
+        <label htmlFor={id}>Your résumé</label>
+        <button type="button" disabled={isReading} onClick={() => chooser.current?.click()}>
+          Choose a file
+        </button>
+        <input
+          ref={chooser}
+          type="file"
+          hidden
+          accept={FILE_KINDS}
+          aria-label="File of your résumé"
+          onChange={({ target }) => {
+            const [file] = target.files ?? [];
+            // Emptied, so that the same file can be chosen again after a change to it.
+            target.value = '';
+            if (file) {
+              void read(file);
+            }
+          }}
+        />
+      </div>
       <textarea
         ref={box}
         id={id}
@@ -75,27 +95,9 @@ export function ResumeField({
         the box, without the names and contact details it finds. The questions and the better
         answers use it.
       </p>
-      <div className="resume-file">
-        <button type="button" disabled={isReading} onClick={() => chooser.current?.click()}>
-          Choose a file
-        </button>
-        <input
-          ref={chooser}
-          type="file"
-          hidden
-          accept={FILE_KINDS}
-          aria-label="File of your résumé"
-          onChange={({ target }) => {
-            const [file] = target.files ?? [];
-            // Emptied, so that the same file can be chosen again after a change to it.
-            target.value = '';
-            if (file) {
-              void read(file);
-            }
-          }}
-        />
-        <p aria-live="polite">{said}</p>
-      </div>
+      <p className="resume-said" aria-live="polite">
+        {said}
+      </p>
     </div>
   );
 }
