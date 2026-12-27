@@ -25,8 +25,8 @@ const MAX_TOKENS = 600;
 const SERVICE = 'hedra_judge';
 /** What redaction leaves of a text it gives up. A model would find nothing said in it. */
 const GIVEN_UP = '[contact]';
-/** A character that takes the most bytes any single one can, for the worst case of a call. */
-const WIDEST = '\u0800';
+/** The most bytes one character of an answer takes, for the worst case of a call. */
+const WIDEST_BYTES = 3;
 
 /** What the page counts each failure of a call as. */
 const KINDS: Readonly<Record<ProviderFailure['kind'], FailureKind>> = {
@@ -80,7 +80,7 @@ export const open = mutation({
       answer: answer._id,
       model: readSetting('HEDRA_TEXT_MODEL'),
       worst: {
-        inputToken: countTokens(writeRequest(question, longestAnswer())),
+        inputToken: countMostTokens(question),
         outputToken: MAX_TOKENS,
       },
       calls: JUDGE_CALLS_PER_ANSWER,
@@ -223,11 +223,6 @@ function redactHeard(heard: string): RedactedText {
   return redacted;
 }
 
-/** Writes the longest answer there can be, by its bytes, to hold the worst case of a call. */
-function longestAnswer(): RedactedText {
-  return toRedacted(WIDEST.repeat(MAX_HEARD_LENGTH));
-}
-
 /**
  * Writes what the model is asked, in the words the harness measures.
  *
@@ -245,12 +240,20 @@ function writeRequest(
 }
 
 /**
- * Counts the most tokens a request can be.
+ * Counts the most tokens a request about a question can be, with the longest answer there can be.
  *
- * @param request - The request.
+ * The length of that answer is added and the answer itself is never written out: redacting so long a
+ * text takes most of the second that Convex gives a mutation, and past it there are no nudges.
+ *
+ * @param question - The question, and the parts it asks for.
  */
-function countTokens({ messages, schema }: JudgeRequest): number {
-  return mostTokens([...messages.map(({ content }) => content), JSON.stringify(schema)]);
+function countMostTokens(question: {
+  readonly text: string;
+  readonly asks: readonly Part[];
+}): number {
+  const { messages, schema } = writeRequest(question, toRedacted(''));
+  const withoutAnswer = [...messages.map(({ content }) => content), JSON.stringify(schema)];
+  return mostTokens(withoutAnswer) + MAX_HEARD_LENGTH * WIDEST_BYTES;
 }
 
 /**
