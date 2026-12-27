@@ -42,12 +42,17 @@ describe('the ten written answers with the scripted judge', () => {
     }
   });
 
-  it.each([50, 600, 1_300])('loses nothing with a judge that takes %i ms', async (takesMs) => {
-    const replays = await Promise.all(written.map((answer) => play(answer, takesMs)));
-    const score = scorePass(replays);
+  it.each([50, 600, 1_090, 1_300])(
+    'loses nothing with a judge that takes %i ms',
+    async (takesMs) => {
+      const replays = await Promise.all(written.map((answer) => play(answer, takesMs)));
+      const score = scorePass(replays);
 
-    expect(score).toMatchObject({ expected: 6, hits: 6, falseNudges: 0, lost: 0, passed: true });
-    expect(replays.map(({ counts }) => counts.calls)).toEqual(CALLS);
-    expect(score.slowestMs).toBeLessThanOrEqual(Math.max(1_200, 900 + takesMs) + 10);
-  });
+      expect(score).toMatchObject({ expected: 6, hits: 6, falseNudges: 0, lost: 0 });
+      // A reply in the extra silence can still miss the two-second benchmark.
+      expect(score.passed).toBe(takesMs <= 1_090);
+      expect(replays.map(({ counts }) => counts.calls)).toEqual(CALLS);
+      expect(score.slowestMs).toBeLessThanOrEqual(Math.max(1_200, 900 + takesMs) + 10);
+    },
+  );
 });

@@ -602,7 +602,7 @@ describe('a call is made only where a nudge could come', () => {
     expect(early.asked.map(({ at }) => at)).toEqual([26_900]);
     expect(later.asked.map(({ at }) => at)).toEqual([26_900, 88_900]);
     expect(later.nudges.map(({ kind, shownAt }) => [kind, shownAt])).toEqual([
-      ['missing_own_part', 27_200],
+      ['missing_own_part', 27_300],
       ['wrap_up', 90_000],
     ]);
   });
@@ -714,7 +714,7 @@ describe('a call is made only where a nudge could come', () => {
   });
 
   it.each([
-    { every: 6_000, breaths: 16, calls: 14 },
+    { every: 6_000, breaths: 16, calls: 13 },
     { every: 7_000, breaths: 13, calls: 11 },
   ])('so a breath every $every ms leaves a call for the real pause', (speaker) => {
     const { every, breaths, calls } = speaker;

@@ -70,7 +70,8 @@ export const RULES = {
 /** Lines 1 to 3 of the pass mark. Every pass must meet each of them by itself. */
 export const PASS_MARK = {
   mostFalse: 1,
-  slowestMs: RULES.latestMs,
+  // Keep the two-second benchmark even when the speaker waits longer.
+  slowestMs: 2_000,
   /** Errors, timeouts, malformed replies and nudges dropped for lateness, added together. */
   mostLost: 1,
   passes: 3,

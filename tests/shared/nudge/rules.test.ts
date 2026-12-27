@@ -51,8 +51,8 @@ describe('the numbers', () => {
     });
   });
 
-  it('allow one false nudge and one lost, within the reply deadline, in each of three passes', () => {
-    expect(PASS_MARK).toEqual({ mostFalse: 1, slowestMs: 3_400, mostLost: 1, passes: 3 });
+  it('allow one false nudge and one lost, within two seconds, in each of three passes', () => {
+    expect(PASS_MARK).toEqual({ mostFalse: 1, slowestMs: 2_000, mostLost: 1, passes: 3 });
   });
 
   it('keep the limit on missed nudges by itself, as a number that can be lifted', () => {

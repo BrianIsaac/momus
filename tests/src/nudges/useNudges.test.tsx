@@ -1074,7 +1074,11 @@ describe('one short sound in the silence, wherever in 50 ms of the microphone it
       for (const from of [850, 1_150]) {
         const outcomes = await sweep([{ from, to: from + lasts }]);
 
-        expect(listShownOver(outcomes)).toEqual([]);
+        // An early voice can now prevent even the request.
+        expect(outcomes.filter(({ delayMs }) => delayMs !== null)).toEqual([]);
+        if (from >= 900) {
+          expect(outcomes.every(({ calledAt }) => calledAt.length === 1)).toBe(true);
+        }
       }
     },
   );
@@ -1125,7 +1129,11 @@ describe('a short word, wherever in 50 ms of the microphone it begins', {
     for (const from of [800, 900, 1_000]) {
       const outcomes = await sweep([{ from, to: from + lasts, shape }]);
 
-      expect(listShownOver(outcomes)).toEqual([]);
+      // An early voice can now prevent even the request.
+      expect(outcomes.filter(({ delayMs }) => delayMs !== null)).toEqual([]);
+      if (from >= 900) {
+        expect(outcomes.every(({ calledAt }) => calledAt.length === 1)).toBe(true);
+      }
     }
   });
 
@@ -1707,7 +1715,11 @@ describe('a room with steady noise', { timeout: 4 * SWEEP_TIMEOUT_MS }, () => {
         takesMs,
         room: { ...room, seed },
       });
-      const pieces = sent.slice(about.shift === 0 ? 8 : 9, 34);
+      // Include the sound up to the reply, since a voice can now cancel it after the stall.
+      const pieces = sent.slice(
+        about.shift === 0 ? 8 : 9,
+        Math.max(34, 8 + Math.ceil((900 + takesMs) / SOUND_MS)),
+      );
       expect(pieces.length).toBeGreaterThanOrEqual(25);
       const alone = silent[seed % 2];
       if (pieces.every(({ level }) => level < 0.01)) {
@@ -1850,7 +1862,7 @@ describe('a room with steady noise', { timeout: 4 * SWEEP_TIMEOUT_MS }, () => {
 
   it.each([
     [205, 12],
-    [210, 10],
+    [210, 9],
     [250, 1],
   ])(
     'has a known limit when it fills the quiet between two clicks of 40 ms: below 100 Hz at 0.0065, where %i ms of quiet cost %i nudges of 100',
@@ -1863,12 +1875,12 @@ describe('a room with steady noise', { timeout: 4 * SWEEP_TIMEOUT_MS }, () => {
 
   it.each([
     ['a hum of 60 Hz', 0.009, 60, null, 0],
-    ['a hum of 60 Hz', 0.0095, 60, null, 62],
-    ['a hum of 60 Hz', 0.0095, 40, 210, 64],
-    ['a hum of 60 Hz', 0.0095, 40, 300, 26],
-    ['a hum of 30 Hz', 0.0085, 60, null, 55],
-    ['a hum of 30 Hz', 0.0085, 40, 210, 77],
-    ['a hum of 30 Hz', 0.0085, 40, 300, 28],
+    ['a hum of 60 Hz', 0.0095, 60, null, 51],
+    ['a hum of 60 Hz', 0.0095, 40, 210, 61],
+    ['a hum of 60 Hz', 0.0095, 40, 300, 23],
+    ['a hum of 30 Hz', 0.0085, 60, null, 46],
+    ['a hum of 30 Hz', 0.0085, 40, 210, 74],
+    ['a hum of 30 Hz', 0.0085, 40, 300, 26],
     ['white', 0.0095, 40, 210, 3],
   ] as const)(
     'has a known limit in a hum just under 0.01: in %s at %f, clicks of %i ms with %j ms of quiet between two, or one alone, cost %i nudges of 100',
