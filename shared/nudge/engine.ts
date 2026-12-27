@@ -304,7 +304,7 @@ export class NudgeEngine {
   #couldEarn(pause: Pause, now: number): boolean {
     const words = this.#words;
     const from = Math.max(now, pause.silentFrom + RULES.stallMs);
-    const rules = this.#inTime(words, from, pause.endedAt + RULES.latestMs).filter(
+    const rules = this.#inTime(words, from, pause.endedAt + RULES.qualifyByMs).filter(
       (rule) => !this.#wasShown(rule),
     );
     if (rules.length === 0) {
@@ -374,7 +374,7 @@ export class NudgeEngine {
       return null;
     }
     const { pause, words } = judged;
-    const deadline = pause.endedAt + RULES.latestMs;
+    const deadline = pause.endedAt + RULES.qualifyByMs;
     const stalled = pause.stalledAt !== null && pause.stalledAt <= deadline;
     const rule = this.#enabled && stalled ? this.#due(judged, Math.min(now, deadline)) : null;
     if (now <= deadline && !rule) {
@@ -385,14 +385,20 @@ export class NudgeEngine {
     if (!rule) {
       return null;
     }
-    if (now > deadline) {
+    if (now > pause.endedAt + RULES.latestMs) {
       this.#counts.late++;
       return null;
     }
     if (now >= this.#endedAt) {
       return null;
     }
-    if (this.#words.length - this.#resumedWith(pause) > RULES.mostWordsSince) {
+    // Beyond the original window even one new word or a voice ahead of the transcript
+    // cancels the nudge. Extra time is for the reply alone, never for earning a new kind.
+    const resumed = this.#words.length - this.#resumedWith(pause);
+    if (
+      resumed > RULES.mostWordsSince ||
+      (now > deadline && (resumed > 0 || this.#lastSoundAt > pause.silentFrom))
+    ) {
       this.#counts.overSpeech++;
       return null;
     }

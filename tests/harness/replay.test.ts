@@ -123,14 +123,14 @@ describe('the clock', () => {
     expect(quick.asked).toHaveLength(1);
     expect(quick.asked[0]?.heard.split(' ')).toHaveLength(120);
     expect(quick.nudges.map(({ shownAt }) => shownAt - STALL_FROM)).toEqual([1_200]);
-    expect(slow.nudges.map(({ shownAt }) => shownAt - STALL_FROM)).toEqual([1_600]);
+    expect(slow.nudges.map(({ shownAt }) => shownAt - STALL_FROM)).toEqual([1_900]);
     expect(slow.callTimes).toEqual([1_000]);
   });
 
   it('counts part of a step in full', async () => {
     const { nudges } = await play(stalled, 1_003.5);
 
-    expect(nudges[0]?.shownAt).toBe(STALL_FROM + 1_603.5);
+    expect(nudges[0]?.shownAt).toBe(STALL_FROM + 1_903.5);
   });
 
   it('does not take the wait for the transcript for a silence', async () => {
@@ -141,14 +141,14 @@ describe('the clock', () => {
 
   it('lets the engine hear what is said while the judge thinks', async () => {
     const words = [...BEFORE, ...speak(STALL_FROM + 1_250, 1)];
-    const few = await play(answerOf(words, STALL_FROM + 5_000), 1_350);
+    const few = await play(answerOf(words, STALL_FROM + 5_000), 1_050);
     const quickWords = Array.from({ length: 4 }, (_, index) => ({
       text: `quick${index}`,
       start: STALL_FROM + 1_210 + index * 90,
       end: STALL_FROM + 1_290 + index * 90,
     }));
     // The answer ends before the pause after these words can earn anything of its own.
-    const many = await play(answerOf([...BEFORE, ...quickWords], STALL_FROM + 2_100), 1_380);
+    const many = await play(answerOf([...BEFORE, ...quickWords], STALL_FROM + 2_100), 1_080);
 
     expect(few.nudges).toHaveLength(1);
     expect(many.nudges).toEqual([]);
@@ -160,14 +160,14 @@ describe('what is lost', () => {
   const stalled = answerOf(BEFORE, STALL_FROM + 3_000);
 
   it('drops and counts a nudge whose reply took too long', async () => {
-    const result = await play(stalled, 1_500);
+    const result = await play(stalled, 2_510);
 
     expect(result.nudges).toEqual([]);
     expect(result.counts).toMatchObject({ calls: 1, late: 1, timeout: 0 });
   });
 
   it('gives a call up after three seconds and waits for it past the end of the answer', async () => {
-    const result = await play(answerOf(BEFORE, STALL_FROM + 700), 9_000);
+    const result = await play(answerOf(BEFORE, STALL_FROM + 1_000), 9_000);
 
     expect(result.counts).toMatchObject({ calls: 1, timeout: 1, late: 0 });
     expect(result.reasons).toEqual(['No reply in time.']);
@@ -215,7 +215,7 @@ describe('what is lost', () => {
   });
 });
 
-describe('somebody who takes a breath of 700 ms every 5 seconds', () => {
+describe('somebody who takes a breath of 1100 ms every 5 seconds', () => {
   const ALL_SAID: Said = { ownPart: 'word0', specifics: 'word1', result: 'word2' };
 
   /**
@@ -228,7 +228,7 @@ describe('somebody who takes a breath of 700 ms every 5 seconds', () => {
    */
   async function breathe(asks: readonly Part[], said: Said, breaths: number) {
     const words = Array.from({ length: breaths + 1 }, (_, index) =>
-      speak(index * 5_000, 11),
+      speak(index * 5_000, 10),
     ).flat();
     const answer = { ...answerOf(words, (words.at(-1)?.end ?? 0) + 3_000), asks };
     const result = await play(answer, 600, () => said);

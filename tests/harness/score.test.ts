@@ -143,9 +143,9 @@ describe('the pass mark', () => {
     expect(scorePass([wrong, wrong])).toMatchObject({ falseNudges: 2, passed: false });
   });
 
-  it('allows a nudge at two seconds and fails on one after that', () => {
-    expect(scorePass([outcome([nudge('missing_result', 80, 2_000)])]).passed).toBe(true);
-    expect(scorePass([outcome([nudge('missing_result', 80, 2_001)])]).passed).toBe(false);
+  it('allows a nudge at the deadline and fails on one after that', () => {
+    expect(scorePass([outcome([nudge('missing_result', 80, 3_400)])]).passed).toBe(true);
+    expect(scorePass([outcome([nudge('missing_result', 80, 3_401)])]).passed).toBe(false);
   });
 
   it.each(['error', 'timeout', 'malformed', 'late'] as const)(

@@ -8,7 +8,7 @@ import { scriptedJudge } from '../../shared/nudge/scriptedJudge.ts';
 const { written } = loadAnswers();
 
 /** How many calls each answer costs, in order: one at each pause where a nudge could still come. */
-const CALLS = [3, 1, 2, 1, 2, 2, 3, 2, 4, 3];
+const CALLS = [2, 1, 1, 1, 1, 1, 1, 2, 2, 1];
 
 /**
  * Plays an answer to the judge that knows its labels.
@@ -48,6 +48,6 @@ describe('the ten written answers with the scripted judge', () => {
 
     expect(score).toMatchObject({ expected: 6, hits: 6, falseNudges: 0, lost: 0, passed: true });
     expect(replays.map(({ counts }) => counts.calls)).toEqual(CALLS);
-    expect(score.slowestMs).toBeLessThan(2_000);
+    expect(score.slowestMs).toBeLessThanOrEqual(Math.max(1_200, 900 + takesMs) + 10);
   });
 });

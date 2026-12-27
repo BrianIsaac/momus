@@ -44,11 +44,13 @@ export const NUDGES: readonly NudgeRule[] = [
 /** The numbers of the engine. Times are in milliseconds. */
 export const RULES = {
   /** Silence before the judge is asked. */
-  askAfterMs: 600,
+  askAfterMs: 900,
   /** Silence that makes a pause a stall. A breath is shorter. */
   stallMs: 1_200,
-  /** A nudge is on screen this soon after the last word ended, or not at all. */
-  latestMs: 2_000,
+  /** The pause must earn its nudge within this time from the last word. */
+  qualifyByMs: 2_000,
+  /** A pending reply may arrive this late only while the person stays silent. */
+  latestMs: 3_400,
   /** How long a call to the judge may take. */
   giveUpMs: 3_000,
   /** Words that may follow the pause before a nudge would talk over the person. */
