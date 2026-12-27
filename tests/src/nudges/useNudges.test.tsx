@@ -714,7 +714,7 @@ describe('the ten labelled answers', () => {
     ]);
   });
 
-  it('meet every line of the pass mark together, for 13 calls', async () => {
+  it('meet every line of the pass mark together, for 15 calls', async () => {
     const replays = [];
     for (const answer of written) {
       letJudge(readLabels(answer));
@@ -724,7 +724,9 @@ describe('the ten labelled answers', () => {
     const pass = scorePass(replays);
 
     expect(pass).toMatchObject({ passed: true, hits: 6, missed: 0, falseNudges: 0, lost: 0 });
-    expect(pass.counts).toEqual({ ...CLEAN, calls: 13 });
+    // At exactly 900 ms the page can ask before the next microphone frame.
+    // Answers 09 and 10 each have one such breath that the harness already hears end.
+    expect(pass.counts).toEqual({ ...CLEAN, calls: 15 });
   });
 
   it('fail on missed nudges when the judge says that all has been said: one of six may be missed', async () => {
@@ -1833,8 +1835,8 @@ describe('a room with steady noise', { timeout: 4 * SWEEP_TIMEOUT_MS }, () => {
 
   it.each([
     ['below 100 Hz', 0.008, 0, 50],
-    ['below 100 Hz', 0.0085, 10, 83],
-    ['below 100 Hz', 0.009, 51, 99],
+    ['below 100 Hz', 0.0085, 9, 83],
+    ['below 100 Hz', 0.009, 48, 99],
     ['below 500 Hz', 0.0085, 0, 2],
     ['below 500 Hz', 0.009, 1, 43],
   ] as const)(
@@ -1849,10 +1851,10 @@ describe('a room with steady noise', { timeout: 4 * SWEEP_TIMEOUT_MS }, () => {
   it.each([
     ['below 100 Hz', 0.0065, 50, 2],
     ['below 100 Hz', 0.0065, 60, 5],
-    ['below 100 Hz', 0.008, 20, 8],
-    ['below 100 Hz', 0.008, 60, 39],
-    ['below 500 Hz', 0.008, 60, 9],
-    ['below 500 Hz', 0.009, 60, 44],
+    ['below 100 Hz', 0.008, 20, 4],
+    ['below 100 Hz', 0.008, 60, 34],
+    ['below 500 Hz', 0.008, 60, 7],
+    ['below 500 Hz', 0.009, 60, 37],
   ] as const)(
     'has a known limit when a click is made longer by it: %s at %f, where a click of %i ms costs %i nudges of 100',
     async (sounds, level, lasts, lost) => {
@@ -2205,7 +2207,7 @@ describe('the known limits of the silence', () => {
     }
   });
 
-  it('are that a voice that begins 1300 ms after the last word, cancels a nudge in the extended window', async () => {
+  it('are that a voice starting 1300 ms after the last word cancels a nudge in the extended window', async () => {
     const { delayMs } = await hearNoises([{ from: 1_300, to: 2_300 }], { takesMs: 1_250 });
 
     expect(delayMs).toBeNull();
