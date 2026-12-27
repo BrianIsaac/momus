@@ -1,12 +1,117 @@
+/*
+ * The look of every screen. momus is a table with two sides: the green wall is the interviewer's side,
+ * the pale table is that of the person who answers, and a card lies between them for a nudge.
+ */
+
+/* Vollkorn, cut to the letters and the two weights that momus uses. Its licence is in `screens/fonts/OFL.txt`. */
+@font-face {
+  font-family: "Vollkorn";
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("./screens/fonts/vollkorn-latin.woff2") format("woff2");
+}
+
+/*
+ * What stands in until Vollkorn is there, or when it never comes: a serif of the system, stretched to
+ * take the same room, so that nothing moves when they change places.
+ */
+@font-face {
+  font-family: "Vollkorn from Georgia";
+  font-weight: 400;
+  src: local("Georgia"), local("Gelasio");
+  size-adjust: 98.4%;
+  ascent-override: 96.8%;
+  descent-override: 44.8%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Vollkorn from Georgia";
+  font-weight: 600;
+  src: local("Georgia Bold"), local("Gelasio Bold");
+  size-adjust: 89%;
+  ascent-override: 107%;
+  descent-override: 49.6%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Vollkorn from Noto";
+  font-weight: 400;
+  src: local("Noto Serif"), local("NotoSerif-Regular");
+  size-adjust: 90.7%;
+  ascent-override: 105%;
+  descent-override: 48.6%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Vollkorn from Noto";
+  font-weight: 600;
+  src: local("Noto Serif Bold"), local("NotoSerif-Bold");
+  size-adjust: 89.8%;
+  ascent-override: 106%;
+  descent-override: 49.1%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Vollkorn from Times";
+  font-weight: 400;
+  src: local("Times New Roman"), local("Liberation Serif"), local("TimesNewRomanPSMT");
+  size-adjust: 107.1%;
+  ascent-override: 88.9%;
+  descent-override: 41.2%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Vollkorn from Times";
+  font-weight: 600;
+  src:
+    local("Times New Roman Bold"), local("Liberation Serif Bold"), local("TimesNewRomanPS-BoldMT");
+  size-adjust: 106.1%;
+  ascent-override: 89.7%;
+  descent-override: 41.6%;
+  line-gap-override: 0%;
+}
+
 :root {
   color-scheme: light dark;
-  --ink: light-dark(#1d1b19, #f3f0ea);
-  --muted: light-dark(#5f5a53, #aaa399);
-  --paper: light-dark(#fbf9f5, #171614);
-  --rule: light-dark(#ddd7cc, #38342f);
-  --focus: light-dark(#1f5fbf, #8ab4f8);
-  font-family: system-ui, sans-serif;
+  --wall: light-dark(#17483a, #1c5544);
+  --on-wall: #f1f7f3;
+  --on-wall-muted: #e2f0e8;
+  --on-wall-rule: #8bb0a0;
+  --card: light-dark(#ffc27a, #f0b066);
+  --on-card: #12261f;
+  --card-back: light-dark(#c9d7ce, #2c4138);
+  --ink: light-dark(#12261f, #e8f0eb);
+  --muted: light-dark(#47594f, #a7b8ae);
+  --paper: light-dark(#e3ebe6, #14201b);
+  /* The edge of a button or a field, and the fainter line between two parts. */
+  --rule: light-dark(#6d8277, #6f857a);
+  --line: light-dark(#bccac2, #33463d);
+  --focus: light-dark(#17483a, #f0b066);
+  font-family:
+    "Vollkorn", "Vollkorn from Georgia", "Vollkorn from Noto", "Vollkorn from Times", serif;
+  font-size: 103.125%;
+  font-variant-numeric: lining-nums;
   line-height: 1.5;
+  word-spacing: 0.05em;
+  /* Letters at their true widths, so that a line breaks at the same word at every size of the screen. */
+  text-rendering: geometricPrecision;
+}
+
+@media (min-width: 40rem) {
+  :root {
+    font-size: 106.25%;
+  }
+}
+
+@media (min-width: 60rem) {
+  :root {
+    font-size: 112.5%;
+  }
 }
 
 body {
@@ -25,19 +130,29 @@ body {
 .page h1 {
   width: fit-content;
   margin: 0;
-  font-size: clamp(2.5rem, 8vw, 4rem);
+  font-size: clamp(1.625rem, 5vw, 2rem);
+  font-weight: 600;
   line-height: 1.1;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.015em;
 }
 
-.lead {
-  margin: 1rem 0 0;
-  font-size: 1.25rem;
+.page h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.2;
   text-wrap: balance;
 }
 
+.lead {
+  margin: 0.75rem 0 0;
+  font-size: 1.25rem;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
 .progress {
-  margin: 1rem 0 0;
+  margin: 0.75rem 0 0;
   color: var(--muted);
 }
 
@@ -45,21 +160,48 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
-  margin-top: 2rem;
+  margin-top: 1.5rem;
+}
+
+/* The figures of a list are drawn by themselves, so they are told again to stand as high as the rest. */
+.page li::marker {
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 button {
+  min-height: 2.75rem;
   padding: 0.75rem 1.25rem;
-  border: 1px solid var(--ink);
-  border-radius: 0.5rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.25rem;
   background: transparent;
   color: var(--ink);
   font: inherit;
+  word-spacing: inherit;
+  text-rendering: inherit;
   cursor: pointer;
+  touch-action: manipulation;
+}
+
+.page :is(input:not([type="checkbox"], [type="radio"], [hidden]), select, textarea) {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  margin-top: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.25rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  word-spacing: inherit;
+  text-rendering: inherit;
+  resize: vertical;
 }
 
 /* A new screen puts the focus on its heading. The ring shows only to somebody using the keyboard. */
 .page h1:focus-visible,
+.page :is(button, input, select, textarea, summary):focus-visible,
 button:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
@@ -82,18 +224,216 @@ button:disabled {
 .notice {
   margin: 2rem 0 0;
   padding-top: 1rem;
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
 
-/* What went wrong is said below the screen, in the same column. */
-.failure {
+/*
+ * The two sides. `.wall` holds what momus says and asks, `.table` what is the person's, and `.foot`, on the
+ * wall again, the buttons that answer. They stand below each other, and beside each other with room for it.
+ */
+#root:has(> .sides) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+}
+
+.page.sides {
+  /* From the edge of the window to the text. */
+  --edge: max(1rem, (100vw - 36rem) / 2);
+  /* A little darker than on the first page, for the longer texts here. */
+  --muted: light-dark(#40524a, #a7b8ae);
+  display: grid;
+  flex: 1 0 auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* What stands on the wall takes its colours from here, so that no part needs rules of its own for it. */
+.sides .wall,
+.sides .foot {
+  --ink: var(--on-wall);
+  --muted: var(--on-wall-muted);
+  --rule: var(--on-wall-rule);
+  --line: var(--on-wall-rule);
+  --paper: var(--wall);
+  --focus: var(--card);
+  background: var(--wall);
+  color: var(--ink);
+}
+
+.sides :is(.wall, .table, .foot) {
   box-sizing: border-box;
-  max-width: 40rem;
-  margin: 0 auto;
-  padding: 0 1.5rem 3rem;
+  min-width: 0;
+  padding: 1.5rem var(--edge);
+}
+
+.sides .foot .actions:first-child {
+  margin-top: 0;
+}
+
+.sides .actions button:first-child {
+  border-color: var(--ink);
+}
+
+/* The card, as on the first page: quiet with no nudge on it, and in its colour with one. */
+.sides .nudge {
+  justify-content: center;
+  padding: 0.75rem 1.25rem;
+  border-radius: 0.1875rem;
+  background: var(--card-back);
+  color: var(--on-card);
+  text-align: center;
+  text-wrap: balance;
+  transition: background-color 300ms ease-in-out;
+}
+
+.sides .nudge:has(.nudge-line) {
+  background: var(--card);
+}
+
+.sides .nudge-line {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sides .nudge {
+    transition: none;
+  }
+}
+
+/*
+ * What went wrong stands along the edge of the window and stays in sight: at the top of a phone, where it
+ * covers no button that was just pressed, and with two sides at the foot, where there is room for both.
+ */
+.failure:has(.notice) {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  order: -1;
+  padding: 0.75rem max(1rem, (100vw - 36rem) / 2);
+  background: var(--ink);
+  color: var(--paper);
 }
 
 .failure .notice {
-  margin-top: 0;
+  margin: 0;
+  padding: 0.25rem 0;
+  border: 0;
+}
+
+:root:has(.failure .notice) {
+  scroll-padding-block: 6rem;
+}
+
+@media (min-width: 40rem) {
+  .sides :is(.wall, .table, .foot) {
+    padding-block: 2rem;
+  }
+}
+
+@media (min-width: 60rem) {
+  .page.sides {
+    --edge: max(2rem, (100vw - 82rem) / 2);
+    --gap: clamp(2rem, 4vw, 3.5rem);
+    /* From the top of the window to the first line, the same on every screen. */
+    --top: 3.75rem;
+    grid-template-columns: calc(var(--edge) + clamp(17rem, 30vw, 26rem)) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .page.sides h1 {
+    font-size: clamp(2.125rem, 4vw, 2.9rem);
+  }
+
+  .sides::before {
+    content: "";
+    grid-area: 1 / 1 / -1 / 2;
+    background: var(--wall);
+  }
+
+  .sides .wall {
+    grid-area: 1 / 1;
+    padding: var(--top) var(--gap) 1.5rem var(--edge);
+  }
+
+  .sides .table {
+    grid-area: 1 / 2 / -1 / 3;
+    padding: var(--top) var(--edge) 3rem var(--gap);
+  }
+
+  .sides .foot {
+    grid-area: 2 / 1;
+    align-self: end;
+    padding: 1rem var(--gap) 3rem var(--edge);
+  }
+
+  .failure:has(.notice) {
+    top: auto;
+    bottom: 0;
+    order: 0;
+    padding-inline: max(2rem, (100vw - 82rem) / 2);
+  }
+}
+
+/*
+ * The foot of the wall keeps to the foot of the window while a long table scrolls past. In a window less high
+ * than this it could come to lie over the words at the top.
+ */
+@media (min-width: 60rem) and (min-height: 38rem) {
+  .sides .foot {
+    position: sticky;
+    bottom: 0;
+  }
+
+  #root:has(.failure .notice) .sides .foot {
+    bottom: 3rem;
+  }
+}
+
+/* With this much height the words at the top of the wall stay as well, clear of the buttons at its foot. */
+@media (min-width: 60rem) and (min-height: 50rem) {
+  .sides .wall {
+    position: sticky;
+    top: 0;
+    grid-row: 1 / -1;
+    align-self: start;
+  }
+}
+
+/* With room for two columns the parts of a long table stand beside each other. */
+@media (min-width: 85rem) {
+  .sides .columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2.5rem var(--gap);
+    align-content: start;
+  }
+
+  .sides .columns > .whole {
+    grid-column: 1 / -1;
+  }
+}
+
+/* A screen with one thing to say is all wall. */
+.page.sides.plain {
+  align-content: center;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  background: var(--wall);
+}
+
+.sides.plain :is(.wall, .foot) {
+  position: static;
+  grid-area: auto;
+  align-self: auto;
 }

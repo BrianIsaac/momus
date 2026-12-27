@@ -1,26 +1,23 @@
-/* This screen has a form to fill in, so it starts higher up. */
-.page.setup {
-  padding-top: clamp(2rem, 8vh, 5rem);
+.setup > form {
+  display: contents;
 }
 
 .setup-fields {
   min-width: 0;
-  margin: 2rem 0 0;
-  padding: 1rem 0 0;
-  border: 0;
-  border-top: 1px solid var(--rule);
-}
-
-/* A legend sits on the border of its group. Floating puts it below the line, with the rest. */
-.setup-fields legend {
-  float: left;
-  width: 100%;
+  margin: 0;
   padding: 0;
-  font-size: 1.25rem;
+  border: 0;
 }
 
-.setup-fields legend + * {
-  clear: both;
+.setup-fields + .setup-fields {
+  margin-top: 2.5rem;
+}
+
+.setup-fields legend {
+  padding: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.2;
 }
 
 .setup-sources {
@@ -56,28 +53,6 @@
   font-weight: 600;
 }
 
-.setup-field :is(input, select, textarea) {
-  box-sizing: border-box;
-  width: 100%;
-  margin-top: 0.25rem;
-  padding: 0.75rem;
-  border: 1px solid var(--muted);
-  border-radius: 0.5rem;
-  background: var(--paper);
-  color: var(--ink);
-  font: inherit;
-}
-
-.setup-field textarea {
-  display: block;
-  resize: vertical;
-}
-
-.setup :is(input, select, textarea):focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
-}
-
 .setup-fields:disabled {
   opacity: 0.55;
 }
@@ -101,17 +76,86 @@
   margin: 1rem 0 0;
 }
 
+.setup-work:empty {
+  min-height: 0;
+  margin: 0;
+}
+
 .setup-questions {
-  margin: 2rem 0 0;
-  padding: 0 0 0 1.5rem;
+  margin: 0;
+  list-style-position: outside;
 }
 
 .setup-questions li {
-  padding: 1rem 0 1rem 0.5rem;
-  border-top: 1px solid var(--rule);
+  margin-left: 1.5rem;
+  padding: 1.25rem 0 1.25rem 0.25rem;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
 }
 
-.setup-questions p:first-child {
+.setup-questions li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.setup-questions p {
   margin: 0;
-  font-size: 1.125rem;
+  text-wrap: pretty;
+}
+
+.setup-questions .setup-hint {
+  margin-top: 0.25rem;
+}
+
+@media (min-width: 60rem) {
+  .setup-questions li {
+    font-size: 1.25rem;
+    line-height: 1.4;
+  }
+
+  .setup-questions .setup-hint {
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+}
+
+@media (min-width: 85rem) {
+  /* The fields fill the table to its foot, and the post, which is the longest text, takes the most of it. */
+  .page.sides.setup .columns {
+    align-content: stretch;
+  }
+
+  .setup-fields {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .setup-fields + .setup-fields {
+    margin-top: 0;
+  }
+
+  .setup-field:has(textarea) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .setup-field textarea {
+    flex: 1;
+    min-height: 10rem;
+  }
+
+  /* Each question beside the line of the post that it comes from. */
+  .setup-questions li > p {
+    display: inline-block;
+    box-sizing: border-box;
+    width: 50%;
+    padding-right: 2rem;
+    vertical-align: top;
+  }
+
+  .setup-questions li > .setup-hint {
+    margin-top: 0.125rem;
+    padding-right: 0;
+  }
 }

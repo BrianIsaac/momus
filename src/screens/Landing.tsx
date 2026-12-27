@@ -98,9 +98,9 @@ export function Landing({
           use them to improve its products and train its AI on them. We cannot switch this off.
         </p>
         <p>
-          The text of what you say, and of what you type or paste other than your name and a link, a
-          job post or notes included, goes to an AI model hosted by Hedra. Hedra may train on what
-          it is sent.
+          The text of what you say, and of what you type, paste or choose from a file other than
+          your name and a link, a job post, notes or your résumé included, goes to an AI model
+          hosted by Hedra. Hedra may train on what it is sent.
         </p>
         <p>
           Before that, momus removes names and contact details where it can find them. It does not
@@ -131,8 +131,8 @@ export function Landing({
             <h3>Promise that every fact is yours</h3>
             <p>
               It leaves a gap in your better answer for a number, a date or a capitalised name that
-              it does not find in what you said or noted. It can miss some, and it can get other
-              things wrong, so read the answer before you use it.
+              it does not find in what you said or noted, or in your résumé. It can miss some, and
+              it can get other things wrong, so read the answer before you use it.
             </p>
           </li>
         </ul>

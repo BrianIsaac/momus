@@ -1,8 +1,5 @@
-.save-summary {
-  margin-top: 2rem;
-}
-
 .save-summary button {
+  border-color: var(--ink);
   background: var(--ink);
   color: var(--paper);
 }
@@ -18,20 +15,20 @@
 }
 
 .on-device .camera {
-  margin-top: 1.5rem;
+  margin: 0;
 }
 
-/* Beside a question the picture is small, so that the question, the nudge and "Done" fit on a phone. */
+/* Beside a question on a phone the line stands beside the picture, so that the nudge and "Done" fit below. */
 .on-device-small .camera {
   display: grid;
   grid-template-columns: auto 1fr;
+  grid-template-rows: auto 1fr;
   gap: 0 1rem;
-  align-items: center;
 }
 
 .on-device-small .camera-picture {
   grid-row: span 2;
-  width: 7rem;
+  width: clamp(8.5rem, 40vw, 16rem);
 }
 
 .on-device-small .camera-line {
@@ -39,10 +36,42 @@
   color: var(--muted);
 }
 
-.on-device-small .camera-picture[hidden] + .camera-line {
+.on-device-small .camera-picture[hidden] ~ * {
   grid-column: 1 / -1;
 }
 
 .on-device-small .camera button {
+  align-self: start;
   justify-self: start;
+}
+
+/*
+ * With two sides the picture is as wide as the person's side, or as high as the window leaves room for
+ * beside the card and the words. It has the same size and place at the check, the question and the answer.
+ */
+@media (min-width: 60rem) {
+  .on-device .camera {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(3.25rem, auto);
+    gap: 0.75rem 1.5rem;
+    align-items: start;
+  }
+
+  .on-device .camera-picture {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    width: min(100%, max(15rem, (100svh - 28rem) * 4 / 3));
+  }
+
+  /* Its place is kept while the camera opens. */
+  .on-device .camera-picture[hidden]:not(:has(~ button)) {
+    display: block;
+    visibility: hidden;
+  }
+
+  .on-device .camera-line,
+  .on-device .camera button {
+    margin: 0;
+  }
 }

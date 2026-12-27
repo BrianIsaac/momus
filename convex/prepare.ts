@@ -6,20 +6,21 @@ import {
   MIN_POST_LENGTH,
   REPLY_SCHEMA,
 } from '../shared/questions/prompt';
+import { findLengthFault } from '../shared/resume/length';
 import { internal } from './_generated/api';
 import { type ActionCtx, action, internalMutation, internalQuery } from './_generated/server';
 import { readJobPost } from './lib/firecrawl';
 import { hedraText, TextFailure, type TextRequest } from './lib/hedraText';
 import { requireSession } from './lib/owner';
-import { toRedacted } from './lib/redacted';
+import { toRedacted, toRedactedResume } from './lib/redacted';
 import { questionFields, round, service } from './schema';
 import { LIMITS } from './spend';
 
 /** The longest notes that are kept, and the longest name of a company, in characters. */
 export const MAX_NOTES_LENGTH = 10_000;
 export const MAX_COMPANY_LENGTH = 100;
-/** Room for six questions with their quotes. */
-const MAX_TOKENS = 1500;
+/** Room for six questions with their quotes, and for the reasoning that comes before them. */
+const MAX_TOKENS = 4000;
 /** How long to wait for the questions, in milliseconds. */
 const WAIT_MS = 30_000;
 /** What a person can do once both calls are used. The set-up screen keeps what was filled in. */
@@ -57,12 +58,13 @@ export const readLink = action({
 });
 
 /**
- * Writes the questions of an interview from a job post, which makes the interview ready.
+ * Writes the questions of an interview from a job post, and from the résumé of the person when there
+ * is one, which makes the interview ready.
  *
  * Names and contact details are removed here whatever the page has removed. A line that speaks to a
  * model is sent like any other: the instructions call the post data, and `parseQuestions` keeps only
  * questions that quote it. The notes are kept for the better answers and are not sent, because the
- * questions come from the post alone.
+ * questions do not use them.
  */
 export const writeQuestions = action({
   args: {
@@ -71,6 +73,7 @@ export const writeQuestions = action({
     round,
     post: v.string(),
     notes: v.string(),
+    resume: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
@@ -83,10 +86,11 @@ export const writeQuestions = action({
     if (post.length < MIN_POST_LENGTH) {
       throw new ConvexError('That is too short for a job post. Paste the whole text.');
     }
+    const resume = toRedactedResume(args.resume ?? '');
     const questions = await askForQuestions(ctx, post, {
       job: { service: 'hedra_questions', session },
-      instructions: buildInstructions(args.round, company !== ''),
-      given: company === '' ? [post] : [company, post],
+      instructions: buildInstructions(args.round, company !== '', resume !== ''),
+      given: [resume, company, post].filter((text) => text !== ''),
       schema: { name: 'interview_questions', schema: REPLY_SCHEMA },
       maxTokens: MAX_TOKENS,
       waitMs: WAIT_MS,
@@ -97,6 +101,7 @@ export const writeQuestions = action({
       round: args.round,
       jobPost: post,
       facts: toRedacted(args.notes.trim()),
+      resume,
       questions,
     });
     return null;
@@ -143,15 +148,17 @@ export const keep = internalMutation({
     round,
     jobPost: v.string(),
     facts: v.string(),
+    resume: v.optional(v.string()),
     questions: v.array(v.object(questionFields)),
   },
   returns: v.null(),
-  handler: async (ctx, { session, questions, company, facts, ...rest }) => {
+  handler: async (ctx, { session, questions, company, facts, resume, ...rest }) => {
     await ctx.runMutation(internal.questions.write, { session, questions });
     await ctx.db.patch(session, {
       ...rest,
       ...(company !== '' && { company }),
       ...(facts !== '' && { facts }),
+      ...(resume && { resume }),
     });
     // Planned and not run here, so that a fault in it cannot take the questions back.
     await ctx.scheduler.runAfter(0, internal.voice.start, { session });
@@ -169,10 +176,12 @@ function refuseLongText({
   post,
   notes,
   company,
+  resume = '',
 }: {
   readonly post: string;
   readonly notes: string;
   readonly company: string;
+  readonly resume?: string | undefined;
 }): void {
   if (post.length > MAX_POST_LENGTH) {
     throw new ConvexError('That job post is too long. Paste only the part about the job.');
@@ -182,6 +191,10 @@ function refuseLongText({
   }
   if (company.length > MAX_COMPANY_LENGTH) {
     throw new ConvexError('That name of a company is too long.');
+  }
+  const fault = findLengthFault(resume);
+  if (fault !== null) {
+    throw new ConvexError(fault);
   }
 }
 

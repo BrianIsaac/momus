@@ -54,58 +54,70 @@ function Reviewed({ secret, state, questionCount, session }: OpenScreen): ReactE
 
   if (isEnding) {
     return (
-      <main className="page review">
-        <h1>Review</h1>
-        <p className="lead" role="status">
-          Stopping the interview.
-        </p>
+      <main className="page sides plain">
+        <div className="wall">
+          <h1>Review</h1>
+          <p className="lead" role="status">
+            Stopping the interview.
+          </p>
+        </div>
       </main>
     );
   }
   return (
-    <main className="page review">
-      <h1>Review</h1>
-      <Progress state={state} questionCount={questionCount} />
-      {answer && (
-        <>
-          <p className="review-question">{answer.text}</p>
-          {answer.isTimeUp && <p>Your three minutes were up, so momus ended this answer there.</p>}
-        </>
-      )}
-      <p className="review-status" role="status">
-        {isWriting && 'momus is writing the review. It can take 20 seconds.'}
-        {!answer?.feedback && (isLast ? problem?.replace(` ${GO_ON}`, '') : problem)}
-      </p>
-      {/* App says it for whatever was pressed. */}
-      <ConnectionLine isWaiting={isWriting && !session.busy} />
-      {answer?.feedback && (
-        <>
-          <Feedback comments={answer.feedback.comments} />
-          <BetterAnswer sentences={answer.feedback.betterAnswer} />
-        </>
-      )}
-      {answer?.delivery && <Delivery delivery={answer.delivery} />}
-      <CameraSentences interview={interview} question={question} />
-      {answer && answer.transcript !== '' && (
-        <details className="review-words">
-          <summary>The words of your answer</summary>
-          <p>{answer.transcript}</p>
-        </details>
-      )}
-      <div className="actions">
-        {!isLast && (
-          <button type="button" disabled={session.busy} onClick={goOn}>
-            Next question
-          </button>
+    <main className="page sides review">
+      <div className="wall">
+        <h1>Review</h1>
+        <Progress state={state} questionCount={questionCount} />
+        {answer && (
+          <>
+            <p className="review-question">{answer.text}</p>
+            {answer.isTimeUp && (
+              <p>Your three minutes were up, so momus ended this answer there.</p>
+            )}
+          </>
         )}
-        <button type="button" disabled={session.busy} onClick={() => void end()}>
-          Finish
-        </button>
       </div>
-      <p className="review-hint">
-        “Finish” ends the interview and deletes it from momus's server. After that you can save a
-        summary.
-      </p>
+      <div className="table columns">
+        <div className="whole review-news">
+          <p className="review-status" role="status">
+            {isWriting && 'momus is writing the review. It can take 20 seconds.'}
+            {!answer?.feedback && (isLast ? problem?.replace(` ${GO_ON}`, '') : problem)}
+          </p>
+          {/* App says it for whatever was pressed. */}
+          <ConnectionLine isWaiting={isWriting && !session.busy} />
+        </div>
+        {answer?.feedback && (
+          <>
+            <Feedback comments={answer.feedback.comments} />
+            <BetterAnswer sentences={answer.feedback.betterAnswer} />
+          </>
+        )}
+        {answer?.delivery && <Delivery delivery={answer.delivery} />}
+        <CameraSentences interview={interview} question={question} />
+        {answer && answer.transcript !== '' && (
+          <details className="whole review-words">
+            <summary>The words of your answer</summary>
+            <p>{answer.transcript}</p>
+          </details>
+        )}
+      </div>
+      <div className="foot">
+        <div className="actions">
+          {!isLast && (
+            <button type="button" disabled={session.busy} onClick={goOn}>
+              Next question
+            </button>
+          )}
+          <button type="button" disabled={session.busy} onClick={() => void end()}>
+            Finish
+          </button>
+        </div>
+        <p className="review-hint">
+          “Finish” ends the interview and deletes it from momus's server. After that you can save a
+          summary.
+        </p>
+      </div>
     </main>
   );
 }

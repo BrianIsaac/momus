@@ -2,102 +2,12 @@
  * The first page: the two sides of a table. The wall is the interviewer's side, the table is that of the
  * person who answers, and one card lies between them.
  *
- * Its colours, type and sizes hold only while this page is shown, so every other screen keeps its own.
+ * Its colours and its type are those of every screen, from `styles.css`. Its layout is its own.
  */
-
-/* Vollkorn, cut to the letters and the two weights of this page. Its licence is in `fonts/OFL.txt`. */
-@font-face {
-  font-family: "Vollkorn";
-  font-weight: 400 600;
-  font-display: swap;
-  src: url("./fonts/vollkorn-latin.woff2") format("woff2");
-}
-
-/*
- * What stands in until Vollkorn is there, or when it never comes: a serif of the system, stretched to
- * take the same room, so that nothing moves when they change places.
- */
-@font-face {
-  font-family: "Vollkorn from Georgia";
-  font-weight: 400;
-  src: local("Georgia"), local("Gelasio");
-  size-adjust: 98.4%;
-  ascent-override: 96.8%;
-  descent-override: 44.8%;
-  line-gap-override: 0%;
-}
-
-@font-face {
-  font-family: "Vollkorn from Georgia";
-  font-weight: 600;
-  src: local("Georgia Bold"), local("Gelasio Bold");
-  size-adjust: 89%;
-  ascent-override: 107%;
-  descent-override: 49.6%;
-  line-gap-override: 0%;
-}
-
-@font-face {
-  font-family: "Vollkorn from Noto";
-  font-weight: 400;
-  src: local("Noto Serif"), local("NotoSerif-Regular");
-  size-adjust: 90.7%;
-  ascent-override: 105%;
-  descent-override: 48.6%;
-  line-gap-override: 0%;
-}
-
-@font-face {
-  font-family: "Vollkorn from Noto";
-  font-weight: 600;
-  src: local("Noto Serif Bold"), local("NotoSerif-Bold");
-  size-adjust: 89.8%;
-  ascent-override: 106%;
-  descent-override: 49.1%;
-  line-gap-override: 0%;
-}
-
-@font-face {
-  font-family: "Vollkorn from Times";
-  font-weight: 400;
-  src: local("Times New Roman"), local("Liberation Serif"), local("TimesNewRomanPSMT");
-  size-adjust: 107.1%;
-  ascent-override: 88.9%;
-  descent-override: 41.2%;
-  line-gap-override: 0%;
-}
-
-@font-face {
-  font-family: "Vollkorn from Times";
-  font-weight: 600;
-  src:
-    local("Times New Roman Bold"), local("Liberation Serif Bold"), local("TimesNewRomanPS-BoldMT");
-  size-adjust: 106.1%;
-  ascent-override: 89.7%;
-  descent-override: 41.6%;
-  line-gap-override: 0%;
-}
 
 :root:has(.landing) {
-  --wall: light-dark(#17483a, #1c5544);
-  --on-wall: #f1f7f3;
-  --card: light-dark(#ffc27a, #f0b066);
-  --on-card: #12261f;
-  --card-back: light-dark(#c9d7ce, #2c4138);
-  --ink: light-dark(#12261f, #e8f0eb);
-  --muted: light-dark(#47594f, #a7b8ae);
-  --paper: light-dark(#e3ebe6, #14201b);
-  --rule: light-dark(#6d8277, #6f857a);
-  --focus: light-dark(#17483a, #f0b066);
   /* From the edge of the window to the text, on both sides. */
   --edge: max(1rem, (100vw - 32rem) / 2);
-  font-family:
-    "Vollkorn", "Vollkorn from Georgia", "Vollkorn from Noto", "Vollkorn from Times", serif;
-  font-size: 103.125%;
-  font-variant-numeric: lining-nums;
-  word-spacing: 0.05em;
-  /* Letters at their true widths, so that a line breaks at the same word at every size of the screen. */
-  text-rendering: geometricPrecision;
 }
 
 .page.landing {
@@ -341,10 +251,6 @@
 }
 
 @media (min-width: 40rem) {
-  :root:has(.landing) {
-    font-size: 106.25%;
-  }
-
   .landing-example {
     padding-block: 1.5rem;
   }
@@ -364,7 +270,6 @@
     --across: 28rem;
     /* What the card takes at the foot of both sides: its height, and the room above and below it. */
     --card-room: 11.25rem;
-    font-size: 112.5%;
   }
 
   .page.landing {
@@ -404,10 +309,24 @@
     padding: 1.25rem calc(var(--across) / 2 + 1.25rem) 0 var(--edge);
   }
 
+  /*
+   * The question starts level with the heading, and the card stays at the foot, clear of the buttons. When
+   * the heading's side is the taller one, the room left over is between the answer and the card.
+   */
   .landing-example {
+    display: grid;
     grid-area: 1 / 2 / 4 / 3;
-    align-self: end;
+    grid-template-rows: auto 1fr;
     padding: 3.75rem var(--edge) 3.5rem var(--gap);
+  }
+
+  .landing-replay,
+  .landing .sample-replay {
+    display: grid;
+  }
+
+  .landing .sample-replay {
+    grid-template-rows: auto 1fr;
   }
 
   .landing-question {
@@ -435,6 +354,7 @@
 
   .landing .nudge,
   .landing-still {
+    align-self: end;
     justify-content: center;
     text-align: center;
   }

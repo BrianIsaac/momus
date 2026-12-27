@@ -1,26 +1,27 @@
-/* This screen has much to read, so it starts higher up. */
-.page.review {
-  padding-top: clamp(2rem, 8vh, 5rem);
-}
-
 .review-question {
   margin: 1.5rem 0 0;
   font-size: 1.25rem;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
 .review-status {
-  margin: 1.5rem 0 0;
+  margin: 0;
 }
 
-.review-status:empty {
-  margin: 0;
+/* Nothing stands above the parts of a review once it is written. */
+.review-news:not(:has(:not(:empty))) {
+  display: none;
+}
+
+.review-news:not(:has(:not(:empty))) + section {
+  margin-top: 0;
 }
 
 .review-words {
   margin-top: 2rem;
   padding-top: 1rem;
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
 
@@ -30,16 +31,62 @@
   cursor: pointer;
 }
 
-.review-words summary:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
-}
-
 .review-words p {
+  max-width: 38rem;
   color: var(--muted);
 }
 
 .review-hint {
   margin: 1rem 0 0;
   color: var(--muted);
+}
+
+/*
+ * The better answer is the longest part, so it has a column to itself. The rest stands in the other one, in
+ * the order it is read, and its last row takes the room that is left.
+ */
+@media (min-width: 85rem) {
+  .page.review > .columns {
+    grid-template-rows: auto auto auto 1fr auto;
+    row-gap: 0;
+  }
+
+  .review-news {
+    margin-bottom: 2rem;
+  }
+
+  .page.review .feedback {
+    grid-area: 2 / 1;
+    margin-top: 0;
+  }
+
+  .page.review .better-answer {
+    grid-area: 2 / 2 / 5 / 3;
+    margin-top: 0;
+  }
+
+  .page.review .delivery {
+    grid-area: 3 / 1;
+    margin-top: 2.5rem;
+  }
+
+  .page.review .body-language {
+    grid-area: 4 / 1;
+    margin-top: 2.5rem;
+  }
+
+  /* While the review is being written its place is free. */
+  .page.review .columns:not(:has(.feedback)) .delivery {
+    margin-top: 0;
+  }
+
+  .page.review .columns:not(:has(.feedback)) .body-language {
+    grid-area: 3 / 2;
+    margin-top: 0;
+  }
+
+  .page.review .review-words {
+    grid-row: 5;
+    margin-top: 2.5rem;
+  }
 }

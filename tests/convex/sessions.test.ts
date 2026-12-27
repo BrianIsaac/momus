@@ -118,6 +118,88 @@ describe('sessions.start', () => {
   });
 });
 
+describe('sessions.start, asked again with the secret of the page', () => {
+  const SECRET = '0123456789abcdef'.repeat(4);
+  const start = { microphone: true, secret: SECRET } as const;
+
+  /**
+   * Reads what the backend holds of the sessions and of the starts it has counted.
+   *
+   * @param backend - Where to look.
+   */
+  async function readKept(backend: Awaited<ReturnType<typeof startSession>>['backend']) {
+    return await backend.run(async (ctx) => ({
+      sessions: await ctx.db.query('sessions').collect(),
+      starts: (await ctx.db.query('spendDays').collect()).flatMap((day) => day.recentStarts),
+    }));
+  }
+
+  it('makes one session, counts one start and leaves the first as it was', async () => {
+    vi.useFakeTimers({ now: 1_000_000, toFake: ['Date'] });
+    const backend = convexTest(schema, modules);
+    await expect(backend.action(api.sessions.start, start)).resolves.toBe(SECRET);
+    const first = await readKept(backend);
+    expect(first).toMatchObject({
+      sessions: [{ secretHash: await hashSecret(SECRET) }],
+      starts: [1_000_000],
+    });
+    vi.setSystemTime(1_060_000);
+
+    await expect(backend.action(api.sessions.start, start)).resolves.toBe(SECRET);
+
+    expect(await readKept(backend)).toEqual(first);
+  });
+
+  it('makes one session when the first is still being made', async () => {
+    const backend = convexTest(schema, modules);
+
+    await Promise.all([
+      backend.action(api.sessions.start, start),
+      backend.action(api.sessions.start, start),
+    ]);
+
+    const { sessions, starts } = await readKept(backend);
+    expect(sessions).toHaveLength(1);
+    expect(starts).toHaveLength(1);
+  });
+
+  it('is not refused when the first took the last place of the hour', async () => {
+    const { backend } = await startSession();
+    for (let started = 1; started < 19; started += 1) {
+      await backend.action(api.sessions.start, { microphone: true });
+    }
+    await backend.action(api.sessions.start, start);
+
+    await expect(backend.action(api.sessions.start, start)).resolves.toBe(SECRET);
+
+    expect((await readKept(backend)).sessions).toHaveLength(20);
+  });
+
+  it('opens nothing more once the two hours of the first are up', async () => {
+    const backend = convexTest(schema, modules);
+    await backend.action(api.sessions.start, start);
+    vi.useFakeTimers({ now: Date.now() + SESSION_LIFETIME_MS, toFake: ['Date'] });
+
+    await backend.action(api.sessions.start, start);
+
+    await expect(backend.query(api.sessions.get, { secret: SECRET })).resolves.toBeNull();
+    expect((await readKept(backend)).sessions).toHaveLength(1);
+  });
+
+  it.each(['', 'short', SECRET.slice(1), `${SECRET}0`, SECRET.toUpperCase()])(
+    'refuses "%s", which is no secret, and writes nothing',
+    async (secret) => {
+      const backend = convexTest(schema, modules);
+
+      await expect(
+        backend.action(api.sessions.start, { microphone: true, secret }),
+      ).rejects.toThrow('That is not a secret of a session.');
+
+      expect(await readKept(backend)).toEqual({ sessions: [], starts: [] });
+    },
+  );
+});
+
 describe('the sessions started in an hour', () => {
   const TOO_MANY = 'Many interviews have been started in the last hour. Try again a little later.';
   const MINUTE = 60_000;

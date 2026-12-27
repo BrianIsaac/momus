@@ -39,7 +39,10 @@ export function SampleInterview({ onLeave }: { onLeave: () => void }): ReactElem
   }, [step]);
 
   return (
-    <main className="page sample" ref={page}>
+    <main
+      className={step === 'answer' ? 'page sides sample' : 'page sides sample-review'}
+      ref={page}
+    >
       {step === 'answer' ? (
         <Answer onReview={() => setStep('review')} onLeave={onLeave} />
       ) : (
@@ -68,56 +71,62 @@ function Answer({
 
   return (
     <>
-      <h1 tabIndex={-1}>Sample</h1>
-      <p className="lead">
-        Watch a made-up answer arrive word by word. When the person stalls, momus nudges.
-      </p>
-      <Prepared>
-        <h2>The question</h2>
-        <p className="sample-question">{SAMPLE_ANSWER.question}</p>
-      </Prepared>
-      <SampleReplay key={play.count} from={play.from} />
-      <div className="actions">
-        <button type="button" onClick={goToNudge}>
-          Go to the nudge
-        </button>
-        <button type="button" onClick={onReview}>
-          See the review
-        </button>
-        <button type="button" onClick={onLeave}>
-          Back to the start
-        </button>
+      <div className="wall">
+        <h1 tabIndex={-1}>Sample</h1>
+        <p className="lead">
+          Watch a made-up answer arrive word by word. When the person stalls, momus nudges.
+        </p>
+        <Prepared>
+          <h2>The question</h2>
+          <p className="sample-question">{SAMPLE_ANSWER.question}</p>
+        </Prepared>
       </div>
-      <details>
-        <summary>Who is answering, and for which job</summary>
-        <Prepared>
-          <h2>{SAMPLE_CANDIDATE.name}</h2>
-          <p>{SAMPLE_CANDIDATE.about}</p>
-        </Prepared>
-        <Notes />
-        <Prepared>
-          <h2>
-            {SAMPLE_JOB_POST.role}, {SAMPLE_JOB_POST.company}
-          </h2>
-          {SAMPLE_JOB_POST.post.map((line) => (
-            <p key={line}>{line}</p>
-          ))}
-          <p className="sample-aside">The question comes from “{SAMPLE_JOB_POST.because}”</p>
-        </Prepared>
-      </details>
-      <details>
-        <summary>What is prepared here, and what is not</summary>
-        <p>
-          The person, the job post, the notes, the question, the answer, the comments and the better
-          answer were written by hand. In a real interview a model reads the answer to find what has
-          been said. Here a person marked that beforehand.
-        </p>
-        <p>
-          The nudge is not prepared. The rules that choose it and its moment are those of a real
-          interview, and they run on this page while the words arrive.
-        </p>
-        <p>The sample uses no sound, no microphone and no camera, and it sends nothing.</p>
-      </details>
+      <SampleReplay key={play.count} from={play.from} />
+      <div className="foot">
+        <div className="actions">
+          <button type="button" onClick={goToNudge}>
+            Go to the nudge
+          </button>
+          <button type="button" onClick={onReview}>
+            See the review
+          </button>
+          <button type="button" onClick={onLeave}>
+            Back to the start
+          </button>
+        </div>
+      </div>
+      <div className="table">
+        <details>
+          <summary>Who is answering, and for which job</summary>
+          <Prepared>
+            <h2>{SAMPLE_CANDIDATE.name}</h2>
+            <p>{SAMPLE_CANDIDATE.about}</p>
+          </Prepared>
+          <Notes />
+          <Prepared>
+            <h2>
+              {SAMPLE_JOB_POST.role}, {SAMPLE_JOB_POST.company}
+            </h2>
+            {SAMPLE_JOB_POST.post.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+            <p className="sample-aside">The question comes from “{SAMPLE_JOB_POST.because}”</p>
+          </Prepared>
+        </details>
+        <details>
+          <summary>What is prepared here, and what is not</summary>
+          <p>
+            The person, the job post, the notes, the question, the answer, the comments and the
+            better answer were written by hand. In a real interview a model reads the answer to find
+            what has been said. Here a person marked that beforehand.
+          </p>
+          <p>
+            The nudge is not prepared. The rules that choose it and its moment are those of a real
+            interview, and they run on this page while the words arrive.
+          </p>
+          <p>The sample uses no sound, no microphone and no camera, and it sends nothing.</p>
+        </details>
+      </div>
     </>
   );
 }
@@ -159,37 +168,43 @@ export function SampleReplay({ from = 0 }: { from?: number }): ReactElement {
 function Review({ onAgain, onLeave }: { onAgain: () => void; onLeave: () => void }): ReactElement {
   return (
     <>
-      <h1 tabIndex={-1}>Sample review</h1>
-      <p className="lead">
-        This is what follows an answer. The person is made up. The answer, the notes, the comments
-        and the better answer were written by hand, and a person picked the first concrete point.
-        momus counted the figures under Delivery.
-      </p>
-      <Prepared>
-        <h2>The answer</h2>
-        <p className="sample-question">{SAMPLE_ANSWER.question}</p>
-        <p>{WHOLE_ANSWER}</p>
-      </Prepared>
-      <Notes />
-      <Prepared>
-        <Feedback comments={SAMPLE_FEEDBACK.comments} />
-      </Prepared>
-      <Prepared>
-        <BetterAnswer
-          sentences={SAMPLE_FEEDBACK.betterAnswer}
-          ofSources="Under each sentence is the source it was written from, by hand. momus does not check the sources on this page."
-        />
-      </Prepared>
-      <Prepared>
-        <Delivery delivery={DELIVERY} />
-      </Prepared>
-      <div className="actions">
-        <button type="button" onClick={onAgain}>
-          Watch the answer again
-        </button>
-        <button type="button" onClick={onLeave}>
-          Back to the start
-        </button>
+      <div className="wall">
+        <h1 tabIndex={-1}>Sample review</h1>
+        <p className="lead">
+          This is what follows an answer. The person is made up. The answer, the notes, the comments
+          and the better answer were written by hand, and a person picked the first concrete point.
+          momus counted the figures under Delivery.
+        </p>
+      </div>
+      <div className="table columns">
+        <Prepared>
+          <h2>The answer</h2>
+          <p className="sample-question">{SAMPLE_ANSWER.question}</p>
+          <p>{WHOLE_ANSWER}</p>
+        </Prepared>
+        <Notes />
+        <Prepared>
+          <Feedback comments={SAMPLE_FEEDBACK.comments} />
+        </Prepared>
+        <Prepared>
+          <BetterAnswer
+            sentences={SAMPLE_FEEDBACK.betterAnswer}
+            ofSources="Under each sentence is the source it was written from, by hand. momus does not check the sources on this page."
+          />
+        </Prepared>
+        <Prepared>
+          <Delivery delivery={DELIVERY} />
+        </Prepared>
+      </div>
+      <div className="foot">
+        <div className="actions">
+          <button type="button" onClick={onAgain}>
+            Watch the answer again
+          </button>
+          <button type="button" onClick={onLeave}>
+            Back to the start
+          </button>
+        </div>
       </div>
     </>
   );

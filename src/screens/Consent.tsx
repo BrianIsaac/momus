@@ -52,12 +52,14 @@ export function Consent({
   };
 
   return (
-    <main className="page consent">
-      <h1>Before you start</h1>
-      <p className="lead">You need to be 18 or over.</p>
-      <p className="lead">Here is where your voice, your words and your picture go.</p>
+    <main className="page sides consent">
+      <div className="wall">
+        <h1>Before you start</h1>
+        <p className="lead">You need to be 18 or over.</p>
+        <p className="lead">Here is where your voice, your words and your picture go.</p>
+      </div>
 
-      <dl className="consent-facts">
+      <dl className="table consent-facts">
         <div>
           <dt>Your voice</dt>
           <dd>
@@ -73,9 +75,9 @@ export function Consent({
           <dt>Your words</dt>
           <dd>
             <p>
-              The text of what you say, and of what you type or paste other than your name and a
-              link, a job post or notes included, goes to an AI model hosted by Hedra. Hedra may
-              train on what it is sent.
+              The text of what you say, and of what you type, paste or choose from a file other than
+              your name and a link, a job post, notes or your résumé included, goes to an AI model
+              hosted by Hedra. Hedra may train on what it is sent.
             </p>
             <p>
               Before that, momus removes names and contact details where it can find them. It does
@@ -110,54 +112,56 @@ export function Consent({
         </div>
       </dl>
 
-      <fieldset className="consent-choices" disabled={busy}>
-        <legend>What may momus use?</legend>
-        <label>
-          <input
-            ref={microphoneBox}
-            type="checkbox"
-            checked={microphone}
-            onChange={(event) => setMicrophone(event.target.checked)}
-            aria-labelledby="consent-microphone"
-            aria-describedby="consent-microphone-hint consent-problem"
-            aria-invalid={needsMicrophone}
-          />
-          <span>
-            <span id="consent-microphone">Microphone</span>
-            <span id="consent-microphone-hint" className="consent-hint">
-              Needed for the interview, to hear your answers.
+      <div className="foot">
+        <fieldset className="consent-choices" disabled={busy}>
+          <legend>What may momus use?</legend>
+          <label>
+            <input
+              ref={microphoneBox}
+              type="checkbox"
+              checked={microphone}
+              onChange={(event) => setMicrophone(event.target.checked)}
+              aria-labelledby="consent-microphone"
+              aria-describedby="consent-microphone-hint consent-problem"
+              aria-invalid={needsMicrophone}
+            />
+            <span>
+              <span id="consent-microphone">Microphone</span>
+              <span id="consent-microphone-hint" className="consent-hint">
+                Needed for the interview, to hear your answers.
+              </span>
             </span>
-          </span>
-        </label>
-        <p id="consent-problem" className="consent-problem" role="alert">
-          {needsMicrophone && 'Tick the microphone to go on, or see the sample instead.'}
-        </p>
-        <label>
-          <input
-            type="checkbox"
-            checked={camera}
-            onChange={(event) => setCamera(event.target.checked)}
-            aria-labelledby="consent-camera"
-            aria-describedby="consent-camera-hint"
-          />
-          <span>
-            <span id="consent-camera">Camera</span>
-            <span id="consent-camera-hint" className="consent-hint">
-              Up to you. The interview works without it.
+          </label>
+          <p id="consent-problem" className="consent-problem" role="alert">
+            {needsMicrophone && 'Tick the microphone to go on, or see the sample instead.'}
+          </p>
+          <label>
+            <input
+              type="checkbox"
+              checked={camera}
+              onChange={(event) => setCamera(event.target.checked)}
+              aria-labelledby="consent-camera"
+              aria-describedby="consent-camera-hint"
+            />
+            <span>
+              <span id="consent-camera">Camera</span>
+              <span id="consent-camera-hint" className="consent-hint">
+                Up to you. The interview works without it.
+              </span>
             </span>
-          </span>
-        </label>
-      </fieldset>
+          </label>
+        </fieldset>
 
-      <div className="actions">
-        <button type="button" disabled={busy} onClick={agree}>
-          Agree and continue
-        </button>
-        <button type="button" onClick={refuse}>
-          See the sample instead
-        </button>
+        <div className="actions">
+          <button type="button" disabled={busy} onClick={agree}>
+            Agree and continue
+          </button>
+          <button type="button" onClick={refuse}>
+            See the sample instead
+          </button>
+        </div>
+        {connection}
       </div>
-      {connection}
     </main>
   );
 }

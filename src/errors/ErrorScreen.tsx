@@ -9,15 +9,19 @@ export function ErrorScreen(): ReactElement {
   useEffect(() => heading.current?.focus(), []);
 
   return (
-    <main className="page">
-      <h1 ref={heading} tabIndex={-1}>
-        This screen stopped working
-      </h1>
-      <p className="lead">The fault is in momus, not in anything you did.</p>
-      <div className="actions">
-        <button type="button" onClick={() => location.reload()}>
-          Load the page again
-        </button>
+    <main className="page sides plain">
+      <div className="wall">
+        <h1 ref={heading} tabIndex={-1}>
+          This screen stopped working
+        </h1>
+        <p className="lead">The fault is in momus, not in anything you did.</p>
+      </div>
+      <div className="foot">
+        <div className="actions">
+          <button type="button" onClick={() => location.reload()}>
+            Load the page again
+          </button>
+        </div>
       </div>
     </main>
   );

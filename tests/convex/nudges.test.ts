@@ -233,7 +233,7 @@ describe('nudges.judge', () => {
     await expect(judge()).resolves.toEqual(SAID);
   });
 
-  it('asks as the harness does: the same words, the shape, 200 tokens and no reasoning', async () => {
+  it('asks as the harness does: the same words, the shape, 600 tokens and the least reasoning', async () => {
     const { open, judge } = await openAnswer(['specifics', 'result']);
     await open();
     await judge();
@@ -243,8 +243,8 @@ describe('nudges.judge', () => {
       {
         model: 'a-model',
         messages: buildMessages({ question: QUESTION, asks, heard: HEARD }),
-        max_tokens: 200,
-        reasoning_effort: 'none',
+        max_tokens: 600,
+        reasoning_effort: 'minimal',
         response_format: {
           type: 'json_schema',
           json_schema: { name: 'said_so_far', strict: true, schema: replySchema(asks) },

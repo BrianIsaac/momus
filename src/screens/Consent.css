@@ -1,15 +1,16 @@
-/* This screen has more to read than the others, so it starts higher up. */
-.page.consent {
-  padding-top: clamp(2rem, 8vh, 5rem);
-}
-
+/* Where everything goes is on the table, and what is asked is on the wall beside it. */
 .consent-facts {
-  margin: 2rem 0 0;
+  margin: 0;
 }
 
 .consent-facts > div {
   padding: 1rem 0;
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid var(--line);
+}
+
+.consent-facts > div:first-child {
+  padding-top: 0;
+  border-top: 0;
 }
 
 .consent-facts dt {
@@ -21,18 +22,21 @@
 }
 
 .consent-facts p {
+  max-width: 38rem;
   margin: 0;
+  text-wrap: pretty;
 }
 
 .consent-facts p + p {
   margin-top: 0.5rem;
 }
 
-@media (min-width: 40rem) {
+@media (min-width: 75rem) {
   .consent-facts > div {
     display: grid;
     grid-template-columns: 8rem 1fr;
-    gap: 1rem;
+    gap: var(--gap);
+    padding: 1.5rem 0;
   }
 
   .consent-facts dd {
@@ -40,9 +44,17 @@
   }
 }
 
+/* Here the foot of the wall is high, so in a low window it follows the words instead of keeping to the foot. */
+@media (min-width: 60rem) and (max-height: 49.99rem) {
+  .page.consent > .foot {
+    position: static;
+    align-self: start;
+  }
+}
+
 .consent-choices {
   min-width: 0;
-  margin: 1rem 0 0;
+  margin: 0;
   padding: 0;
   border: 0;
 }
@@ -59,7 +71,7 @@
   margin-top: 0.75rem;
   padding: 0.75rem 1rem;
   border: 1px solid var(--rule);
-  border-radius: 0.5rem;
+  border-radius: 0.25rem;
   cursor: pointer;
 }
 
@@ -77,11 +89,6 @@
   cursor: inherit;
 }
 
-.consent-choices input:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
-}
-
 .consent-choices:disabled label {
   opacity: 0.55;
   cursor: progress;
@@ -90,6 +97,7 @@
 .consent-hint {
   display: block;
   color: var(--muted);
+  text-wrap: pretty;
 }
 
 .consent-problem {

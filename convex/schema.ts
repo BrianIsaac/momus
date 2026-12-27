@@ -67,7 +67,12 @@ export const feedback = v.object({
   betterAnswer: v.array(
     v.object({
       text: v.string(),
-      source: v.union(v.literal('answer'), v.literal('notes'), v.literal('gap')),
+      source: v.union(
+        v.literal('answer'),
+        v.literal('notes'),
+        v.literal('resume'),
+        v.literal('gap'),
+      ),
     }),
   ),
 });
@@ -97,6 +102,7 @@ export default defineSchema({
     round: v.optional(round),
     jobPost: v.optional(v.string()),
     facts: v.optional(v.string()),
+    resume: v.optional(v.string()),
     sample: v.boolean(),
     expiresAt: v.number(),
   })

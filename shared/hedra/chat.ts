@@ -4,6 +4,12 @@ const LONGEST_REASON = 200;
 /** The statuses that say that something took too long: 408 the request, 504 the gateway. */
 const TIMEOUT_STATUSES: readonly number[] = [408, 504];
 
+/**
+ * The least reasoning that every text model of Hedra's takes. `none` turns it off, but the models that
+ * always reason, `glm-5.3-flash` among them, refuse a request that holds it with a 400.
+ */
+const LEAST_REASONING = 'minimal';
+
 /** The part of `fetch` this client uses, so that a test can pass its own. */
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -26,7 +32,10 @@ export interface ChatRequest extends Access {
   readonly messages: readonly ChatMessage[];
   /** The JSON schema the reply must follow, and a short name for it. */
   readonly schema: { readonly name: string; readonly schema: Readonly<Record<string, unknown>> };
-  /** Always set: without it the wallet holds the price of 4,096 output tokens. */
+  /**
+   * The most the model may write, its reasoning included, so leave room for both. Always set: without
+   * it the wallet holds the price of 4,096 output tokens.
+   */
   readonly maxTokens: number;
 }
 
@@ -147,7 +156,7 @@ async function send(
 }
 
 /**
- * Asks a hosted text model for a reply in a fixed shape, with its reasoning turned off.
+ * Asks a hosted text model for a reply in a fixed shape, with as little reasoning as it can do.
  *
  * @param request - The model, the messages, the shape and the key.
  * @returns The text of the reply and the tokens used.
@@ -160,7 +169,7 @@ export async function completeChat(request: ChatRequest): Promise<ChatReply> {
       model: request.model,
       messages: request.messages,
       max_tokens: request.maxTokens,
-      reasoning_effort: 'none',
+      reasoning_effort: LEAST_REASONING,
       response_format: {
         type: 'json_schema',
         json_schema: { name: request.schema.name, strict: true, schema: request.schema.schema },

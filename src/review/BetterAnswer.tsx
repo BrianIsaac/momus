@@ -11,6 +11,7 @@ const OF_SOURCES =
 const SOURCES: Readonly<Record<GroundedSentence['source'], string>> = {
   answer: 'From your answer',
   notes: 'From your notes',
+  resume: 'From your résumé',
   gap: 'Missing, for you to add',
 };
 /** What stands in brackets. A mark of the redaction is no gap: nobody has to fill it in. */

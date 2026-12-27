@@ -4,8 +4,8 @@ import { type Judge, JudgeFailure } from '../shared/nudge/types.ts';
 
 /** The most calls one run may make. It is above the 450 that three passes can need. */
 export const MOST_CALLS = 500;
-/** Room for three short quotes. */
-const MAX_TOKENS = 200;
+/** Room for a little reasoning and three short quotes. */
+const MAX_TOKENS = 600;
 
 /** What a run has used so far. */
 export interface Usage {
