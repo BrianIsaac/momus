@@ -2,14 +2,15 @@
 
 Practise the interview out loud. momus tells you what is missing as you talk, and can tell you about your body language.
 
-momus is a spoken mock interview for a real job post. It writes the questions from the post. While
-you answer, it can show one short line when something is missing, such as "You have not said the
-result yet." After each answer it says what worked and builds a better answer from what you said and
-noted. If you turn your camera on and first look into it for three seconds, momus also counts, on your
-device, how much you faced the camera and how often you looked away for more than three seconds. It
-gives no score and does not guess your feelings. It leaves a gap in the better answer for a number, a
-date or a capitalised name that it does not find in what you said or noted. It can miss some, and it
-can get other things wrong.
+momus is a spoken mock interview for a real job post. It writes the questions from the post, and
+from your résumé if you give one. While you answer, it can show one short line when something is
+missing, such as "You have not said the result yet." After each answer it says what worked and
+builds a better answer from what you said and noted and from your résumé. If you turn your camera on
+and first look into it for three seconds, momus also counts, on your device, how much you faced the
+camera and how often you looked away for more than three seconds. It gives no score and does not
+guess your feelings. It leaves a gap in the better answer for a number, a date or a capitalised name
+that it does not find in what you said or noted. It can miss some, and it can get other things
+wrong.
 
 Started on 24 December 2026 for [Build Break](https://buildbreak.sh).
 
@@ -42,6 +43,8 @@ An interview needs a Convex deployment and keys for the services below.
 |---|---|---|
 | Your voice, with any names you say | AssemblyAI | To turn it into text |
 | What you say, and what you type or paste other than your name and a link, a job post or notes included, without the names and contact details momus finds | An AI model hosted by Hedra | To write the questions, find what is missing, and comment |
+| The text of your résumé, if you give one, treated as the notes are: without the names and contact details momus finds | The same AI model | To write the questions and the better answers |
+| The file of your résumé | Nowhere. It is read in the browser, and its text is put in a box where you can cut it | |
 | The questions | A voice hosted by Hedra, when one is set | To read them aloud |
 | A link to a job post | Firecrawl | To read the page |
 | Your words | momus's own backend, on Convex | To run the interview |
