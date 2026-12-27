@@ -22,7 +22,9 @@
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test"
   },
   "pnpm": {
-    "ignoredOptionalDependencies": ["@napi-rs/canvas"]
+    "ignoredOptionalDependencies": [
+      "@napi-rs/canvas"
+    ]
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "1.5.0",
