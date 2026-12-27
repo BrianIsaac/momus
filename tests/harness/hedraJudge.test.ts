@@ -34,15 +34,15 @@ function ask(fetch: Fetch) {
 }
 
 describe('the judge on Hedra', () => {
-  it('sends the prompt and the schema with room for 200 tokens, and reads the quotes', async () => {
+  it('sends the prompt and the schema with room for 600 tokens, and reads the quotes', async () => {
     const { fetch, sent } = fakeFetch('{"result":"It held."}');
     const outcome = await ask(fetch);
 
     expect(outcome).toEqual({ said: { ownPart: null, specifics: null, result: 'It held.' } });
     expect(sent[0]).toMatchObject({
       model: 'some-model',
-      max_tokens: 200,
-      reasoning_effort: 'none',
+      max_tokens: 600,
+      reasoning_effort: 'minimal',
       response_format: { json_schema: { schema: { required: ['result'] } } },
     });
     expect(JSON.stringify(sent[0])).toContain('It held.');

@@ -10,8 +10,11 @@ import { type RedactedText, toRedacted } from './lib/redacted';
 import { feedback, questionFields } from './schema';
 import { LIMITS } from './spend';
 
-/** Room for four comments with their quotes and for a better answer of two minutes. */
-const MAX_TOKENS = 1500;
+/**
+ * Room for four comments with their quotes and for a better answer of two minutes, and for the
+ * reasoning that comes before them.
+ */
+const MAX_TOKENS = 4000;
 /** How long to wait for the reply, in milliseconds. */
 const WAIT_MS = 20_000;
 /** What a person can do when there is no review and there will be none. */
