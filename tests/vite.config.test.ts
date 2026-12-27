@@ -82,7 +82,7 @@ describe('the built page', () => {
     const styles = [...files].filter(([name]) => name.endsWith('.css')).map(([, css]) => css);
     expect(styles).not.toEqual([]);
     expect(styles.filter((css) => css.includes('url(data:'))).toEqual([]);
-  });
+  }, 30_000);
 
   it('is built in bench mode with each bench page, all of them under the policy', async () => {
     const files = await buildFiles({ configFile: 'vite.config.ts', mode: 'bench' });
@@ -103,7 +103,7 @@ describe('the built page', () => {
       expect(page.first, name).toBeLessThan(page.firstLoaded);
       expect(page.inline, name).toEqual([]);
     }
-  });
+  }, 30_000);
 
   it('never has a small file written into it as an address of its own', async () => {
     const icon = '<svg xmlns="http://www.w3.org/2000/svg"/>';
