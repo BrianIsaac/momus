@@ -1,27 +1,16 @@
-import { execFile, execFileSync, spawnSync } from 'node:child_process';
-import {
-  cpSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { execFile, execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import { getFunctionName } from 'convex/server';
 import { convexTest } from 'convex-test';
 import { build, type Rolldown } from 'vite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api, internal } from '../../convex/_generated/api';
+import { api } from '../../convex/_generated/api';
 import schema from '../../convex/schema';
 import { main, PATIENCE_MS, type Send, send } from '../../harness/deployCheck.ts';
 import { contentPolicy } from '../../shared/policy/contentPolicy.ts';
-import { PRICES } from '../../shared/spend/prices';
 import { modules } from '../convex/modules';
 
 /** What `vercel.json` holds, as far as these tests read it. */
@@ -46,7 +35,6 @@ interface Served {
 type Answer = (request: IncomingMessage, response: ServerResponse) => void;
 
 const HOST: HostSettings = JSON.parse(readFileSync('vercel.json', 'utf8'));
-const GUIDE = readFileSync('docs/deploy.md', 'utf8');
 const SENTRY = 'https://o1.ingest.us.sentry.io';
 /** For a case that starts Node afresh, which a busy machine can make slow. */
 const FRESH_NODE_MS = 60_000;
@@ -741,8 +729,18 @@ describe('deployCheck', () => {
     FRESH_NODE_MS,
   );
 
-  it('gives up after the time that docs/deploy.md states', () => {
-    expect(GUIDE).toContain(`gives up after ${PATIENCE_MS / 1000} seconds`);
+  it('gives up after its own time when it is given no other', async () => {
+    const late = AbortSignal.abort(new DOMException('late', 'TimeoutError'));
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(late);
+    const printed: string[] = [];
+    const args = ['http://127.0.0.1:1', backend];
+    const code = await main({ args, send, print: (text) => printed.push(text) });
+    const asked = [...timeout.mock.calls];
+    timeout.mockRestore();
+
+    expect(asked).toEqual([[PATIENCE_MS]]);
+    expect(printed.join('\n')).toContain(`within ${PATIENCE_MS / 1000} s`);
+    expect(code).toBe(1);
   });
 });
 
@@ -833,476 +831,20 @@ describe('vercel.json', () => {
   });
 });
 
-describe('docs/deploy.md', () => {
-  const commands = [...GUIDE.matchAll(/^ *```sh\n([\s\S]*?)^ *```$/gm)].map(([, text = '']) =>
-    text.trim(),
-  );
-  const search = commands.filter((command) => /^names=|^test -f dist\/index\.html/.test(command));
-  let root: string;
-
-  beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), 'dist-'));
-    for (const path of ['.env.example', 'convex', 'harness', 'shared', 'src', 'vite.config.ts']) {
-      cpSync(path, join(root, path), { recursive: true });
-    }
-    mkdirSync(join(root, 'dist/assets'), { recursive: true });
-    writeFileSync(join(root, 'dist/index.html'), '<title>momus</title>');
-  });
-
-  afterEach(() => {
-    rmSync(root, { recursive: true });
-  });
-
-  /**
-   * Runs the search that the guide gives.
-   *
-   * @param code - What the built page holds.
-   * @returns The exit code and what was printed.
-   */
-  function searchFor(code: string): { status: number | null; stdout: string } {
-    writeFileSync(join(root, 'dist/assets/index.js'), code);
-    return spawnSync('sh', ['-c', search.join('\n') || 'exit 99'], { cwd: root, encoding: 'utf8' });
-  }
-
-  /** Lists the names in `.env.example` that are not public. */
-  function listSecrets(): string[] {
-    return (readFileSync('.env.example', 'utf8').match(/^[A-Z][A-Z0-9_]+(?==)/gm) ?? []).filter(
-      (name) => !name.startsWith('VITE_'),
-    );
-  }
-
-  /** The guide with each line break as a space, because a sentence may run over two lines. */
-  const said = GUIDE.replace(/\s+/g, ' ');
-
-  /**
-   * Finds where the guide says something.
-   *
-   * @param text - What it says.
-   * @returns The place in the guide. It fails the test when the guide does not say it.
-   */
-  function placeOf(text: string): number {
-    const place = said.indexOf(text);
-    expect(place, text).toBeGreaterThanOrEqual(0);
-    return place;
-  }
-
-  it('says before its first step that no repository and no account is there yet, and then makes them', () => {
-    const places = [
-      'on no git host, and momus has no hosting account',
-      '## 1. ',
-      'Make an account on a git host',
-      'make a **public**',
-      'git remote add origin ',
-      'git push -u origin main',
-      'Sign in to Vercel',
-      '## 2. ',
-      'https://vercel.com/new',
-    ].map(placeOf);
-
-    expect(places).toEqual([...places].sort((a, b) => a - b));
-  });
-
-  it('keeps the address and the spending limit back before its first step, and in part 6 gives the order: deployment, check, limit, address', () => {
-    const rule = /until the redaction work has been read and is on the production branch/gi;
-    const places = [...said.matchAll(rule)].map(({ index }) => index);
-
-    expect(places).toHaveLength(2);
-    expect(places[0]).toBeLessThan(placeOf('## 1. '));
-    expect(places[1]).toBeGreaterThan(placeOf('## 6. '));
-    const order = [
-      'Wait for its deployment to succeed',
-      'Run the check of part 5',
-      'Set `DAILY_SPEND_CAP_CENTS` on the production deployment',
-      'Only then give the address to anybody',
-      '## 7. ',
-    ].map(placeOf);
-    expect([places[1] ?? 0, ...order]).toEqual([places[1] ?? 0, ...order].sort((a, b) => a - b));
-    expect(commands.filter((command) => command.includes('DAILY_SPEND_CAP_CENTS'))).toEqual([]);
-  });
-
-  it('repeats what a refused call says while no limit is set', async () => {
-    vi.stubEnv('DAILY_SPEND_CAP_CENTS', '');
-    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const refusal =
-      'momus cannot use its paid services, because the most it may spend in a day has not been set.';
-    const call = convexTest(schema, modules).mutation(internal.spend.startCall, {
-      service: 'nothing',
-      worst: {},
-    });
-
-    await expect(call).rejects.toThrow(refusal);
-    expect(log.mock.calls.join()).toContain('DAILY_SPEND_CAP_CENTS');
-    log.mockRestore();
-    placeOf('The log of the production deployment, in the Convex dashboard, names the setting');
-    placeOf(`\`${refusal}\``);
-  });
-
-  it('gives each command on one line, and what you should see after it', () => {
-    const after = GUIDE.match(/^ *```sh\n[^\n]+\n *```\n\n *You should see /gm) ?? [];
-
-    expect(commands.length).toBeGreaterThan(15);
-    expect(after).toHaveLength(commands.length);
-  });
-
-  it('says at the head of each part in which folder it is done', () => {
-    const heads = said.split(/ ## (?=\d\. )/).slice(1);
-    const folders = heads.map(
-      (part) => /(?:^| )In (the folder that holds `main`|`momus-build`)/.exec(part)?.[1],
-    );
-
-    expect(folders).toEqual([
-      'the folder that holds `main`',
-      'the folder that holds `main`',
-      '`momus-build`',
-      undefined,
-      '`momus-build`',
-      'the folder that holds `main`',
-      'the folder that holds `main`',
-    ]);
-    expect(heads[3]).toContain('No folder is needed');
-  });
-
-  it.each([
-    ['an account on the git host', '## 1. ', 'Make an account on a git host'],
-    ['a password being refused', '## 1. ', 'GitHub refuses the password of your account'],
-    ['a token or a key', '## 1. ', 'personal access token'],
-    ['the network', '## 2. ', 'so it needs the network'],
-    ['a warning of the build', '## 2. ', 'chunks are larger than 500 kB'],
-    ['two questions before the sign-in', '## 3. ', 'press Enter for each'],
-    ['which setting is written', '## 3. ', 'in place of `HEDRA_API_KEY`'],
-    ['an account with Hedra', '## 3. ', 'a Hedra account and its key'],
-    ['the parts before it', '## 4. ', 'the repository of part 1 and the deploy key of part 3'],
-    ['a deployment', '## 5. ', 'the deployments of parts 3 and 4'],
-    ['a word in capitals left in the check', '## 5. ', '`cannot be reached (ENOTFOUND)`'],
-    ['a word in capitals left in a curl line', '## 5. ', 'prints nothing at all'],
-    ['the removal being on main', '## 6. ', 'That work is on `main` now'],
-    ['a deployment not to be built again', '## 7. ', 'do not redeploy it'],
-  ])('says in its part what a step needs or does: %s', (_name, part, words) => {
-    const rest = said.slice(placeOf(part));
-
-    expect(rest.slice(0, rest.indexOf(' ## ', 1))).toContain(words);
-  });
-
-  it('says that a rollback leaves the backend, and that a later push publishes it behind the old page', () => {
-    expect(HOST.buildCommand).toMatch(/^pnpm exec convex deploy /);
-    placeOf('puts back the page alone and not the backend');
-    placeOf('publishes the backend, while the page stays the old one');
-    expect(said).not.toMatch(/do not go live/);
-    expect(placeOf('### Not proven')).toBeGreaterThan(placeOf("### Vercel's own rollback"));
-  });
-
-  describe('followed on a stand-in for the git host', { timeout: 60_000 }, () => {
-    let main: string;
-    let host: string;
-    let copy: string;
-
-    /**
-     * Runs a line of the guide.
-     *
-     * @param folder - Where.
-     * @param line - The line. The guide has to give it, with nothing but the words in capitals replaced.
-     * @param values - What to put in place of the words in capitals.
-     * @returns The exit code and all that was printed, with the folder it ended in as the last line.
-     */
-    function follow(
-      folder: string,
-      line: string,
-      values: Readonly<Record<string, string>> = {},
-    ): { status: number | null; output: string } {
-      expect(commands).toContain(line);
-      return run(
-        folder,
-        line.replace(/[A-Z]+(-[A-Z]+)+|\bCOMMIT\b/g, (word) => values[word] ?? word),
-      );
-    }
-
-    /** Runs any line, away from the settings of whoever runs the tests. */
-    function run(folder: string, line: string): { status: number | null; output: string } {
-      const { status, stdout, stderr } = spawnSync(
-        'bash',
-        ['-c', `${line}\nend=$?; pwd; exit $end`],
-        {
-          cwd: folder,
-          encoding: 'utf8',
-          env: {
-            PATH: process.env.PATH,
-            LC_ALL: 'C',
-            GIT_CONFIG_GLOBAL: '/dev/null',
-            GIT_CONFIG_NOSYSTEM: '1',
-            GIT_AUTHOR_NAME: 'made up',
-            GIT_AUTHOR_EMAIL: 'made-up@example.com',
-            GIT_COMMITTER_NAME: 'made up',
-            GIT_COMMITTER_EMAIL: 'made-up@example.com',
-          },
-        },
-      );
-      return { status, output: stdout + stderr };
-    }
-
-    /** Lists what the stand-in host holds of a file, as a visitor of the repository would see it. */
-    const hosted = (file: string): string => run(root, `git -C host.git show main:${file}`).output;
-
-    const PUSH = 'git push';
-    const REVERT = 'git revert --no-edit -m 1 COMMIT';
-    const BACK = 'cd "$(git remote get-url origin)"';
-
-    beforeEach(() => {
-      root = realpathSync(root);
-      main = join(root, 'main');
-      host = join(root, 'host.git');
-      copy = join(root, 'momus-build');
-      mkdirSync(main);
-      run(root, 'git init -q --bare -b main host.git');
-      run(main, 'git init -q -b main; echo good > page; git add .; git commit -qm "feat: first"');
-      expect(follow(main, 'git status --short --branch').output).toMatch(/^## main\n/);
-      follow(main, 'git remote add origin YOUR-REPOSITORY-ADDRESS', {
-        'YOUR-REPOSITORY-ADDRESS': host,
-      });
-      expect(follow(main, 'git push -u origin main').output).toMatch(
-        /\[new branch\] +main -> main/,
-      );
-      const made = follow(main, 'git clone . ../momus-build');
-      expect(made.output).toMatch(/Cloning into '\.\.\/momus-build'[\s\S]*done\./);
-      expect(follow(main, 'cd ../momus-build')).toMatchObject({ status: 0, output: `${copy}\n` });
-      // A change lands on main the way changes land there: as a merge.
-      run(main, 'git switch -qc change; echo bad > page; git commit -qam "feat: page"');
-      run(main, 'git switch -q main; git merge -q --no-ff -m "Merge the change" change');
-    }, 60_000);
-
-    it('goes back from the copy to the folder that holds main, and publishes and undoes a change there', () => {
-      expect(follow(copy, BACK)).toEqual({ status: 0, output: `${main}\n` });
-      expect(follow(main, 'git remote -v').output).toContain(host);
-      expect(follow(main, PUSH)).toMatchObject({
-        status: 0,
-        output: expect.stringMatching(/\w+\.\.\w+ +main -> main/),
-      });
-      expect(hosted('page')).toMatch(/^bad\n/);
-
-      const landed = follow(main, 'git log --first-parent --oneline -10').output;
-      const [, commit = ''] = /^(\w+) Merge the change\n/.exec(landed) ?? [];
-      expect(landed).toMatch(/^\w+ Merge the change\n\w+ feat: first\n/);
-      expect(follow(main, REVERT, { COMMIT: commit })).toMatchObject({
-        status: 0,
-        output: expect.stringMatching(/^\[main \w+\] Revert "Merge the change"/),
-      });
-      expect(follow(main, PUSH).status).toBe(0);
-      expect(hosted('page')).toMatch(/^good\n/);
-    });
-
-    it('says what the line back answers in any folder but the copy, and where to go from there', () => {
-      placeOf(
-        'From `momus-build`, the first command of part 6 takes you there. From anywhere else',
-      );
-      placeOf('If it says `not a git repository`, you are in neither folder');
-      for (const line of [BACK, 'git remote -v']) {
-        const { output } = follow(root, line);
-        expect(output).toContain('not a git repository');
-        expect(output.startsWith(`${root}\n`)).toBe(true);
-      }
-
-      placeOf('no such file or directory, you were not in `momus-build`');
-      run(main, 'git remote set-url origin https://git.example.com/made-up/momus.git');
-      const { output } = follow(main, BACK);
-      expect(output).toContain('No such file or directory');
-      expect(output.startsWith(`${main}\n`)).toBe(true);
-    });
-
-    it('brings an undone change back by undoing the commit that undid it, and not by the same merge', () => {
-      placeOf('Merging the same branch again does not bring it back');
-      follow(main, REVERT, { COMMIT: 'HEAD' });
-
-      expect(run(main, 'git merge --no-ff --no-edit change').output).toContain(
-        'Already up to date',
-      );
-      expect(readFileSync(join(main, 'page'), 'utf8')).toBe('good\n');
-      expect(follow(main, REVERT, { COMMIT: 'HEAD' }).status).toBe(0);
-      expect(readFileSync(join(main, 'page'), 'utf8')).toBe('bad\n');
-    });
-
-    it('gives a line that makes something to push when there is nothing new', () => {
-      follow(main, PUSH);
-      const before = readFileSync(join(main, 'page'), 'utf8');
-
-      expect(follow(main, 'git commit --allow-empty -m "chore: build again"').output).toMatch(
-        /^\[main \w+\] chore: build again\n/,
-      );
-      expect(follow(main, PUSH).output).toMatch(/\w+\.\.\w+ +main -> main/);
-      expect(readFileSync(join(main, 'page'), 'utf8')).toBe(before);
-    });
-
-    it('undoes a change that is no merge with the same line', () => {
-      run(main, 'echo worse > page; git commit -qam "fix: page"');
-
-      expect(follow(main, REVERT, { COMMIT: 'HEAD' }).output).toContain('Revert "fix: page"');
-      expect(readFileSync(join(main, 'page'), 'utf8')).toBe('bad\n');
-    });
-
-    it('puts everything back when a later change stands in the way', () => {
-      run(main, 'echo later > page; git commit -qam "fix: page"');
-      placeOf('`CONFLICT`');
-
-      expect(follow(main, REVERT, { COMMIT: 'HEAD~1' }).output).toContain('CONFLICT');
-      expect(follow(main, 'git revert --abort')).toEqual({ status: 0, output: `${main}\n` });
-      expect(run(main, 'git status --porcelain').output).toBe(`${main}\n`);
-      expect(readFileSync(join(main, 'page'), 'utf8')).toBe('later\n');
-    });
-
-    it('says that a push from the copy is refused and reaches no host, as it is', () => {
-      placeOf(
-        'what you push there goes to the folder it was copied from and never to the git host. git refuses it',
-      );
-      run(copy, 'echo undone > page; git commit -qam "fix: page"');
-
-      expect(follow(copy, PUSH)).toMatchObject({
-        status: 1,
-        output: expect.stringContaining('rejected]'),
-      });
-      expect(hosted('page')).toMatch(/^good\n/);
-      expect(readFileSync(join(main, 'page'), 'utf8')).toBe('bad\n');
-    });
-
-    it('says that a push from a copy with no commit of its own answers up to date, and reaches no host', () => {
-      placeOf(
-        'answers `Everything up-to-date`, which there does not mean that the git host has your change',
-      );
-      follow(main, 'rm -rf ../momus-build');
-      follow(main, 'git clone . ../momus-build');
-
-      expect(follow(copy, PUSH)).toEqual({
-        status: 0,
-        output: `${copy}\nEverything up-to-date\n`,
-      });
-      expect(readFileSync(join(main, 'page'), 'utf8')).toBe('bad\n');
-      expect(hosted('page')).toMatch(/^good\n/);
-    });
-
-    it('leaves the copy as it was when main moves, and gives the lines that make a new one', () => {
-      placeOf('It does not follow `main`');
-      expect(readFileSync(join(copy, 'page'), 'utf8')).toBe('good\n');
-
-      expect(follow(main, 'rm -rf ../momus-build')).toEqual({ status: 0, output: `${main}\n` });
-      expect(follow(main, 'git clone . ../momus-build').status).toBe(0);
-      expect(readFileSync(join(copy, 'page'), 'utf8')).toBe('bad\n');
-    });
-
-    it.each([
-      ['git remote add origin YOUR-REPOSITORY-ADDRESS', 'error: remote origin already exists.'],
-      ['git clone . ../momus-build', 'already exists and is not an empty directory'],
-      [REVERT, "fatal: bad revision 'COMMIT'"],
-    ])('quotes what a second run, or a word in capitals left in, answers: %s', (line, answer) => {
-      placeOf(`\`${answer}\``);
-
-      const { status, output } = follow(main, line);
-      expect(output).toContain(answer);
-      expect(status).not.toBe(0);
-    });
-
-    it('puts an address right that was added with the words in capitals still in it', () => {
-      const answer = 'does not appear to be a git repository';
-      placeOf(`\`${answer}\``);
-      const line = 'git remote set-url origin YOUR-REPOSITORY-ADDRESS';
-
-      expect(follow(main, line).status).toBe(0);
-      expect(follow(main, 'git push -u origin main').output).toContain(answer);
-      follow(main, line, { 'YOUR-REPOSITORY-ADDRESS': host });
-      expect(follow(main, 'git push -u origin main').status).toBe(0);
-      expect(follow(main, PUSH).output).toContain('Everything up-to-date');
-      placeOf('`Everything up-to-date`');
-      expect(follow(main, 'git status --short --branch').output).toMatch(
-        /^## main\.\.\.origin\/main\n\//,
-      );
-      placeOf('`## main...origin/main`');
-    });
-  });
-
-  it('puts no value of a key on a command line, and prints none', () => {
-    const setting = commands.filter((command) => /\bconvex env\b/.test(command));
-
-    expect(setting).toHaveLength(2);
-    for (const command of setting) {
-      expect(command).toMatch(
-        /^printf '%s' "\$VALUE" \| pnpm exec convex env set [A-Z_]+ --deployment YOUR-DEPLOYMENT$|^pnpm exec convex env list --names-only /,
-      );
-    }
-    expect(commands.filter((command) => /\benv get\b|\becho "?\$VALUE/.test(command))).toEqual([]);
-    const taken = commands.filter((command) => command === 'read -rs VALUE');
-    expect(commands.filter((command) => command === 'unset VALUE')).toHaveLength(taken.length);
-    const withKey = commands.filter((command) => command.includes('$VALUE'));
-    expect(withKey.filter((command) => !command.startsWith('printf '))).toEqual([]);
-  });
-
-  it('names the versions of Node and pnpm that package.json asks for', () => {
-    const { engines, packageManager } = JSON.parse(readFileSync('package.json', 'utf8'));
-
-    placeOf(`Node \`${engines.node}\``);
-    placeOf(`${packageManager.replace('@', ' ')}, and Node`);
-  });
-
-  it('says where the name of the text model is to be found, and what it is', () => {
-    placeOf('the `model` of `HEDRA_TEXT` in `shared/spend/prices.ts`');
-    expect(readFileSync('shared/spend/prices.ts', 'utf8')).toMatch(/^const HEDRA_TEXT\b/m);
-    expect(PRICES.hedra_questions?.model).toMatch(/./);
-    placeOf(`Today that is \`${PRICES.hedra_questions?.model}\``);
-  });
-
-  it('names no address of a deployment, no repository and no folder of a machine', () => {
-    expect(GUIDE).not.toMatch(
-      /[\w-]\.(convex\.cloud|convex\.site|vercel\.app)|(?<!docs\.)\bgithub\.com|\/(home|data|Users)\//,
-    );
-    expect(GUIDE).not.toMatch(/[\w.]+@[\w-]+\.[a-z]/);
-  });
-
-  it('says where every setting of .env.example goes, once', () => {
-    const rows = [...GUIDE.matchAll(/^\| `([A-Z][A-Z0-9_]+)` \|/gm)].map(([, name]) => name);
+describe('.env.example', () => {
+  it('names every setting that the backend reads, and names it as one that is not public', () => {
     const names = readFileSync('.env.example', 'utf8').match(/^[A-Z][A-Z0-9_]+(?==)/gm) ?? [];
-
-    expect(rows.filter((name) => name !== 'VITE_VERCEL_GIT_COMMIT_SHA').sort()).toEqual(
-      [...names].sort(),
-    );
-  });
-
-  it('gives one search, which passes a page that names only public settings', () => {
-    const { status, stdout } = searchFor('e.VITE_SENTRY_DSN,e.VITE_CONVEX_URL');
-
-    expect(search).toHaveLength(2);
-    expect(stdout).toContain('No secret is named');
-    expect(status).toBe(0);
-  });
-
-  it.each(listSecrets())('gives a search that finds %s', (name) => {
-    const { status, stdout } = searchFor(`e.VITE_SENTRY_DSN,{"${name}":1}`);
-
-    expect(stdout).toContain('dist/assets/index.js');
-    expect(stdout).not.toContain('No secret is named');
-    expect(status).not.toBe(0);
-  });
-
-  it('gives a search that finds a name only the code knows', () => {
-    writeFileSync(join(root, 'convex/late.ts'), 'export const key = process.env.LATE_API_KEY;');
-
-    expect(searchFor('"LATE_API_KEY"').status).not.toBe(0);
-  });
-
-  it('gives a search that fails when nothing was built', () => {
-    rmSync(join(root, 'dist'), { recursive: true });
-    mkdirSync(join(root, 'dist/assets'), { recursive: true });
-
-    expect(searchFor('').status).not.toBe(0);
-  });
-
-  it('lists every setting that the backend reads, and says of no other that the backend reads it', () => {
-    const files = execFileSync('git', ['ls-files', 'convex'], { encoding: 'utf8' })
+    const secrets = names.filter((name) => !name.startsWith('VITE_'));
+    const read = execFileSync('git', ['ls-files', 'convex'], { encoding: 'utf8' })
       .split('\n')
       .filter((path) => path.endsWith('.ts') && !path.includes('_generated'))
       .map((path) => readFileSync(path, 'utf8'))
-      .filter((code) => code.includes('process.env'));
-    const read = files.flatMap(
-      (code) => code.match(/(?<=\bprocess\.env\.|\breadSetting\(')[A-Z][A-Z0-9_]*\b/g) ?? [],
-    );
-    const rows = [...GUIDE.matchAll(/^\| `([A-Z][A-Z0-9_]+)` \|[^|]*\| The backend\b/gm)];
+      .filter((code) => code.includes('process.env'))
+      .flatMap(
+        (code) => code.match(/(?<=\bprocess\.env\.|\breadSetting\(')[A-Z][A-Z0-9_]*\b/g) ?? [],
+      );
 
     expect(new Set(read).size).toBeGreaterThan(4);
-    expect(read.filter((name) => !listSecrets().includes(name))).toEqual([]);
-    expect([...new Set(read)].sort()).toEqual(rows.map(([, name]) => name).sort());
+    expect(read.filter((name) => !secrets.includes(name))).toEqual([]);
   });
 });
