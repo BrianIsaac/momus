@@ -19,6 +19,14 @@ describe('buildInstructions', () => {
     expect(buildInstructions('final', true)).toContain('the name of the company');
     expect(buildInstructions('final', false)).not.toContain('the name of the company');
   });
+
+  it('speaks of the résumé only when it is sent, and keeps the quote one of the post', () => {
+    const instructions = buildInstructions('final', false, true);
+
+    expect(instructions).toContain('The first message after this one is the résumé');
+    expect(instructions).toContain('copy "because" from the post, never from the résumé');
+    expect(buildInstructions('final', false)).not.toContain('résumé');
+  });
 });
 
 describe('REPLY_SCHEMA', () => {

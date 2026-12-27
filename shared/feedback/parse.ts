@@ -1,6 +1,7 @@
 import { findQuote } from '../nudge/quotes.ts';
 import type { Word } from '../nudge/types.ts';
 import {
+  type Given,
   type GroundedSentence,
   groundGap,
   groundSentence,
@@ -105,20 +106,17 @@ export class UnreadableFeedback extends Error {
 }
 
 /**
- * Reads the reply of the model and keeps what the answer and the notes bear out.
+ * Reads the reply of the model and keeps what the answer, the notes and the résumé bear out.
  *
  * A comment is dropped when its quote is not in one sentence of the answer, when it holds a number, a
  * date, a name or a contact detail of its own, or when it judges the person. In the better answer
  * such a detail becomes a gap instead.
  *
  * @param reply - What the model wrote.
- * @param given - The answer and the notes, as they were sent.
+ * @param given - The answer, the notes and the résumé, as they were sent.
  * @throws {UnreadableFeedback} When the reply has another shape, or nothing of it can be shown.
  */
-export function parseFeedback(
-  reply: string,
-  given: { readonly answer: string; readonly notes: string },
-): Reading {
+export function parseFeedback(reply: string, given: Given): Reading {
   const { comments, betterAnswer } = readReply(reply);
   const sources = readSources(given);
   const sentences = readSentences(given.answer);
@@ -185,7 +183,8 @@ function readReply(reply: string): Reply {
     }),
     betterAnswer: readList(value, 'betterAnswer', (item) => {
       const [text, source] = ['text', 'source'].map((key) => read(item, key));
-      const isKnown = source === 'answer' || source === 'notes' || source === 'gap';
+      const isKnown =
+        source === 'answer' || source === 'notes' || source === 'resume' || source === 'gap';
       return isKnown && typeof text === 'string' ? { text, source } : null;
     }),
   };
@@ -217,7 +216,7 @@ function readList<T>(value: unknown, key: string, readItem: (item: unknown) => T
  * Tells whether a comment can be shown.
  *
  * @param text - What the model wrote.
- * @param sources - The answer and the notes.
+ * @param sources - The answer, the notes and the résumé.
  * @param sentences - The answer in sentences. What the comment puts in quotation marks has to be in one.
  */
 function isComment(text: string, sources: Sources, sentences: readonly Word[][]): boolean {
@@ -348,11 +347,11 @@ function findJudgements(text: string): string[] {
  * Grounds the better answer, sentence by sentence. The same sentence is kept once.
  *
  * @param items - What the model wrote.
- * @param sources - The answer and the notes.
+ * @param sources - The answer, the notes and the résumé.
  */
 function readAnswer(items: Reply['betterAnswer'], sources: Sources): GroundedSentence[] {
   const kept = new Map<string, GroundedSentence>();
-  const said = new Set([sources.answer, sources.notes].flatMap(({ text }) => findJudgements(text)));
+  const said = new Set(Object.values(sources).flatMap(({ text }) => findJudgements(text)));
   for (const { text, source } of items) {
     const line = text.replace(/\s+/g, ' ');
     const sentence =

@@ -4,6 +4,8 @@ import { type FormEvent, type ReactElement, useEffect, useId, useRef, useState }
 import { api } from '../../convex/_generated/api';
 import type { Round, SessionView } from '../../shared/interview/types';
 import { redact } from '../../shared/redact/redact';
+import { redactResume } from '../../shared/resume/redactResume';
+import { ResumeField } from '../resume/ResumeField';
 import { readConsent } from '../session/consent';
 import { sayPlainly, wasCutOff } from '../session/failures';
 import type { SessionHandle } from '../session/useSession';
@@ -41,6 +43,7 @@ const EMPTY = {
   round: 'manager' as Round,
   name: '',
   notes: '',
+  resume: '',
 };
 
 /**
@@ -142,6 +145,7 @@ function Preparation({
   const [round, setRound] = useState(draft.round);
   const [name, setName] = useState(() => readOwnName(secret) || draft.name);
   const [notes, setNotes] = useState(draft.notes);
+  const [resume, setResume] = useState(draft.resume);
   const [work, setWork] = useState('');
   const id = useId();
 
@@ -185,6 +189,7 @@ function Preparation({
         company: redact(company, { ownName: name }),
         post: redact(text, { ownName: name }),
         notes: redact(notes, { ownName: name }),
+        resume: redactResume(resume, { ownName: name }),
       });
     } catch (error) {
       if (!wasCutOff(error) || !(await waitForQuestions())) {
@@ -194,7 +199,7 @@ function Preparation({
   };
 
   const startAgain = (): void => {
-    draft = { source, post, link, company, round, name, notes };
+    draft = { source, post, link, company, round, name, notes, resume };
     onStartAgain();
   };
 
@@ -312,10 +317,11 @@ function Preparation({
             onChange={(event) => setNotes(event.target.value)}
           />
           <p id={`${id}-notes-hint`} className="setup-hint">
-            What you did and how it ended. The questions come from the post alone. The notes are for
-            the better answers.
+            What you did and how it ended. The notes are for the better answers, and the questions
+            do not use them.
           </p>
         </div>
+        <ResumeField value={resume} onChange={setResume} />
       </fieldset>
 
       <div className="actions">
