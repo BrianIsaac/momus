@@ -2,26 +2,26 @@
 
 - **Project:** momus
 - **Event:** Build Break
-- **What it does:** An AI interview coach: a spoken mock interview for a real job post, with coaching while you answer. The screens, the backend and the coaching are joined up into one app, which also plays a sample with a made-up answer. An interview has been run only with stand-ins for the microphone and the outside services.
-- **Live app:** not deployed
-- **Repo:** none
-- **Frontend:** not deployed
-- **Convex deployment:** not deployed
+- **What it does:** momus asks interview questions based on a job post, offers a short hint when you pause and reviews each spoken answer.
+- **Live app:** https://momus.vercel.app
+- **Repo:** https://github.com/BrianIsaac/momus
+- **Frontend:** Vercel
+- **Convex deployment:** https://zealous-mosquito-148.convex.cloud
 - **Components:** none
 - **Partner stack:** convex, firecrawl, assemblyai, sentry, hedra
 - **Convex features:** schema, tables, indexes, queries, mutations, actions, crons, scheduled functions, file storage, realtime queries
 - **Auth:** none
 - **AI models:** assemblyai-stt-3-7-realtime-agent for transcription; glm-5.3-flash on Hedra for text, the only text model the backend will call; elevenlabs-v3 on Hedra for the voice; MediaPipe's face_landmarker in the browser
 - **Started:** 2026-12-23T18:12:31Z
-- **Last updated:** 2026-12-26T03:02:12Z
+- **Last updated:** 2026-12-27T19:52:04Z
 
 ## Partner evidence
 
-- **Convex:** a schema with five indexed tables, two of them for a spending cap on paid calls, such as those the set-up screen asks for, an action that starts a session, mutations that move it on, and a query the page subscribes to that says which step the interview is at (`convex/schema.ts`, `convex/sessions.ts`, `convex/questions.ts`, `convex/answers.ts`, `src/session/useSession.ts`, `src/renderApp.tsx`)
-- **Firecrawl:** reads the page behind a link to a job post, when a person gives a link in place of the text. It needs a key, and has been tested only against a fake (`convex/lib/firecrawl.ts`, `convex/prepare.ts`, `src/screens/Setup.tsx`)
-- **AssemblyAI:** live transcription of a spoken answer. The backend asks for a short-lived token, and the browser sends the sound. It needs a key, and has been tested only against a fake (`convex/transcription.ts`, `src/transcription/assemblyai.ts`, `src/screens/Interview.tsx`)
-- **Sentry:** reports of failures in the page and in the backend's calls to providers, off while no address is set. They have been tested only against a fake (`src/errors/sentry.ts`, `src/main.tsx`, `convex/lib/report.ts`)
-- **Hedra:** off by default: a text client that the backend uses to have questions written from a job post, to find what has been said of an answer so far, and to have the answer reviewed, and that the nudge harness uses when it is run with `--live` and a key; and a voice that reads the questions aloud when one is set. Neither has ever been run against Hedra itself, and the backend refuses the calls while no daily spending cap is set (`shared/hedra/chat.ts`, `convex/lib/hedraText.ts`, `convex/lib/hedraSpeech.ts`, `convex/prepare.ts`, `convex/nudges.ts`, `convex/feedback.ts`, `convex/voice.ts`, `harness/hedraJudge.ts`, `harness/run.ts`)
+- **Convex:** runs live interview sessions, keeps the page in sync and enforces a daily spending limit set in production (`convex/sessions.ts`, `src/session/useSession.ts`, `convex/spend.ts`)
+- **Firecrawl:** reads a job post from a link. The production key is set, but reading a link is untested on the live site (`src/screens/Setup.tsx`, `convex/prepare.ts`, `convex/lib/firecrawl.ts`)
+- **AssemblyAI:** transcribed spoken answers live as the browser streamed microphone audio using a short-lived token from the backend (`convex/transcription.ts`, `src/transcription/assemblyai.ts`, `src/screens/Interview.tsx`)
+- **Sentry:** can report page errors and failed provider calls. Neither the live page nor the production backend has a reporting address, so neither sends reports (`src/errors/sentry.ts`, `convex/lib/report.ts`)
+- **Hedra:** wrote questions from a pasted job post, read them aloud, checked what the speaker had covered and wrote the review in live interviews (`convex/prepare.ts`, `convex/voice.ts`, `convex/nudges.ts`, `convex/feedback.ts`)
 
 ## Log
 
@@ -183,3 +183,17 @@ The nudge engine waits 900 ms before asking the judge and checks which parts mat
 A pause must qualify within two seconds. While the speaker stays silent, the reply has until 3.4 seconds
 after the last word. In three passes with the live text model, all six expected nudges came within
 two seconds each time (`shared/nudge/engine.ts`, `harness/run.ts`).
+
+### 2026-12-27 - 7b31532
+The sample asks for its scripted reply 600 ms into a pause so it can be ready when the pause
+reaches 1.2 seconds (`src/sample/playWords.ts`, `src/nudges/useNudges.ts`,
+`shared/nudge/scriptedJudge.ts`, `shared/nudge/engine.ts`, `shared/nudge/rules.ts`).
+In a live interview the Convex action checks all parts of the saved question by default.
+The page sends a list only when the judge needs to check fewer parts
+(`src/nudges/backendJudge.ts`, `convex/nudges.ts`).
+
+The site went live at 15:50 UTC on 27 December. The latest deployment runs this commit.
+In a live interview with a microphone and camera, momus showed "You have not said the result yet."
+during a pause. The review showed the share of the answer spent facing the camera, measured on
+the device (`src/screens/Interview.tsx`, `shared/nudge/rules.ts`, `src/screens/Review.tsx`,
+`src/session/OnDevice.tsx`).

@@ -20,6 +20,10 @@ it('begins with the one sentence', () => {
   ]);
 });
 
+it('links to the demo video in its own paragraph', () => {
+  expect(README.split('\n\n')).toContain('Demo video: https://youtu.be/9UzulJMLA4M');
+});
+
 it('says of the camera what the landing page says, and that it is counted on the device', () => {
   expect(flatten(README)).toContain(
     'If you turn your camera on and first look into it for three seconds, momus also counts, on ' +

@@ -16,6 +16,8 @@ other things wrong.
 
 Started on 24 December 2026 for [Build Break](https://buildbreak.sh).
 
+Demo video: https://youtu.be/9UzulJMLA4M
+
 ## Try it without a key
 
 You need Node 22.22.2 or later in the 22 line, 24.15 or later in the 24 line, or 26, and pnpm 9.
