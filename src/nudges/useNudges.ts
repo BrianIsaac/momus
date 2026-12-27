@@ -41,6 +41,8 @@ export type HeardAnswer = Pick<Transcript, 'phase' | 'words' | 'readTiming'> &
 
 /** A judge for one answer, which may have to be made ready before it can be asked. */
 export interface AnswerJudge extends Judge {
+  /** A scripted reply can be timed to reach the page just as the pause becomes a stall. */
+  readonly playbackDelayMs?: number;
   /** Whether it can be asked now. It is false for good once it has been refused or ended. */
   readonly isReady: boolean;
   /** Why it was refused, in a sentence for whoever runs momus. The person is not told. */
@@ -194,7 +196,11 @@ class AnswerRun {
     const { question, isOn } = options;
     this.#options = options;
     this.#isOn = isOn;
-    this.#engine = new NudgeEngine({ question: question.text, asks: question.asks });
+    this.#engine = new NudgeEngine({
+      question: question.text,
+      asks: question.asks,
+      playbackDelayMs: options.judge.playbackDelayMs,
+    });
     this.#timer = setInterval(() => this.#step(), STEP_MS);
   }
 

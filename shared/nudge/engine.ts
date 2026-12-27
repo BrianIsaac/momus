@@ -68,6 +68,7 @@ type Places = Readonly<Record<Part, Span | null>>;
  */
 export class NudgeEngine {
   readonly #question: string;
+  readonly #askAfterMs: number;
   readonly #asks: readonly Part[];
   readonly #counts: Counts = {
     calls: 0,
@@ -94,9 +95,16 @@ export class NudgeEngine {
   #enabled = true;
 
   /**
-   * @param about - The question being answered and the parts it asks for.
+   * @param about - The question, its parts and any known delay for scripted playback.
+   *   The harness always measures the live schedule, even with stand-in replies.
    */
-  constructor(about: { question: string; asks: readonly Part[] }) {
+  constructor(about: {
+    question: string;
+    asks: readonly Part[];
+    playbackDelayMs?: number | undefined;
+  }) {
+    const delay = about.playbackDelayMs ?? 0;
+    this.#askAfterMs = Math.min(RULES.askAfterMs, Math.max(0, RULES.stallMs - delay));
     this.#question = about.question;
     this.#asks = about.asks;
   }
@@ -278,7 +286,7 @@ export class NudgeEngine {
       !this.#enabled ||
       now >= this.#endedAt ||
       this.#counts.calls >= RULES.mostCalls ||
-      now - pause.silentFrom < RULES.askAfterMs
+      now - pause.silentFrom < this.#askAfterMs
     ) {
       return null;
     }

@@ -62,7 +62,10 @@ export function useBackendJudge(options: {
       asks,
       readRedacted: () => readRedacted(ownName),
       open: () => open(about),
-      ask: (heard, parts) => ask({ ...about, heard, parts: [...parts] }),
+      ask: (heard, parts) =>
+        parts.length === asks.length
+          ? ask({ ...about, heard })
+          : ask({ ...about, heard, parts: [...parts] }),
       close: () => close(about),
     });
   }, [open, ask, close]);
