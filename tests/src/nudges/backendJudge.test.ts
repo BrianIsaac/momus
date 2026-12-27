@@ -29,9 +29,9 @@ function makeJudge(changes: Partial<Pick<BackendJudgeOptions, 'asks' | 'open' | 
     close: vi.fn(async () => null),
   };
   const judge = backendJudge(options);
-  const ask = () =>
+  const ask = (parts: readonly Part[] = asks) =>
     judge.judge(
-      { question: 'A question', asks: options.asks, heard: HEARD },
+      { question: 'A question', asks: parts, heard: HEARD },
       new AbortController().signal,
     );
   return { ...options, judge, askIt: ask };
@@ -62,10 +62,10 @@ describe('backendJudge', () => {
     judge.begin();
     await settle();
 
-    await expect(askIt()).resolves.toEqual(NOTHING);
+    await expect(askIt(['ownPart'])).resolves.toEqual(NOTHING);
 
     expect(ask.mock.calls).toEqual([
-      ['My manager [name] and I rewrote the parser, and then it held.'],
+      ['My manager [name] and I rewrote the parser, and then it held.', ['ownPart']],
     ]);
   });
 

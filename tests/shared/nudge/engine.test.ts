@@ -129,6 +129,19 @@ function breathe(driver: Driver, every: number, breaths: number, rest = 3_000): 
 }
 
 describe('a stall with a part missing', () => {
+  it('leaves the result for a pause that can earn it and keeps the earlier action', () => {
+    const engine = new NudgeEngine({ question: 'What happened?', asks: ALL_PARTS });
+    const first = speak(0, 27_000);
+    engine.hear(first);
+    expect(engine.tick(27_900)).toMatchObject([{ type: 'ask', input: { asks: ['ownPart'] } }]);
+    engine.reply(1, { said: { ...NOTHING_SAID, ownPart: 'word3' } }, 28_100);
+    engine.hear([...first, ...speak(28_100, 55_000, 40, 'next')]);
+
+    expect(engine.tick(55_900)).toMatchObject([
+      { type: 'ask', input: { asks: ['specifics', 'result'] } },
+    ]);
+  });
+
   it('skips a short breath and gives the result judge time at the stop', () => {
     const driver = new Driver({ ...NOTHING_SAID, ownPart: 'word3', specifics: 'word4' }, 2_231);
     const first = speak(0, 27_000, 50);

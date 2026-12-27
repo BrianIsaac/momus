@@ -233,6 +233,20 @@ describe('nudges.judge', () => {
     await expect(judge()).resolves.toEqual(SAID);
   });
 
+  it('only asks for parts due at this pause that belong to the saved question', async () => {
+    const { backend, secret, open } = await openAnswer(['specifics', 'result']);
+    await open();
+    const reply = await backend.action(api.nudges.judge, {
+      secret,
+      question: 0,
+      heard: HEARD,
+      parts: ['ownPart', 'specifics', 'specifics'],
+    });
+
+    expect(sentToHedra()[0].response_format.json_schema.schema).toEqual(replySchema(['specifics']));
+    expect(reply).toEqual({ ...SAID, ownPart: null });
+  });
+
   it('asks as the harness does: the same words, the shape, 600 tokens and the least reasoning', async () => {
     const { open, judge } = await openAnswer(['specifics', 'result']);
     await open();
