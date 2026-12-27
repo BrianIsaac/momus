@@ -98,9 +98,9 @@ export function Landing({
           use them to improve its products and train its AI on them. We cannot switch this off.
         </p>
         <p>
-          The text of what you say, and of what you type or paste other than your name and a link, a
-          job post or notes included, goes to an AI model hosted by Hedra. Hedra may train on what
-          it is sent.
+          The text of what you say, and of what you type, paste or choose from a file other than
+          your name and a link, a job post, notes or your résumé included, goes to an AI model
+          hosted by Hedra. Hedra may train on what it is sent.
         </p>
         <p>
           Before that, momus removes names and contact details where it can find them. It does not

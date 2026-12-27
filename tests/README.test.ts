@@ -75,7 +75,8 @@ it('says of invented facts what the landing page says, and no more', () => {
 it('says in the words of the consent screen what goes to the model, and who serves the page', () => {
   const consent = flatten(readFileSync('src/screens/Consent.tsx', 'utf8'));
   const typed =
-    'what you type or paste other than your name and a link, a job post or notes included,';
+    'what you type, paste or choose from a file other than your name and a link, a job post, notes ' +
+    'or your résumé included,';
 
   expect(consent).toContain(typed);
   expect(README).toMatch(

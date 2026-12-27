@@ -42,7 +42,7 @@ An interview needs a Convex deployment and keys for the services below.
 | What | Where | Why |
 |---|---|---|
 | Your voice, with any names you say | AssemblyAI | To turn it into text |
-| What you say, and what you type or paste other than your name and a link, a job post or notes included, without the names and contact details momus finds | An AI model hosted by Hedra | To write the questions, find what is missing, and comment |
+| What you say, and what you type, paste or choose from a file other than your name and a link, a job post, notes or your résumé included, without the names and contact details momus finds | An AI model hosted by Hedra | To write the questions, find what is missing, and comment |
 | The text of your résumé, if you give one, treated as the notes are: without the names and contact details momus finds | The same AI model | To write the questions and the better answers |
 | The file of your résumé | Nowhere. It is read in the browser, and its text is put in a box where you can cut it | |
 | The questions | A voice hosted by Hedra, when one is set | To read them aloud |
