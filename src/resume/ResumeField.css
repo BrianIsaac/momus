@@ -1,0 +1,21 @@
+.resume-file {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  margin-top: 0.75rem;
+}
+
+.resume-file p {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+
+.resume-fault {
+  margin: 0.25rem 0 0;
+  font-weight: 600;
+}
+
+.resume-fault:empty {
+  display: none;
+}

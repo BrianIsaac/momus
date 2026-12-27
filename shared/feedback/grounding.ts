@@ -1,7 +1,7 @@
 import { redact } from '../redact/redact.ts';
 
 /** Where a sentence of the better answer can come from. */
-export type SourceName = 'answer' | 'notes';
+export type SourceName = 'answer' | 'notes' | 'resume';
 
 /** A sentence of the better answer, as it is shown. A `gap` holds nothing but what is missing. */
 export interface GroundedSentence {
@@ -24,8 +24,18 @@ export interface Source {
   readonly tokens: readonly Token[];
 }
 
-/** The answer and the notes, each read once. */
+/** The answer, the notes and the résumé, each read once. One that was not given is empty. */
 export type Sources = Readonly<Record<SourceName, Source>>;
+
+/** The texts the sources are read from. */
+export interface Given {
+  readonly answer: string;
+  readonly notes: string;
+  readonly resume?: string;
+}
+
+/** Every source, in the order in which another is looked for when the named one does not hold a fact. */
+const SOURCE_NAMES: readonly SourceName[] = ['answer', 'notes', 'resume'];
 
 /** What stands for a gap whose own words cannot be shown. */
 export const PLAIN_GAP = '[what is missing here?]';
@@ -448,17 +458,17 @@ const OPENING =
 const CLOSE = /^[\s\u2010\u2011-]*$/;
 
 /**
- * Reads the answer and the notes, to look things up in them.
+ * Reads the answer, the notes and the résumé, to look things up in them.
  *
- * @param given - Both, with names and contact details removed.
+ * @param given - All that there is of them, with names and contact details removed.
  */
-export function readSources({ answer, notes }: Readonly<Record<SourceName, string>>): Sources {
+export function readSources({ answer, notes, resume = '' }: Given): Sources {
   const read = (written: string): Source => {
     const text = tidy(written);
     const tokens = tokenise(text);
     return { text, tokens, facts: readFacts(text, tokens) };
   };
-  return { answer: read(answer), notes: read(notes) };
+  return { answer: read(answer), notes: read(notes), resume: read(resume) };
 }
 
 /**
@@ -496,12 +506,12 @@ export function findInventions(text: string, sources: readonly Source[]): Invent
  * Makes a sentence of the better answer safe to show: what it names that its source does not hold
  * becomes a gap.
  *
- * The sentence keeps the source it names, unless only the other one holds every number, date and name
- * in it. Then it names that one.
+ * The sentence keeps the source it names, unless only another one holds every number, date and name in
+ * it. Then it names that one.
  *
  * @param written - What the model wrote.
  * @param named - The source the model gave for it.
- * @param sources - The answer and the notes.
+ * @param sources - The answer, the notes and the résumé.
  * @returns The sentence, or null when nothing of it can be shown.
  */
 export function groundSentence(
@@ -513,24 +523,28 @@ export function groundSentence(
     return null;
   }
   const text = groundBrackets(tidy(written), sources);
-  const other = named === 'answer' ? 'notes' : 'answer';
   const inventions = findInventions(text, [sources[named]]);
-  const isOther = inventions.length > 0 && findInventions(text, [sources[other]]).length === 0;
-  const shown = joinGaps(redactAgain(fill(text, isOther ? [] : inventions), sources));
+  const other =
+    inventions.length > 0
+      ? SOURCE_NAMES.find(
+          (name) => name !== named && findInventions(text, [sources[name]]).length === 0,
+        )
+      : undefined;
+  const shown = joinGaps(redactAgain(fill(text, other ? [] : inventions), sources));
   if (!/[\p{L}\p{N}]/u.test(shown)) {
     return null;
   }
   const isGap = !/[\p{L}\p{N}]/u.test(
     shown.replace(BRACKETS, (found) => (MARK.test(found) ? 'x' : '')),
   );
-  return { text: shown, source: isGap ? 'gap' : isOther ? other : named };
+  return { text: shown, source: isGap ? 'gap' : (other ?? named) };
 }
 
 /**
  * Makes a sentence that only asks for something safe to show. Nothing but the question is kept.
  *
  * @param written - What the model wrote, with the question in brackets or as all of it.
- * @param sources - The answer and the notes.
+ * @param sources - The answer, the notes and the résumé.
  * @returns The gap, or null when nothing is asked.
  */
 export function groundGap(written: string, sources: Sources): GroundedSentence | null {
@@ -545,14 +559,14 @@ export function groundGap(written: string, sources: Sources): GroundedSentence |
  * for brackets.
  *
  * @param written - What the model wrote.
- * @param sources - The answer and the notes.
+ * @param sources - The answer, the notes and the résumé.
  */
 export function isGrounded(written: string, sources: Sources): boolean {
   const text = tidy(written);
   return (
     (text.match(BRACKETS) ?? []).every((found) => MARK.test(found)) &&
     !/[[\]]/.test(text.replace(BRACKETS, '')) &&
-    findInventions(text, [sources.answer, sources.notes]).length === 0 &&
+    findInventions(text, Object.values(sources)).length === 0 &&
     redact(text) === text
   );
 }
@@ -583,7 +597,7 @@ export function tidy(text: string): string {
  * other half is taken out.
  *
  * @param text - What the model wrote.
- * @param sources - The answer and the notes.
+ * @param sources - The answer, the notes and the résumé.
  */
 function groundBrackets(text: string, sources: Sources): string {
   let shown = '';
@@ -600,14 +614,14 @@ function groundBrackets(text: string, sources: Sources): string {
  * Keeps the question of a gap, or puts the plain one in its place.
  *
  * @param written - What stood in the brackets.
- * @param sources - The answer and the notes.
+ * @param sources - The answer, the notes and the résumé.
  */
 function groundQuestion(written: string, sources: Sources): string {
   const question = written.replace(/\s+/g, ' ').trim();
   const isSafe =
     question.length <= MAX_GAP_LENGTH &&
     ASKS.test(question) &&
-    findInventions(question, [sources.answer, sources.notes]).length === 0 &&
+    findInventions(question, Object.values(sources)).length === 0 &&
     redact(question) === question;
   return isSafe ? `[${question}]` : PLAIN_GAP;
 }
@@ -634,7 +648,7 @@ function fill(text: string, inventions: readonly Invention[]): string {
  * up, and it is a gap.
  *
  * @param text - The sentence, with its gaps.
- * @param sources - The answer and the notes.
+ * @param sources - The answer, the notes and the résumé.
  */
 function redactAgain(text: string, sources: Sources): string {
   const redacted = redact(text);

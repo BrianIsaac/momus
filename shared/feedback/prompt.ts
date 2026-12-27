@@ -24,8 +24,13 @@ const PARTS: Readonly<Record<AskedPart, string>> = {
  * Describes the only reply that is accepted.
  *
  * @param hasNotes - Whether there are notes a sentence can come from.
+ * @param hasResume - Whether there is a résumé a sentence can come from.
  */
-export function buildSchema(hasNotes: boolean): Readonly<Record<string, unknown>> {
+export function buildSchema(
+  hasNotes: boolean,
+  hasResume = false,
+): Readonly<Record<string, unknown>> {
+  const sources = ['answer', ...(hasNotes ? ['notes'] : []), ...(hasResume ? ['resume'] : [])];
   return {
     type: 'object',
     properties: {
@@ -36,7 +41,7 @@ export function buildSchema(hasNotes: boolean): Readonly<Record<string, unknown>
       }),
       betterAnswer: listOf({
         text: { type: 'string' },
-        source: { type: 'string', enum: hasNotes ? ['answer', 'notes', 'gap'] : ['answer', 'gap'] },
+        source: { type: 'string', enum: [...sources, 'gap'] },
       }),
     },
     required: ['comments', 'betterAnswer'],
@@ -63,19 +68,30 @@ function listOf(properties: Readonly<Record<string, unknown>>): Readonly<Record<
 
 /**
  * Writes the instructions for the model. They hold nothing a person said or typed: the question, the
- * answer and the notes follow as messages of their own.
+ * answer, the notes and the résumé follow as messages of their own.
  *
  * Nothing here is relied on. `parseFeedback` checks what comes back.
  *
  * @param asks - What the question asks for.
  * @param hasNotes - Whether a message with the notes of the person follows the answer.
+ * @param hasResume - Whether a message with their résumé comes last.
  */
-export function buildInstructions(asks: readonly AskedPart[], hasNotes: boolean): string {
+export function buildInstructions(
+  asks: readonly AskedPart[],
+  hasNotes: boolean,
+  hasResume = false,
+): string {
+  const others = [...(hasNotes ? ['the notes'] : []), ...(hasResume ? ['the résumé'] : [])];
   const wanted = asks.map((part) => PARTS[part]);
   return [
     'You help somebody practise for a job interview. The first message after this one is the question',
     `they were asked, and the second is their answer, written down as they spoke.${hasNotes ? ' The third is notes' : ''}`,
     ...(hasNotes ? ['they made about their own work.'] : []),
+    ...(hasResume
+      ? [
+          'The last is their résumé. Take from it only facts about the same piece of work as the answer.',
+        ]
+      : []),
     ...(wanted.length > 0 ? [`A good answer to this question says ${wanted.join(', and ')}.`] : []),
     '',
     'Reply with JSON that holds:',
@@ -88,10 +104,10 @@ export function buildInstructions(asks: readonly AskedPart[], hasNotes: boolean)
     '- "betterAnswer": the same answer told better, as the person would say it aloud, in their own',
     '  words, as "I". At most 200 words. A list of sentences in the order they are said. Each has:',
     '  - "text": one sentence.',
-    `  - "source": "answer" when what it says is in the answer${hasNotes ? ', "notes" when it is in the notes' : ''}, and "gap"`,
+    `  - "source": "answer" when what it says is in the answer${hasNotes ? ', "notes" when it is in the notes' : ''}${hasResume ? ', "resume" when it is in the résumé' : ''}, and "gap"`,
     '    when it only asks for something that is missing.',
     '',
-    `Use only what is in the answer${hasNotes ? ' or the notes, and take each sentence from one of the two' : ''}. Never add a fact, a`,
+    `Use only what is in the answer${others.length > 0 ? ` or ${others.join(' or ')}, and take each sentence from one of the ${others.length > 1 ? 'three' : 'two'}` : ''}. Never add a fact, a`,
     'number, a date, a name or a result. Write every number, date and name as the person did, with',
     'the same word after a number, and do not round, convert or add up. Where something a good answer',
     'needs is missing, ask for it in square brackets, as in "It took [how long did it take?]", or as a',

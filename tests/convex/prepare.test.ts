@@ -4,10 +4,12 @@ import { api, internal } from '../../convex/_generated/api';
 import { MAX_COMPANY_LENGTH, MAX_NOTES_LENGTH } from '../../convex/prepare';
 import schema from '../../convex/schema';
 import { MAX_POST_LENGTH } from '../../shared/questions/prompt';
+import { MAX_RESUME_LENGTH } from '../../shared/resume/length';
 import type { Price, Service } from '../../shared/spend/prices';
 import { ORDINARY_LINES, PLANTED_LINES } from '../fixtures/jobPosts/lines';
 import { hedraBody, jobPost, namesOf, replyText } from '../fixtures/jobPosts/load';
 import { leftOf } from '../fixtures/jobPosts/offSubject';
+import { RESUME, TAKEN, USED } from '../fixtures/resumes/resume';
 import { modules } from './modules';
 
 /** Made-up prices, so that these tests hold whatever the real ones become. */
@@ -40,10 +42,12 @@ async function startSession() {
       company = FIXTURE.company,
       post = FIXTURE.post,
       notes = '',
+      resume,
     }: {
       company?: string;
       post?: string;
       notes?: string;
+      resume?: string;
     } = {}) =>
       backend.action(api.prepare.writeQuestions, {
         secret,
@@ -51,6 +55,7 @@ async function startSession() {
         round: FIXTURE.round,
         post,
         notes,
+        ...(resume !== undefined && { resume }),
       }),
     readSession: () => backend.run((ctx) => ctx.db.query('sessions').unique()),
     readQuestions: () => backend.query(api.questions.list, { secret }),
@@ -155,6 +160,56 @@ describe('prepare.writeQuestions', () => {
       FIXTURE.post.replace('jobs@example.com', '[contact]').replace('Priya Raman', '[name]'),
     );
     expect(messages.join('\n')).not.toContain('choir');
+  });
+
+  it('sends the résumé as a message before the others, and keeps it, both without its contacts', async () => {
+    const { write, readSession } = await startSession();
+
+    await write({ company: 'Fernhollow', resume: RESUME });
+
+    const [messages = []] = sentToHedra();
+    expect(messages).toHaveLength(4);
+    const [instructions, sent, company, post] = messages;
+    expect(instructions).toContain('the résumé of the person who practises');
+    expect(company).toBe('Fernhollow');
+    expect(post).toContain('Data Engineer');
+    expect(TAKEN.filter((detail) => messages.join('\n').includes(detail))).toEqual([]);
+    expect(USED.filter((fact) => !sent?.includes(fact))).toEqual([]);
+    expect((await readSession())?.resume).toBe(sent);
+  });
+
+  it('asks as it did before when there is no résumé, and keeps none', async () => {
+    const { write, readSession } = await startSession();
+
+    await write({ resume: ' \n ' });
+
+    expect(sentToHedra()[0]).toHaveLength(3);
+    expect(sentToHedra()[0]?.[0]).not.toContain('résumé');
+    expect(await readSession()).not.toHaveProperty('resume');
+  });
+
+  it('sets aside a token for every byte of the résumé, and makes no call when the cap has no room', async () => {
+    const resume = 'Ran the depot été. '.repeat(700).trim();
+    const readHeld = async (given: { resume?: string }) => {
+      const { backend, write } = await startSession();
+      await write(given);
+      const holds = await backend.run((ctx) => ctx.db.query('spendHolds').collect());
+      return holds[0]?.heldMicros ?? 0;
+    };
+    // The made-up price is a millionth for a token.
+    const size = new TextEncoder().encode(resume).length;
+    expect(size).toBeGreaterThan(resume.length);
+    const without = await readHeld({});
+    expect((await readHeld({ resume })) - without).toBeGreaterThanOrEqual(size);
+
+    vi.stubEnv('DAILY_SPEND_CAP_CENTS', '1');
+    expect(without).toBeLessThan(10_000);
+    send.mockClear();
+    const { write } = await startSession();
+    await expect(write({ resume })).rejects.toThrow('momus has reached what it may spend today.');
+    expect(send).not.toHaveBeenCalled();
+    await write();
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it('sends no link that was pasted into the post or the company', async () => {
@@ -393,6 +448,11 @@ describe('prepare.writeQuestions', () => {
     ['a link in place of the post', { post: `${LINK}?${'a=1&'.repeat(30)}` }, 'That is too short'],
     ['a post that is too long', { post: 'a'.repeat(MAX_POST_LENGTH + 1) }, 'That job post is too'],
     ['notes that are too long', { notes: 'a'.repeat(MAX_NOTES_LENGTH + 1) }, 'Those notes are too'],
+    [
+      'a résumé that is too long',
+      { resume: 'a'.repeat(MAX_RESUME_LENGTH + 1) },
+      'That résumé is too long. It has 15,001 characters, and momus can use 15,000',
+    ],
     ['a long company', { company: 'a'.repeat(MAX_COMPANY_LENGTH + 1) }, 'That name of a company'],
   ])('makes no call for %s', async (_, given, sentence) => {
     const { write } = await startSession();

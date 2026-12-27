@@ -70,6 +70,7 @@ const FIELDS: Record<string, Record<string, Fact>> = {
     round: ['recruiter', 'manager', 'technical', 'final'],
     jobPost: 'givenWords',
     facts: 'givenWords',
+    resume: 'givenWords',
     sample: 'switch',
     expiresAt: 'moment',
   },
@@ -100,7 +101,7 @@ const FIELDS: Record<string, Record<string, Fact>> = {
     'feedback.comments[].quote': 'givenWords',
     'feedback.betterAnswer': 'group',
     'feedback.betterAnswer[].text': 'appWords',
-    'feedback.betterAnswer[].source': ['answer', 'notes', 'gap'],
+    'feedback.betterAnswer[].source': ['answer', 'notes', 'resume', 'gap'],
     judgeCallsLeft: 'count',
   },
   spendDays: {

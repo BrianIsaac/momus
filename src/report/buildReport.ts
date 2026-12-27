@@ -26,6 +26,7 @@ const LABELS: Readonly<Record<Comment['about'], string>> = {
 const SOURCES: Readonly<Record<GroundedSentence['source'], string>> = {
   answer: ' (from your answer)',
   notes: ' (from your notes)',
+  resume: ' (from your résumé)',
   gap: ' (missing, for you to add)',
 };
 const LINE = '-'.repeat(40);
