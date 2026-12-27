@@ -2,6 +2,8 @@
 
 Practise the interview out loud. momus tells you what is missing as you talk, and can tell you about your body language.
 
+![The momus home page with an example answer about a project deadline and the buttons "Watch the sample" and "Start with my job post".](readme/home.png)
+
 momus is a spoken mock interview for a real job post. It writes the questions from the post, and
 from your résumé if you give one. While you answer, it can show one short line when something is
 missing, such as "You have not said the result yet." After each answer it says what worked and
@@ -26,6 +28,10 @@ pnpm dev
 Open the address it prints and press "Watch the sample". A made-up answer plays word by word, and the
 nudge comes from the same engine that a real interview uses. The sample needs no backend, no key, no
 microphone and, once the page has loaded, no network.
+
+![At second 48 of the sample answer, momus says "You have not said the result yet."](readme/nudge.png)
+
+![The sample review shows the answer, the notes and four comments quoting what worked and what was missing.](readme/review.png)
 
 ## Run an interview
 
