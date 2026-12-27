@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../convex/_generated/api';
 import type { LiveState, SessionStage, SessionView } from '../../shared/interview/types';
 import { readConsent } from './consent';
-import { sayPlainly } from './failures';
+import { sayPlainly, wasCutOff } from './failures';
 
 const SECRET_KEY = 'momus.secret';
 const FINISHED_KEY = 'momus.finished';
+const SECRET_BYTES = 32;
 const NO_SERVICE = 'momus cannot use one of its services at the moment. Try again later.';
 
 /** What the page knows about the session of this tab. */
@@ -35,6 +36,9 @@ export interface SessionHandle {
   /**
    * Starts a session and keeps its secret in this tab, unless the person has left meanwhile. It
    * fails, and asks the backend for nothing, without a yes to the microphone at that moment.
+   *
+   * A request whose connection went is made again once there is one, unless the person has left. It
+   * may have arrived, so it carries the same secret, by which the backend knows it.
    */
   start(): Promise<void>;
   /** Asks the backend to take the interview to another state. */
@@ -96,6 +100,21 @@ export function useSession(): SessionHandle {
     }
   };
 
+  const askForSession = async (newSecret: string): Promise<string> => {
+    const { microphone } = readConsent();
+    if (!microphone) {
+      throw new Error('A session needs a yes to the microphone.');
+    }
+    try {
+      return await startSession({ microphone, secret: newSecret });
+    } catch (error) {
+      if (wasCutOff(error) && isHere.current) {
+        return await askForSession(newSecret);
+      }
+      throw error;
+    }
+  };
+
   return {
     status: readStatus(secret, view, wasFinished || isFinished),
     busy,
@@ -103,11 +122,7 @@ export function useSession(): SessionHandle {
     attempt,
     start: () =>
       attempt(async () => {
-        const { microphone } = readConsent();
-        if (!microphone) {
-          throw new Error('A session needs a yes to the microphone.');
-        }
-        const made = await startSession({ microphone });
+        const made = await askForSession(makeSecret());
         if (isHere.current) {
           writeStored(SECRET_KEY, made);
           setSecret(made);
@@ -127,6 +142,16 @@ export function useSession(): SessionHandle {
       setFailed(null);
     },
   };
+}
+
+/**
+ * Makes the secret of a new session.
+ *
+ * @returns 256 random bits, written as 64 hexadecimal digits, which is the form the backend takes.
+ */
+function makeSecret(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(SECRET_BYTES));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 /**

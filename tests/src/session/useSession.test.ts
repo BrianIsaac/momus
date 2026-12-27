@@ -9,6 +9,10 @@ import { hasStoredSession, useSession } from '../../../src/session/useSession';
 vi.mock('convex/react', () => ({ useAction: vi.fn(), useMutation: vi.fn(), useQuery: vi.fn() }));
 
 const SECRET = 'the secret';
+/** A secret as the page makes one. */
+const ANY_SECRET = expect.stringMatching(/^[0-9a-f]{64}$/);
+/** What the client of Convex says of an action whose connection has gone. */
+const CUT_OFF = '[CONVEX A(sessions:start)] Connection lost while action was in flight';
 const start = vi.fn<(args: unknown) => Promise<string>>();
 const move = vi.fn<(args: unknown) => Promise<null>>();
 
@@ -65,13 +69,13 @@ describe('useSession', () => {
     expect(hasStoredSession()).toBe(true);
   });
 
-  it('states the yes to the microphone, and nothing else, when it starts a session', async () => {
+  it('states the yes to the microphone, and nothing else but a secret, when it starts a session', async () => {
     agreeTo({ microphone: true, camera: true });
     const { result } = renderHook(useSession);
 
     await act(() => result.current.start());
 
-    expect(start).toHaveBeenCalledExactlyOnceWith({ microphone: true });
+    expect(start).toHaveBeenCalledExactlyOnceWith({ microphone: true, secret: ANY_SECRET });
   });
 
   it('asks the backend for no session when the yes has been taken back since', async () => {
@@ -92,7 +96,7 @@ describe('useSession', () => {
 
     await act(() => result.current.start());
 
-    expect(start).toHaveBeenCalledExactlyOnceWith({ microphone: true });
+    expect(start).toHaveBeenCalledExactlyOnceWith({ microphone: true, secret: ANY_SECRET });
   });
 
   it('opens the session again after a reload', () => {
@@ -185,6 +189,62 @@ describe('useSession', () => {
     expect(hasStoredSession()).toBe(false);
   });
 
+  it('asks again with the same secret each time the connection was lost', async () => {
+    start.mockRejectedValueOnce(new Error(CUT_OFF)).mockRejectedValueOnce(new Error(CUT_OFF));
+    const { result } = renderHook(useSession);
+
+    await act(() => result.current.start());
+
+    expect(start).toHaveBeenCalledTimes(3);
+    expect(start.mock.calls[0]).toEqual([{ microphone: true, secret: ANY_SECRET }]);
+    expect(start.mock.calls[1]).toEqual(start.mock.calls[0]);
+    expect(start.mock.calls[2]).toEqual(start.mock.calls[0]);
+    expect(result.current.failure).toBeNull();
+    expect(result.current.status).toEqual({ name: 'connecting' });
+  });
+
+  it('makes another secret for another press', async () => {
+    start.mockRejectedValueOnce(new ConvexError('Not now.'));
+    const { result } = renderHook(useSession);
+
+    await act(() => result.current.start());
+    await act(() => result.current.start());
+
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(start.mock.calls[1]).not.toEqual(start.mock.calls[0]);
+  });
+
+  it('does not ask again once the person has left, even if they agree anew elsewhere', async () => {
+    let fail: (why: Error) => void = () => {};
+    start.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+    const { result, unmount } = renderHook(useSession);
+    act(() => void result.current.start());
+
+    unmount();
+    agreeTo({ microphone: true, camera: false });
+    await act(async () => fail(new Error(CUT_OFF)));
+
+    expect(start).toHaveBeenCalledOnce();
+    expect(hasStoredSession()).toBe(false);
+  });
+
+  it('does not ask again once the yes has been taken back', async () => {
+    start.mockImplementationOnce(async () => {
+      withdrawConsent();
+      throw new Error(CUT_OFF);
+    });
+    const { result } = renderHook(useSession);
+
+    await act(() => result.current.start());
+
+    expect(start).toHaveBeenCalledOnce();
+    expect(result.current.failure).toBe('Something went wrong. Try again.');
+  });
+
   it("shows the backend's own sentence when it refuses, until the next attempt", async () => {
     start.mockRejectedValueOnce(new ConvexError('Not now.'));
     const { result } = renderHook(useSession);
@@ -205,6 +265,7 @@ describe('useSession', () => {
     await act(() => result.current.start());
 
     expect(result.current.failure).toBe('Something went wrong. Try again.');
+    expect(start).toHaveBeenCalledOnce();
   });
 
   it('keeps the name of a setting from the person', async () => {

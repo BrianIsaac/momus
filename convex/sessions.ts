@@ -4,7 +4,7 @@ import { SESSION_LIFETIME_MS, type SessionView } from '../shared/interview/types
 import { internal } from './_generated/api';
 import { action, internalMutation, type MutationCtx, mutation, query } from './_generated/server';
 import { openAnswer } from './answers';
-import { findSession, hashSecret, makeSecret, requireSession } from './lib/owner';
+import { findSession, hashSecret, isSecret, makeSecret, requireSession } from './lib/owner';
 import { finishedState, interviewState, liveState, round } from './schema';
 import { dayOf, listRecentStarts, writeDay } from './spend';
 
@@ -19,23 +19,39 @@ const MAX_STARTS_PER_HOUR = 20;
  * The caller states that the person has said yes to the microphone. Without that the call is refused
  * before anything is counted or written. The yes is not kept, and it cannot be checked here.
  *
- * @returns The secret that opens the session. It is given once and kept nowhere in the backend.
+ * The page may bring the secret. When the connection goes, it cannot tell whether its request arrived,
+ * and asks again with the same one: a session that is there already is then neither made nor counted
+ * twice.
+ *
+ * @returns The secret that opens the session. It is kept nowhere in the backend.
  */
 export const start = action({
-  args: { microphone: v.literal(true) },
+  args: { microphone: v.literal(true), secret: v.optional(v.string()) },
   returns: v.string(),
-  handler: async (ctx): Promise<string> => {
-    const secret = makeSecret();
+  handler: async (ctx, { secret = makeSecret() }): Promise<string> => {
+    if (!isSecret(secret)) {
+      throw new Error('That is not a secret of a session.');
+    }
     await ctx.runMutation(internal.sessions.create, { secretHash: await hashSecret(secret) });
     return secret;
   },
 });
 
-/** Writes the row of a new session, which can be opened for two hours, unless too many are new. */
+/**
+ * Writes the row of a new session, which can be opened for two hours, unless too many are new. It does
+ * nothing when the secret has a session already.
+ */
 export const create = internalMutation({
   args: { secretHash: v.string() },
   returns: v.null(),
   handler: async (ctx, { secretHash }) => {
+    const made = await ctx.db
+      .query('sessions')
+      .withIndex('by_secret_hash', (q) => q.eq('secretHash', secretHash))
+      .unique();
+    if (made) {
+      return null;
+    }
     await countStart(ctx);
     await ctx.db.insert('sessions', {
       secretHash,

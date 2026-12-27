@@ -16,6 +16,15 @@ export function makeSecret(): string {
 }
 
 /**
+ * Tells whether a text has the form of a secret.
+ *
+ * @param text - What the page sent.
+ */
+export function isSecret(text: string): boolean {
+  return SECRET_SHAPE.test(text);
+}
+
+/**
  * Turns a secret into the only form of it that is kept.
  *
  * @param secret - The secret of a session.
@@ -37,7 +46,7 @@ export async function findSession(
   ctx: Pick<QueryCtx, 'db'>,
   secret: string,
 ): Promise<Doc<'sessions'> | null> {
-  if (!SECRET_SHAPE.test(secret)) {
+  if (!isSecret(secret)) {
     return null;
   }
   const secretHash = await hashSecret(secret);

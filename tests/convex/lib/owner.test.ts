@@ -1,6 +1,12 @@
 import { convexTest } from 'convex-test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { findSession, hashSecret, makeSecret, requireSession } from '../../../convex/lib/owner';
+import {
+  findSession,
+  hashSecret,
+  isSecret,
+  makeSecret,
+  requireSession,
+} from '../../../convex/lib/owner';
 import schema from '../../../convex/schema';
 import { modules } from '../modules';
 
@@ -35,6 +41,21 @@ describe('makeSecret', () => {
 
     expect(new Set(secrets).size).toBe(50);
     expect(secrets.filter((secret) => !/^[0-9a-f]{64}$/.test(secret))).toEqual([]);
+  });
+});
+
+describe('isSecret', () => {
+  it('takes what the backend makes, and nothing of another form', () => {
+    expect(isSecret(makeSecret())).toBe(true);
+    for (const text of [
+      '',
+      '0'.repeat(63),
+      '0'.repeat(65),
+      'A'.repeat(64),
+      `${'0'.repeat(64)}\n`,
+    ]) {
+      expect(isSecret(text)).toBe(false);
+    }
   });
 });
 
