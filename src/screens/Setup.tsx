@@ -1,6 +1,14 @@
 import { useAction, useMutation, useQuery } from 'convex/react';
 import { ConvexError } from 'convex/values';
-import { type FormEvent, type ReactElement, useEffect, useId, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import { api } from '../../convex/_generated/api';
 import type { Round, SessionView } from '../../shared/interview/types';
 import { redact } from '../../shared/redact/redact';
@@ -101,17 +109,17 @@ export function Setup({
       session.forget();
     });
 
-  return (
-    <main className="page setup">
-      <h1 ref={heading} tabIndex={-1}>
-        Set-up
-      </h1>
-      {isReady ? (
-        <Questions secret={secret} session={session} />
-      ) : (
-        <Preparation secret={secret} session={session} onStartAgain={startAgain} />
-      )}
+  const title = (
+    <h1 ref={heading} tabIndex={-1}>
+      Set-up
+    </h1>
+  );
+  return isReady ? (
+    <main className="page sides setup">
+      <Questions secret={secret} session={session} title={title} />
     </main>
+  ) : (
+    <Preparation secret={secret} session={session} title={title} onStartAgain={startAgain} />
   );
 }
 
@@ -121,15 +129,18 @@ export function Setup({
  *
  * @param props.secret - The secret of the session.
  * @param props.session - What can be done with the session.
+ * @param props.title - The heading of the screen.
  * @param props.onStartAgain - Ends this session, which leads to the consent screen.
  */
 function Preparation({
   secret,
   session,
+  title,
   onStartAgain,
 }: {
   secret: string;
   session: SessionHandle;
+  title: ReactNode;
   onStartAgain: () => void;
 }): ReactElement {
   const readLink = useAction(api.prepare.readLink);
@@ -147,16 +158,21 @@ function Preparation({
 
   if (!readConsent().microphone) {
     return (
-      <>
-        <p className="lead">
-          This page was reloaded, so momus asks you again before it sends anything.
-        </p>
-        <div className="actions">
-          <button type="button" disabled={session.busy} onClick={onStartAgain}>
-            Start again
-          </button>
+      <main className="page sides plain">
+        <div className="wall">
+          {title}
+          <p className="lead">
+            This page was reloaded, so momus asks you again before it sends anything.
+          </p>
         </div>
-      </>
+        <div className="foot">
+          <div className="actions">
+            <button type="button" disabled={session.busy} onClick={onStartAgain}>
+              Start again
+            </button>
+          </div>
+        </div>
+      </main>
     );
   }
 
@@ -204,134 +220,143 @@ function Preparation({
   };
 
   return (
-    <form onSubmit={submit}>
-      <p className="lead">momus writes up to six questions from a job post.</p>
-      <p className="progress">Step 1 of 2</p>
-
-      <fieldset className="setup-fields" disabled={session.busy}>
-        <legend>What are you preparing for?</legend>
-        <div className="setup-sources">
-          <label>
-            <input
-              type="radio"
-              name={`${id}-source`}
-              checked={source === 'text'}
-              onChange={() => setSource('text')}
-            />
-            Paste the job post
-          </label>
-          <label>
-            <input
-              type="radio"
-              name={`${id}-source`}
-              checked={source === 'link'}
-              onChange={() => setSource('link')}
-            />
-            Give a link to it
-          </label>
+    <main className="page sides setup">
+      <form onSubmit={submit}>
+        <div className="wall">
+          {title}
+          <p className="lead">momus writes up to six questions from a job post.</p>
+          <p className="progress">Step 1 of 2</p>
         </div>
-        {source === 'text' ? (
-          <div className="setup-field">
-            <label htmlFor={`${id}-post`}>Text of the job post</label>
-            <textarea
-              id={`${id}-post`}
-              rows={10}
-              required
-              value={post}
-              onChange={(event) => setPost(event.target.value)}
-            />
-          </div>
-        ) : (
-          <div className="setup-field">
-            <label htmlFor={`${id}-link`}>Link to the job post</label>
-            <input
-              id={`${id}-link`}
-              type="url"
-              required
-              placeholder="https://"
-              aria-describedby={`${id}-link-hint`}
-              value={link}
-              onChange={(event) => setLink(event.target.value)}
-            />
-            <p id={`${id}-link-hint`} className="setup-hint">
-              A public page that starts with https://. Firecrawl reads it for momus.
-            </p>
-          </div>
-        )}
-        <div className="setup-pair">
-          <div className="setup-field">
-            <label htmlFor={`${id}-company`}>Company, if you like</label>
-            <input
-              id={`${id}-company`}
-              type="text"
-              autoComplete="off"
-              value={company}
-              onChange={(event) => setCompany(event.target.value)}
-            />
-          </div>
-          <div className="setup-field">
-            <label htmlFor={`${id}-round`}>Round</label>
-            <select
-              id={`${id}-round`}
-              value={round}
-              onChange={(event) => setRound(event.target.value as Round)}
-            >
-              {ROUNDS.map((each) => (
-                <option key={each.round} value={each.round}>
-                  {each.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-      </fieldset>
 
-      <fieldset className="setup-fields" disabled={session.busy}>
-        <legend>About you, if you like</legend>
-        <div className="setup-field">
-          <label htmlFor={`${id}-name`}>Your name</label>
-          <input
-            id={`${id}-name`}
-            type="text"
-            autoComplete="off"
-            aria-describedby={`${id}-name-hint`}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-          <p id={`${id}-name-hint`} className="setup-hint">
-            It stays in this tab. momus uses it to take your name out of your text.
+        <div className="table columns">
+          <fieldset className="setup-fields" disabled={session.busy}>
+            <legend>What are you preparing for?</legend>
+            <div className="setup-sources">
+              <label>
+                <input
+                  type="radio"
+                  name={`${id}-source`}
+                  checked={source === 'text'}
+                  onChange={() => setSource('text')}
+                />
+                Paste the job post
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name={`${id}-source`}
+                  checked={source === 'link'}
+                  onChange={() => setSource('link')}
+                />
+                Give a link to it
+              </label>
+            </div>
+            {source === 'text' ? (
+              <div className="setup-field">
+                <label htmlFor={`${id}-post`}>Text of the job post</label>
+                <textarea
+                  id={`${id}-post`}
+                  rows={10}
+                  required
+                  value={post}
+                  onChange={(event) => setPost(event.target.value)}
+                />
+              </div>
+            ) : (
+              <div className="setup-field">
+                <label htmlFor={`${id}-link`}>Link to the job post</label>
+                <input
+                  id={`${id}-link`}
+                  type="url"
+                  required
+                  placeholder="https://"
+                  aria-describedby={`${id}-link-hint`}
+                  value={link}
+                  onChange={(event) => setLink(event.target.value)}
+                />
+                <p id={`${id}-link-hint`} className="setup-hint">
+                  A public page that starts with https://. Firecrawl reads it for momus.
+                </p>
+              </div>
+            )}
+            <div className="setup-pair">
+              <div className="setup-field">
+                <label htmlFor={`${id}-company`}>Company, if you like</label>
+                <input
+                  id={`${id}-company`}
+                  type="text"
+                  autoComplete="off"
+                  value={company}
+                  onChange={(event) => setCompany(event.target.value)}
+                />
+              </div>
+              <div className="setup-field">
+                <label htmlFor={`${id}-round`}>Round</label>
+                <select
+                  id={`${id}-round`}
+                  value={round}
+                  onChange={(event) => setRound(event.target.value as Round)}
+                >
+                  {ROUNDS.map((each) => (
+                    <option key={each.round} value={each.round}>
+                      {each.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset className="setup-fields" disabled={session.busy}>
+            <legend>About you, if you like</legend>
+            <div className="setup-field">
+              <label htmlFor={`${id}-name`}>Your name</label>
+              <input
+                id={`${id}-name`}
+                type="text"
+                autoComplete="off"
+                aria-describedby={`${id}-name-hint`}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+              <p id={`${id}-name-hint`} className="setup-hint">
+                It stays in this tab. momus uses it to take your name out of your text.
+              </p>
+            </div>
+            <div className="setup-field">
+              <label htmlFor={`${id}-notes`}>Notes on your work</label>
+              <textarea
+                id={`${id}-notes`}
+                rows={5}
+                aria-describedby={`${id}-notes-hint`}
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+              />
+              <p id={`${id}-notes-hint`} className="setup-hint">
+                What you did and how it ended. The questions come from the post alone. The notes are
+                for the better answers.
+              </p>
+            </div>
+          </fieldset>
+        </div>
+
+        <div className="foot">
+          <div className="actions">
+            <button type="submit" disabled={session.busy}>
+              Write my questions
+            </button>
+            {session.failure !== null && (
+              <button type="button" disabled={session.busy} onClick={startAgain}>
+                Start again
+              </button>
+            )}
+          </div>
+          <p className="setup-work" role="status">
+            {work}
           </p>
         </div>
-        <div className="setup-field">
-          <label htmlFor={`${id}-notes`}>Notes on your work</label>
-          <textarea
-            id={`${id}-notes`}
-            rows={5}
-            aria-describedby={`${id}-notes-hint`}
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-          />
-          <p id={`${id}-notes-hint`} className="setup-hint">
-            What you did and how it ended. The questions come from the post alone. The notes are for
-            the better answers.
-          </p>
-        </div>
-      </fieldset>
-
-      <div className="actions">
-        <button type="submit" disabled={session.busy}>
-          Write my questions
-        </button>
-        {session.failure !== null && (
-          <button type="button" disabled={session.busy} onClick={startAgain}>
-            Start again
-          </button>
-        )}
-      </div>
-      <p className="setup-work" role="status">
-        {work}
-      </p>
-    </form>
+      </form>
+    </main>
   );
 }
 
@@ -395,15 +420,27 @@ function useLateQuestions(secret: string): () => Promise<boolean> {
  *
  * @param props.secret - The secret of the session.
  * @param props.session - What can be done with the session.
+ * @param props.title - The heading of the screen.
  */
-function Questions({ secret, session }: { secret: string; session: SessionHandle }): ReactElement {
+function Questions({
+  secret,
+  session,
+  title,
+}: {
+  secret: string;
+  session: SessionHandle;
+  title: ReactNode;
+}): ReactElement {
   const questions = useQuery(api.questions.list, { secret });
 
   return (
     <>
-      <p className="lead">Your questions are ready.</p>
-      <p className="progress">Step 2 of 2</p>
-      <ol className="setup-questions">
+      <div className="wall">
+        {title}
+        <p className="lead">Your questions are ready.</p>
+        <p className="progress">Step 2 of 2</p>
+      </div>
+      <ol className="table setup-questions">
         {questions?.map(({ order, text, because }) => (
           <li key={order}>
             <p>{text}</p>
@@ -415,14 +452,16 @@ function Questions({ secret, session }: { secret: string; session: SessionHandle
           </li>
         ))}
       </ol>
-      <div className="actions">
-        <button
-          type="button"
-          disabled={session.busy}
-          onClick={() => session.move({ stage: 'live', question: 0, step: 'asking' })}
-        >
-          Start the interview
-        </button>
+      <div className="foot">
+        <div className="actions">
+          <button
+            type="button"
+            disabled={session.busy}
+            onClick={() => session.move({ stage: 'live', question: 0, step: 'asking' })}
+          >
+            Start the interview
+          </button>
+        </div>
       </div>
     </>
   );

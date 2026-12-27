@@ -56,36 +56,49 @@ export function Finished({ onLeave }: { onLeave: () => void }): ReactElement {
   };
 
   return (
-    <main className="page finished">
-      <h1>Finished</h1>
-      <p className="lead" role="status">
-        {DELETION[deletion]}
-      </p>
-      {deletion === 'failed' && (
-        <button type="button" className="finished-again" onClick={remove}>
-          Try again
-        </button>
-      )}
-      {record.answers.length > 0 ? (
-        <>
-          <p>
-            The summary holds your questions, your answers and their reviews. It is made on this
-            device and sent nowhere. This tab forgets it when you leave, so save it before.
-          </p>
+    <main className="page sides finished">
+      <div className="wall">
+        <h1>Finished</h1>
+        <p className="lead" role="status">
+          {DELETION[deletion]}
+        </p>
+        {deletion === 'failed' && (
+          <button type="button" className="finished-again" onClick={remove}>
+            Try again
+          </button>
+        )}
+      </div>
+      <div className="table">
+        {record.answers.length > 0 ? (
+          <>
+            <p>
+              The summary holds your questions, your answers and their reviews. It is made on this
+              device and sent nowhere. This tab forgets it when you leave, so save it before.
+            </p>
+            <ol className="finished-questions">
+              {record.answers.map(({ question, text }) => (
+                <li key={question}>{text}</li>
+              ))}
+            </ol>
+          </>
+        ) : (
+          <p>This tab holds no answers, so there is no summary to save.</p>
+        )}
+      </div>
+      <div className="foot">
+        {record.answers.length > 0 && (
           <SaveSummary
             interview={record.interview}
             title={`momus interview summary, ${new Date().toLocaleDateString('en-GB', { dateStyle: 'long' })}`}
             questions={record.answers.map(({ question }) => question)}
             answers={record.answers.map(writeAnswer)}
           />
-        </>
-      ) : (
-        <p>This tab holds no answers, so there is no summary to save.</p>
-      )}
-      <div className="finished-leave">
-        <button type="button" onClick={leave}>
-          Back to the start
-        </button>
+        )}
+        <div className="finished-leave">
+          <button type="button" onClick={leave}>
+            Back to the start
+          </button>
+        </div>
       </div>
     </main>
   );

@@ -97,27 +97,35 @@ function pickScreen(
       );
     case 'connecting':
       return (
-        <main className="page">
-          <h1>momus</h1>
-          <p className="lead" role="status">
-            Connecting to the backend.
-          </p>
-          <div className="actions">
-            <button type="button" onClick={onLeave}>
-              Back to the start
-            </button>
+        <main className="page sides plain">
+          <div className="wall">
+            <h1>momus</h1>
+            <p className="lead" role="status">
+              Connecting to the backend.
+            </p>
+          </div>
+          <div className="foot">
+            <div className="actions">
+              <button type="button" onClick={onLeave}>
+                Back to the start
+              </button>
+            </div>
           </div>
         </main>
       );
     case 'gone':
       return (
-        <main className="page">
-          <h1>momus</h1>
-          <p className="lead">This interview has ended or its two hours are up.</p>
-          <div className="actions">
-            <button type="button" onClick={session.forget}>
-              Start again
-            </button>
+        <main className="page sides plain">
+          <div className="wall">
+            <h1>momus</h1>
+            <p className="lead">This interview has ended or its two hours are up.</p>
+          </div>
+          <div className="foot">
+            <div className="actions">
+              <button type="button" onClick={session.forget}>
+                Start again
+              </button>
+            </div>
           </div>
         </main>
       );

@@ -2,12 +2,31 @@
   margin-top: 1rem;
 }
 
-.finished > p:not(.lead) {
-  margin: 1.5rem 0 0;
+.finished > .table > p {
+  max-width: 38rem;
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+/* The questions that the summary holds. */
+.finished-questions {
+  margin: 2rem 0 0;
+  padding: 0 0 0 1.5rem;
+}
+
+.finished-questions li {
+  padding: 1rem 0 1rem 0.5rem;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.finished-questions li:first-child {
+  padding-top: 0;
+  border-top: 0;
 }
 
 .finished-leave {
-  margin-top: 2.5rem;
-  padding-top: 1.5rem;
-  border-top: 1px solid var(--rule);
+  margin-top: 1.5rem;
 }

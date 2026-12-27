@@ -107,7 +107,7 @@ export function Agreed({
       {children}
     </Gate>
   ) : (
-    <main className="page" />
+    <main className="page sides plain" />
   );
 }
 
@@ -249,21 +249,23 @@ function AskAgain({
   };
 
   return (
-    <main className="page interview">
-      <h1>Interview</h1>
-      <Progress state={state} questionCount={questionCount} />
-      <p className="lead">
-        This page was loaded again, so momus asks you again before it opens the microphone or the
-        camera.
-      </p>
-      <p>
-        The interview is still here.
-        {said === 'lost' && ' What you had said to this question is lost.'}
-        {said === 'saved' && ' Your answer to this question is saved.'}
-        {said === 'none' && ' No answer to this question is saved.'}
-      </p>
+    <main className="page sides again">
       <form onSubmit={goOn}>
-        <div className="interview-field">
+        <div className="wall">
+          <h1>Interview</h1>
+          <Progress state={state} questionCount={questionCount} />
+          <p className="lead">
+            This page was loaded again, so momus asks you again before it opens the microphone or
+            the camera.
+          </p>
+          <p>
+            The interview is still here.
+            {said === 'lost' && ' What you had said to this question is lost.'}
+            {said === 'saved' && ' Your answer to this question is saved.'}
+            {said === 'none' && ' No answer to this question is saved.'}
+          </p>
+        </div>
+        <div className="table interview-field">
           <label htmlFor={`${id}-name`}>Your name, if you gave it before</label>
           <input
             id={`${id}-name`}
@@ -279,13 +281,15 @@ function AskAgain({
               : 'momus has noted the name you gave here. It stays in this tab, and momus uses it to take your name out of your text, also when you leave the box empty.'}
           </p>
         </div>
-        <div className="actions">
-          <button type="submit" disabled={session.busy}>
-            Go on
-          </button>
-          <button type="button" disabled={session.busy} onClick={stop}>
-            Stop the interview
-          </button>
+        <div className="foot">
+          <div className="actions">
+            <button type="submit" disabled={session.busy}>
+              Go on
+            </button>
+            <button type="button" disabled={session.busy} onClick={stop}>
+              Stop the interview
+            </button>
+          </div>
         </div>
       </form>
     </main>
@@ -329,6 +333,8 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
   const isOver = phase === 'over' && !isEnding;
   const isLive = phase !== 'idle' && phase !== 'over' && !isEnding;
   const isHeard = phase === 'listening' || phase === 'reconnecting';
+  /** Whether there is a place for the person's own picture, which stands beside the question. */
+  const showsCamera = readConsent().camera && (needsCheck || isBefore || isLive);
   const hasWords = words.length > 0;
   const needsTyping = isOver && (problem !== null || !hasWords);
   const hasAnswer = hasWords || typed.trim() !== '';
@@ -473,20 +479,22 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
   }, [wantsStop, phase]);
 
   return (
-    <main className="page interview">
-      <h1>Interview</h1>
-      <Progress state={state} questionCount={questionCount} />
-      {needsCheck ? (
-        <p className="lead">
-          Check your camera before the question. You can also go on without it.
-        </p>
-      ) : question ? (
-        <QuestionPlayer text={question.text} voice={voice} isAsking={isAsking} />
-      ) : (
-        <p className="lead" role="status">
-          Loading the question.
-        </p>
-      )}
+    <main className={showsCamera ? 'page sides interview interview-seen' : 'page sides interview'}>
+      <div className="wall">
+        <h1>Interview</h1>
+        <Progress state={state} questionCount={questionCount} />
+        {needsCheck ? (
+          <p className="lead">
+            Check your camera before the question. You can also go on without it.
+          </p>
+        ) : question ? (
+          <QuestionPlayer text={question.text} voice={voice} isAsking={isAsking} />
+        ) : (
+          <p className="lead" role="status">
+            Loading the question.
+          </p>
+        )}
+      </div>
       <CameraWatch
         interview={interview}
         question={order}
@@ -501,106 +509,110 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
         }
       />
       {isLive && <Nudge nudge={nudge} />}
-      {isLive && (
-        <div className="interview-line">
-          <p role="status">
-            {phase === 'starting' && startedAt !== null ? CONNECTING : PHASES[phase]}
+      <div className="table">
+        {isBefore && (
+          <p className="interview-hint">
+            You have up to three minutes. Press “Done” when you have finished. A silence does not
+            end your answer.
           </p>
-          {startedAt !== null && phase !== 'ending' && <TimeLeft startedAt={startedAt} />}
-        </div>
-      )}
-      {isLive && hasWords && (
-        <section className="interview-words" aria-label="What momus has heard">
-          <p>{words.map(({ text }) => text).join(' ')}</p>
-        </section>
-      )}
-      {isOver && (
-        <p className="interview-said" role="status">
-          {isTimeUp && `${TIME_UP} `}
-          {stuck && hasAnswer
-            ? STUCK[stuck]
-            : needsTyping
-              ? (problem ?? NOTHING_HEARD)
-              : PHASES.over}
-        </p>
-      )}
-      {needsTyping && (
-        <TypedAnswer
-          heard={words.map(({ text }) => text).join(' ')}
-          typed={typed}
-          onType={transcript.type}
-        />
-      )}
-      {wasSaved && (
-        <p className="interview-said">
-          Your answer to this question is saved. You can go on to the review, or answer again.
-        </p>
-      )}
-      {isEnding && (
-        <p className="interview-said" role="status">
-          Stopping the interview.
-        </p>
-      )}
-      {!isEnding && (
-        <div className="actions">
-          {needsCheck && (
-            <button
-              type="button"
-              onClick={() => noteInTab(secret, { checkedUnder: readConsent() })}
-            >
-              Go on to the question
+        )}
+        {isLive && (
+          <div className="interview-line">
+            <p role="status">
+              {phase === 'starting' && startedAt !== null ? CONNECTING : PHASES[phase]}
+            </p>
+            {startedAt !== null && phase !== 'ending' && <TimeLeft startedAt={startedAt} />}
+          </div>
+        )}
+        {isLive && hasWords && (
+          <section className="interview-words" aria-label="What momus has heard">
+            <p>{words.map(({ text }) => text).join(' ')}</p>
+          </section>
+        )}
+        {isOver && (
+          <p className="interview-said" role="status">
+            {isTimeUp && `${TIME_UP} `}
+            {stuck && hasAnswer
+              ? STUCK[stuck]
+              : needsTyping
+                ? (problem ?? NOTHING_HEARD)
+                : PHASES.over}
+          </p>
+        )}
+        {needsTyping && (
+          <TypedAnswer
+            heard={words.map(({ text }) => text).join(' ')}
+            typed={typed}
+            onType={transcript.type}
+          />
+        )}
+        {wasSaved && (
+          <p className="interview-said">
+            Your answer to this question is saved. You can go on to the review, or answer again.
+          </p>
+        )}
+        {isEnding && (
+          <p className="interview-said" role="status">
+            Stopping the interview.
+          </p>
+        )}
+      </div>
+      <div className="foot">
+        {!isEnding && (
+          <div className="actions">
+            {needsCheck && (
+              <button
+                type="button"
+                onClick={() => noteInTab(secret, { checkedUnder: readConsent() })}
+              >
+                Go on to the question
+              </button>
+            )}
+            {wasSaved && (
+              <button
+                type="button"
+                disabled={session.busy}
+                onClick={() => void session.attempt(goOn)}
+              >
+                Go on to the review
+              </button>
+            )}
+            {isBefore && (
+              <button type="button" disabled={session.busy || !question} onClick={begin}>
+                {wasSaved ? 'Answer again' : 'Start my answer'}
+              </button>
+            )}
+            {isLive && (
+              <button type="button" disabled={phase === 'ending'} onClick={finish}>
+                Done
+              </button>
+            )}
+            {(needsTyping || (isOver && stuck)) && (
+              <button type="button" disabled={session.busy} onClick={submit}>
+                {hasAnswer ? 'Go on to the review' : 'Go on without an answer'}
+              </button>
+            )}
+            {needsTyping && !hasWords && (
+              <button type="button" disabled={session.busy} onClick={begin}>
+                Answer again
+              </button>
+            )}
+          </div>
+        )}
+        {(isBefore || isLive) && (
+          <NudgeSwitch
+            isOn={wantsNudges}
+            onChange={(isOn) => noteInTab(secret, { wantsNudges: isOn })}
+          />
+        )}
+        {!isEnding && (
+          <div className="interview-stop">
+            <button type="button" disabled={session.busy} onClick={stop}>
+              Stop the interview
             </button>
-          )}
-          {wasSaved && (
-            <button
-              type="button"
-              disabled={session.busy}
-              onClick={() => void session.attempt(goOn)}
-            >
-              Go on to the review
-            </button>
-          )}
-          {isBefore && (
-            <button type="button" disabled={session.busy || !question} onClick={begin}>
-              {wasSaved ? 'Answer again' : 'Start my answer'}
-            </button>
-          )}
-          {isLive && (
-            <button type="button" disabled={phase === 'ending'} onClick={finish}>
-              Done
-            </button>
-          )}
-          {(needsTyping || (isOver && stuck)) && (
-            <button type="button" disabled={session.busy} onClick={submit}>
-              {hasAnswer ? 'Go on to the review' : 'Go on without an answer'}
-            </button>
-          )}
-          {needsTyping && !hasWords && (
-            <button type="button" disabled={session.busy} onClick={begin}>
-              Answer again
-            </button>
-          )}
-        </div>
-      )}
-      {isBefore && (
-        <p className="interview-hint">
-          You have up to three minutes. Press “Done” when you have finished. A silence does not end
-          your answer.
-        </p>
-      )}
-      {(isBefore || isLive) && (
-        <NudgeSwitch
-          isOn={wantsNudges}
-          onChange={(isOn) => noteInTab(secret, { wantsNudges: isOn })}
-        />
-      )}
-      {!isEnding && (
-        <div className="interview-stop">
-          <button type="button" disabled={session.busy} onClick={stop}>
-            Stop the interview
-          </button>
-        </div>
-      )}
+          </div>
+        )}
+      </div>
     </main>
   );
 }
