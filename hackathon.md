@@ -176,4 +176,4 @@ publishes the backend, and which headers to send. `harness/deployCheck.ts` is a 
 deployment. Given the addresses of a page and its backend, it says whether the page loads with the code
 and styles it names, was built for that backend and carries its content policy, whether the backend is
 ready, and whether the host sends the headers of `vercel.json`. It has been tested only against
-stand-ins (`tests/harness/deployCheck.test.ts`). The steps to deploy are in `docs/deploy.md`.
+stand-ins (`tests/harness/deployCheck.test.ts`). The steps to deploy were written down as well.
