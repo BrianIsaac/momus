@@ -3,19 +3,13 @@
   overflow-wrap: anywhere;
 }
 
-.delivery h2 {
-  margin: 0;
-  font-size: 1.5rem;
-  line-height: 1.2;
-}
-
 .delivery dl {
   margin: 1rem 0 0;
 }
 
 .delivery dl > div {
   padding: 1rem 0;
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid var(--line);
 }
 
 .delivery dt {

@@ -16,6 +16,8 @@ const SENTENCE =
   'Practise the interview out loud. momus tells you what is missing as you talk, and can tell you about your body language.';
 
 const LANDING_SHEET = 'src/screens/Landing.css';
+/** The sheet of every screen, with the colours, the type and the sizes that this page shares. */
+const SHARED_SHEET = 'src/styles.css';
 
 /** The setting of the device for less motion, and who wants to know when it changes. */
 const motion = { matches: false, followers: new Set<() => void>() };
@@ -525,7 +527,7 @@ describe('the small replay for a person who asked for less motion', () => {
 
 describe('the landing page with a keyboard', () => {
   beforeEach(() => {
-    for (const path of ['src/styles.css', 'src/sample/SampleInterview.css', LANDING_SHEET]) {
+    for (const path of [SHARED_SHEET, 'src/sample/SampleInterview.css', LANDING_SHEET]) {
       const sheet = document.createElement('style');
       sheet.textContent = readFileSync(path, 'utf8');
       document.head.append(sheet);
@@ -636,6 +638,7 @@ describe('what leaves the device', () => {
 
 describe('the look of the landing page', () => {
   const css = readFileSync(LANDING_SHEET, 'utf8');
+  const shared = readFileSync(SHARED_SHEET, 'utf8');
 
   /** Lists the rules of the sheet that style something, at every depth, with the condition around each. */
   function listRules(): { rule: CSSStyleRule; condition: string }[] {
@@ -658,13 +661,14 @@ describe('the look of the landing page', () => {
   }
 
   /**
-   * Reads a colour of the sheet, for light and for dark.
+   * Reads a colour that every screen shares, for light and for dark.
    *
    * @param name - Its name.
    * @returns The two colours. They are the same when the sheet gives one.
    */
   function readColour(name: string): [light: string, dark: string] {
-    const value = new RegExp(`--${name}: ([^;]+);`).exec(css)?.[1] ?? expect.fail(`no --${name}`);
+    const value =
+      new RegExp(`--${name}: ([^;]+);`).exec(shared)?.[1] ?? expect.fail(`no --${name}`);
     const [light, dark = light] = value.match(/#[0-9a-f]{6}/g) ?? [];
     return [light ?? expect.fail(value), dark ?? expect.fail(value)];
   }
@@ -697,6 +701,8 @@ describe('the look of the landing page', () => {
     ['rule', 'paper', 3],
     ['focus', 'paper', 3],
     ['card', 'wall', 3],
+    ['on-wall-muted', 'wall', 4.5],
+    ['on-wall-rule', 'wall', 3],
   ])('has enough contrast between %s and %s, in light and in dark', (one, other, least) => {
     const [front, back] = [readColour(one), readColour(other)];
 
@@ -712,7 +718,7 @@ describe('the look of the landing page', () => {
   });
 
   it('gives every button a height of 44 pixels or more, and no smaller text than 16', () => {
-    const sizes = [...css.matchAll(/:root:has\(\.landing\) \{[^}]*?font-size: ([\d.]+)%/g)].map(
+    const sizes = [...shared.matchAll(/:root \{[^}]*?font-size: ([\d.]+)%/g)].map(
       ([, percent]) => Number(percent) * 0.16,
     );
     const height = /\.landing button \{\s*min-height: ([\d.]+)rem/.exec(css)?.[1];
@@ -774,12 +780,12 @@ describe('the look of the landing page', () => {
   });
 
   it('brings one small font of its own, and three of the system stretched to its size', () => {
-    const faces = css.match(/@font-face \{[^}]+\}/g) ?? [];
+    const faces = shared.match(/@font-face \{[^}]+\}/g) ?? [];
     const own = faces.filter((face) => face.includes('url('));
     const file = readFileSync('src/screens/fonts/vollkorn-latin.woff2');
 
     expect(own).toHaveLength(1);
-    expect(own[0]).toContain('url("./fonts/vollkorn-latin.woff2") format("woff2")');
+    expect(own[0]).toContain('url("./screens/fonts/vollkorn-latin.woff2") format("woff2")');
     expect(own[0]).toContain('font-display: swap');
     expect(file.subarray(0, 4).toString()).toBe('wOF2');
     expect(file.length).toBeLessThan(30_000);
