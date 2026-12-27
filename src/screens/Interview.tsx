@@ -49,7 +49,7 @@ export type OpenScreen = LiveScreen & { readonly secret: string };
 
 /**
  * Whether "um" and "uh" are counted. Nobody has shown yet that the transcriber writes them down, and a
- * count of none would be untrue if it does not. `docs/handover/unit-7-2026-12-25.md` says how to find out.
+ * count of none would be untrue if it does not. Reading a known number of them aloud would show it.
  */
 const COUNTS_FILLERS = false;
 /** A timer can fire a little early, and the last words take a moment. */

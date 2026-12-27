@@ -360,7 +360,7 @@ function between(...stretches: readonly (readonly [Gaze, number])[]): (readonly 
 
 /*
  * What the settling costs, held as it is and not as it should be. A change to the settling turns some
- * of these red: then the figures here and in the handover of unit 10 are to be measured again.
+ * of these red: then the figures here are to be measured again.
  */
 describe('the limits of the settling, as it is today', () => {
   const blink = (ms: number, gaze: Gaze = 'away') => [gaze, ms] as const;

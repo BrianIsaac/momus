@@ -80,6 +80,5 @@ right. `pnpm bench` serves a page for each part that can be tried on its own.
 | `harness/` | The tools that measure the nudge engine |
 | `bench/` | A page for each part that is tried on its own |
 | `tests/` | The tests, each at the path of what it tests |
-| `docs/` | The build plan and a handover for each piece of work |
 
 `hackathon.md` is the build log.

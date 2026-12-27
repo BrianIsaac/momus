@@ -1,5 +1,0 @@
-# Nothing the kit makes is kept here: takes, recordings and films go to the folders it is given.
-.venv/
-__pycache__/
-.ruff_cache/
-.pytest_cache/
