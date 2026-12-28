@@ -446,7 +446,8 @@ describe('wording at an early stop', () => {
 
   it('cannot opt in from the page or use an older, smaller hold after a switch change', async () => {
     deployment.enabled = undefined;
-    expect(ADAPTIVE_STOP_LINES).toBe(false);
+    expect(ADAPTIVE_STOP_LINES).toBe(true);
+    deployment.enabled = false;
     const { open, backend, secret } = await openAnswer();
     expect(await open()).toBeNull();
     const ask = () => backend.action(api.nudges.judge, { ...stop, secret });

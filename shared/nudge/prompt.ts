@@ -9,7 +9,7 @@ import {
 } from './types.ts';
 
 /** Convex offers topics at early stops only in a deployment built with this enabled. */
-export const ADAPTIVE_STOP_LINES: boolean = false;
+export const ADAPTIVE_STOP_LINES: boolean = true;
 
 /** One message to a chat model. */
 export interface Message {
