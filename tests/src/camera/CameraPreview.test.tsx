@@ -121,3 +121,9 @@ describe('CameraPreview', () => {
     expect(readFileSync('src/camera/CameraPreview.css', 'utf8')).toMatch(/transform: scaleX\(-1\)/);
   });
 });
+
+it('uses the single status for the reminder about notes', () => {
+  expect(say({isAnswering:true,look:'done',gazeReminder:'repeatedAway'})).toBe(
+    'If you’re using notes, look up for your next point.',
+  );
+});

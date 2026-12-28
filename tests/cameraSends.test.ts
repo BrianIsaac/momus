@@ -1013,6 +1013,9 @@ describe('a measure used by name is caught in a file that does not touch the cam
   it.each([
     'row.lookedAwayTimes;',
     'row.gazeSituation;',
+    'row.gazeReminder;',
+    'row.gazeRun;',
+    'row.earlierLongAway;',
     "row['repeatedAway'];",
     "row['lateDrift'];",
     "row['outOfPicture'];",

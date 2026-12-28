@@ -7,6 +7,17 @@ import { Consent } from '../../../src/screens/Consent';
 import { PATIENCE_MS } from '../../../src/session/ConnectionLine';
 import { agreeTo, readConsent, withdrawConsent } from '../../../src/session/consent';
 
+const deployment = vi.hoisted(() => ({ enabled: false }));
+vi.mock(import('../../../shared/nudge/prompt'), async (load) => {
+  const original = await load();
+  return {
+    ...original,
+    get CAMERA_REMINDERS() {
+      return deployment.enabled || original.CAMERA_REMINDERS;
+    },
+  };
+});
+
 /** The connection to the backend. Nothing asked of it ever ends. */
 const backend = vi.hoisted(() => ({ isConnected: true }));
 
@@ -20,6 +31,7 @@ vi.mock('convex/react', () => ({
 const NOTHING = { microphone: false, camera: false };
 
 afterEach(() => {
+  deployment.enabled = false;
   cleanup();
   vi.useRealTimers();
   sessionStorage.clear();
@@ -391,5 +403,31 @@ describe('Consent', () => {
     expect(agree).toHaveProperty('disabled', true);
     expect(microphone.matches(':disabled')).toBe(true);
     expect(refuse).toHaveProperty('disabled', false);
+  });
+});
+
+describe('optional camera reminders', () => {
+  it.each([false, true])('asks separately and remembers only an explicit yes (%s)', (wanted) => {
+    deployment.enabled = true;
+    const {microphone, camera, agree} = draw();
+    const reminder = screen.getByRole<HTMLInputElement>('checkbox', {
+      name: 'Remind me about the camera while I answer.',
+      description: 'This can take one of your two reminders, even if no camera tip appears.',
+    });
+    expect(screen.getByText('Up to you. You can use the camera for your review alone. The interview works without it.')).toBeDefined();
+    expect(reminder.checked).toBe(false);
+    expect(reminder.disabled).toBe(true);
+    fireEvent.click(microphone);
+    fireEvent.click(camera);
+    fireEvent.click(reminder);
+    expect(reminder.checked).toBe(true);
+    fireEvent.click(camera);
+    fireEvent.click(camera);
+    expect(reminder.checked).toBe(false);
+    if (wanted) fireEvent.click(reminder);
+    fireEvent.click(agree);
+    expect(readConsent().cameraReminders === true).toBe(wanted);
+    withdrawConsent();
+    expect(readConsent().cameraReminders).toBeUndefined();
   });
 });
