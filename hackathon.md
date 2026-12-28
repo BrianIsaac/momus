@@ -223,3 +223,6 @@ stops early (`src/screens/Landing.tsx`, `src/screens/Consent.tsx`). The switch r
 At an early stop, momus can now ask what happened to a subject from the answer.
 If the topic is missing, late or rejected, the line stays "You have not said the result yet."
 Ordinary pauses keep their fixed wording (`shared/nudge/prompt.ts`, `shared/nudge/engine.ts`).
+
+### 2026-12-28 - c7dd078
+Camera reminders are now offered as an unticked choice (`shared/nudge/prompt.ts`).
