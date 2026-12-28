@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { checkedLine } from '../../../shared/nudge/line.ts';
+import { redact } from '../../../shared/redact/redact.ts';
 import { askJudge, type JudgeOutcome, NudgeEngine } from '../../../shared/nudge/engine.ts';
 import {
   type Judge,
@@ -1349,10 +1351,14 @@ describe('trial wording after the decision', () => {
   const words = speak(100, 50_000).map((word, i) =>
     i === 0 ? { ...word, text: 'bookings' } : word,
   );
-  const about = { question: 'What changed?', asks: ['result'], trial: true } as const;
+  const about = {
+    question: 'What changed?',
+    asks: ['result'],
+    trial: { checkedLine, redact },
+  } as const;
 
   it('keeps the original request, decision, times and saved fields when off or omitted', () => {
-    for (const mode of [{}, { trial: false }]) {
+    for (const mode of [{}, { trial: false }] as const) {
       const engine = new NudgeEngine({ question: about.question, asks: ALL_PARTS, ...mode });
       engine.hear(words);
       expect(engine.tick(50_899)).toEqual([]);
@@ -1469,7 +1475,11 @@ describe('reusing a trial result judgement at a stop', () => {
   const words = speak(0, 38_500).map((word) => ({ ...word, text: 'bookings' }));
 
   it('reuses evidence without repurposing a rejected draft from another winning kind', () => {
-    const engine = new NudgeEngine({ question: 'What changed?', asks: ALL_PARTS, trial: true });
+    const engine = new NudgeEngine({
+      question: 'What changed?',
+      asks: ALL_PARTS,
+      trial: { checkedLine, redact },
+    });
     engine.hear(words);
     engine.tick(39_400);
     engine.reply(1, { said: { ...NOTHING_SAID, draft } }, 39_700);
@@ -1483,7 +1493,11 @@ describe('reusing a trial result judgement at a stop', () => {
   });
 
   it('does not turn a corrected positive quote into a missing result on the same reply', () => {
-    const engine = new NudgeEngine({ question: 'What changed?', asks: ['result'], trial: true });
+    const engine = new NudgeEngine({
+      question: 'What changed?',
+      asks: ['result'],
+      trial: { checkedLine, redact },
+    });
     engine.hear(words);
     engine.tick(39_400);
     engine.reply(1, { said: { ...NOTHING_SAID, result: 'bookings', draft } }, 39_700);

@@ -7,6 +7,8 @@ import {
 } from '../shared/nudge/engine.ts';
 import { RULES } from '../shared/nudge/rules.ts';
 import type { Judge, JudgeInput, Nudge, Word } from '../shared/nudge/types.ts';
+import { checkedLine } from '../shared/nudge/line.ts';
+import { redact } from '../shared/redact/redact.ts';
 import type { LabelledAnswer } from './fixtures.ts';
 
 /** How long after it was spoken a group of words arrives, as in a live transcript. */
@@ -142,7 +144,11 @@ export async function replay(
     throw new Error('The trial takes only written answers.');
   const lines: ReplayLine[] = [];
   const { words, answerEndsAt } = answer;
-  const engine = new NudgeEngine({ question: answer.question, asks: answer.asks, trial });
+  const engine = new NudgeEngine({
+    question: answer.question,
+    asks: answer.asks,
+    trial: trial && { checkedLine, redact },
+  });
   const deliveries = planDeliveries(words);
   const nudges: Nudge[] = [];
   const callTimes: number[] = [];

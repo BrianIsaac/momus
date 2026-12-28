@@ -1,5 +1,5 @@
-import { redact } from '../redact/redact.ts';
-import { checkedLine } from './line.ts';
+import type { redact } from '../redact/redact.ts';
+import type { checkedLine } from './line.ts';
 import { findQuote, findResultMarker } from './quotes.ts';
 import { isMissingPart, NUDGES, type NudgeRule, RULES } from './rules.ts';
 import {
@@ -18,6 +18,12 @@ import {
 /** What came of one call to the judge. */
 export type JudgeOutcome =
   { readonly said: JudgeReply } | { readonly failure: FailureKind; readonly reason: string };
+
+/** The harness supplies both checks so the prepared sample loads neither. */
+interface TrialChecks {
+  readonly redact: typeof redact;
+  readonly checkedLine: typeof checkedLine;
+}
 
 /** A proposed sentence belongs to the same call and pause as its evidence. */
 interface Draft {
@@ -98,7 +104,7 @@ type Places = Readonly<Record<Part, Span | null>>;
  */
 export class NudgeEngine {
   readonly #question: string;
-  readonly #trial: boolean;
+  readonly #trial: TrialChecks | false;
   readonly #askAfterMs: number;
   readonly #asks: readonly Part[];
   readonly #counts: Counts = {
@@ -140,12 +146,12 @@ export class NudgeEngine {
     question: string;
     asks: readonly Part[];
     playbackDelayMs?: number | undefined;
-    trial?: boolean;
+    trial?: TrialChecks | false;
   }) {
     const delay = about.playbackDelayMs ?? 0;
     this.#askAfterMs = Math.min(RULES.askAfterMs, Math.max(0, RULES.stallMs - delay));
-    this.#trial = about.trial === true;
-    this.#question = this.#trial ? redact(about.question) : about.question;
+    this.#trial = about.trial ?? false;
+    this.#question = this.#trial ? this.#trial.redact(about.question) : about.question;
     this.#asks = about.asks;
   }
 
@@ -390,7 +396,7 @@ export class NudgeEngine {
   #call(pause: Pause, asks: readonly Part[], now: number): JudgeInput {
     this.#counts.calls++;
     const text = this.#words.map(({ text }) => text).join(' ');
-    const heard = this.#trial ? redact(text).slice(0, 6_000) : text;
+    const heard = this.#trial ? this.#trial.redact(text).slice(0, 6_000) : text;
     this.#open = { id: this.#counts.calls, askedAt: now, words: this.#words, pause, asks, heard };
     const input = { question: this.#question, asks, heard };
     if (!this.#trial) return input;
@@ -463,7 +469,8 @@ export class NudgeEngine {
     stopOpensAt: number | null = null,
   ): Display {
     const nudge = { kind: rule.kind, sentence: rule.sentence, afterWord, shownAt };
-    if (!trial) return { type: 'nudge', nudge };
+    if (!trial || !this.#trial) return { type: 'nudge', nudge };
+    const { checkedLine, redact } = this.#trial;
     const { id, askedAt, repliedAt, heard, draft } = trial;
     // A second kind may reuse the evidence, never the first kind's wording.
     if (pause.resultDraft === trial) {
