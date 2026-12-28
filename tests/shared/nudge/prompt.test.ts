@@ -71,3 +71,49 @@ describe('reading a reply', () => {
     }
   });
 });
+
+describe('trial evidence', () => {
+  it('keeps a good quote even when the draft has the wrong shape', () => {
+    expect(parseReply('{"result":"It held","topic":42}', ['result'], 'ordinary')).toMatchObject({
+      result: 'It held',
+      draft: null,
+    });
+    expect(() => parseReply('{"result":false,"topic":"bookings"}', ['result'], 'ordinary')).toThrow(
+      JudgeFailure,
+    );
+  });
+});
+
+it('frames only the first requested gap and refuses overlong trial evidence', () => {
+  const asks = ['result', 'specifics', 'ownPart'] as const;
+  const reply = { ownPart: 'I led', specifics: null, result: null, topic: 'planning' };
+  expect(parseReply(JSON.stringify(reply), asks, 'ordinary').draft).toBe(
+    'Give one example of planning.',
+  );
+  expect(() =>
+    parseReply(
+      JSON.stringify({ ...reply, ownPart: 'I led a very long meeting about planning today' }),
+      asks,
+      'ordinary',
+    ),
+  ).toThrow(JudgeFailure);
+});
+
+it('bounds trial quotes in the request and keeps wording out of an evidence-only call', () => {
+  expect(replySchema(INPUT.asks, 'evidence')).toMatchObject({
+    required: INPUT.asks,
+    properties: { result: { pattern: expect.any(String) } },
+  });
+  expect(buildMessages({ ...INPUT, trial: 'evidence' })[0]?.content).not.toContain('topic');
+  expect(
+    parseReply('{"result":null,"specifics":null,"topic":"planning"}', INPUT.asks, 'evidence').draft,
+  ).toBeNull();
+});
+
+it('refers back to a specific subject using the permitted article change', () => {
+  const reply = '{"result":null,"topic":"a workshop"}';
+  expect(parseReply(reply, ['result'], 'ordinary').draft).toBe('What happened to the workshop?');
+  expect(
+    parseReply('{"specifics":null,"topic":"a workshop"}', ['specifics'], 'ordinary').draft,
+  ).toBe('Give one example of a workshop.');
+});
