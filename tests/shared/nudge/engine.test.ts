@@ -1699,8 +1699,9 @@ describe('sharing two places with a camera opportunity', () => {
       { type: 'nudge', nudge: { kind: 'missing_result' } },
     ]);
     engine.hear(speak(0, 95_000));
-    expect(engine.tick(95_900)).toEqual([]);
+    const afterLimit = engine.tick(95_900);
     engine.reply(2, { said: NOTHING_SAID }, 96_000);
     expect(engine.tick(96_200)).toEqual([]);
+    expect(afterLimit).toEqual([]);
   });
 });

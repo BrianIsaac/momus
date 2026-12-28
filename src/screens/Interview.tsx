@@ -499,7 +499,7 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
       </div>
       <CameraWatch
         reminders={cameraReminders && wantsNudges && phase === 'listening'}
-        opportunityAt={opportunity?.at ?? null}
+        opportunityAt={opportunity?.at}
         answerAgeMs={opportunity?.ageMs ?? 0}
         interview={interview}
         question={order}

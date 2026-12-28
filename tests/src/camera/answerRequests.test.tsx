@@ -141,8 +141,10 @@ vi.mock('../../../src/transcription/useTranscript', () => ({
   },
 }));
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  // Let an unfinished judge close before the next case starts its clock.
+  await Promise.resolve();
   fullAnswer = false;
   deployment.enabled = false;
   forgetCounted();

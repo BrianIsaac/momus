@@ -32,11 +32,11 @@ export function CameraWatch({
   question,
   step,
   reminders = false,
-  opportunityAt = null,
+  opportunityAt,
   answerAgeMs = 0,
 }: {
   readonly reminders?: boolean;
-  readonly opportunityAt?: number | null;
+  readonly opportunityAt?: number;
   readonly answerAgeMs?: number;
   readonly interview: number;
   readonly question: number;
