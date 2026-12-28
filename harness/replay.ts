@@ -1,4 +1,10 @@
-import { askJudge, type Counts, type JudgeOutcome, NudgeEngine, type TrialLine } from '../shared/nudge/engine.ts';
+import {
+  askJudge,
+  type Counts,
+  type JudgeOutcome,
+  NudgeEngine,
+  type TrialLine,
+} from '../shared/nudge/engine.ts';
 import { RULES } from '../shared/nudge/rules.ts';
 import type { Judge, JudgeInput, Nudge, Word } from '../shared/nudge/types.ts';
 import type { LabelledAnswer } from './fixtures.ts';
@@ -14,8 +20,8 @@ const STEP_MS = 10;
 /** What a call comes to when its time is up. */
 const TIMED_OUT = { failure: 'timeout', reason: 'No reply in time.' } as const;
 
- /** Times from the last word, on the simulated clock. Display is the engine event. */
-export interface ReplayLine extends Pick<TrialLine,'id'|'draft'|'fallback'> {
+/** Times from the last word, on the simulated clock. Display is the engine event. */
+export interface ReplayLine extends Pick<TrialLine, 'id' | 'draft' | 'fallback'> {
   readonly nudge: Nudge;
   readonly askMs: number;
   readonly replyMs: number;
@@ -132,7 +138,8 @@ export async function replay(
   now: () => number,
   trial = false,
 ): Promise<Replay> {
-  if (trial && answer.origin !== 'written') throw new Error('The trial takes only written answers.');
+  if (trial && answer.origin !== 'written')
+    throw new Error('The trial takes only written answers.');
   const lines: ReplayLine[] = [];
   const { words, answerEndsAt } = answer;
   const engine = new NudgeEngine({ question: answer.question, asks: answer.asks, trial });
@@ -171,13 +178,21 @@ export async function replay(
     }
     for (const event of engine.tick(at)) {
       if (event.type === 'nudge') {
-        const {nudge,trial:detail} = event;
+        const { nudge, trial: detail } = event;
         nudges.push(nudge);
         if (detail) {
-          const {id,askedAt,repliedAt,draft,stopOpensAt,fallback} = detail;
+          const { id, askedAt, repliedAt, draft, stopOpensAt, fallback } = detail;
           const end = (words[nudge.afterWord] as Word).end;
-          lines.push({id,nudge,draft,fallback,askMs:askedAt-end,replyMs:repliedAt-end,
-            displayMs:nudge.shownAt-end,stopMs:stopOpensAt === null ? null : stopOpensAt-end});
+          lines.push({
+            id,
+            nudge,
+            draft,
+            fallback,
+            askMs: askedAt - end,
+            replyMs: repliedAt - end,
+            displayMs: nudge.shownAt - end,
+            stopMs: stopOpensAt === null ? null : stopOpensAt - end,
+          });
         }
       } else if (event.type === 'giveUp') {
         reasons.push(TIMED_OUT.reason);
@@ -189,5 +204,5 @@ export async function replay(
       }
     }
   }
-  return { answer, nudges, counts: engine.counts, callTimes, reasons, ...(trial ? {lines} : {}) };
+  return { answer, nudges, counts: engine.counts, callTimes, reasons, ...(trial ? { lines } : {}) };
 }

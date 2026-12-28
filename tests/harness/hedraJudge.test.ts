@@ -156,9 +156,13 @@ describe('trial replies', () => {
 });
 
 it('keeps a wrap with no requested parts local in the trial', async () => {
-  const {fetch,sent} = fakeFetch(null);
-  const judge = hedraJudge({fetch,apiKey:'unused',model:'model'});
-  const outcome = await askJudge(judge,{...INPUT,asks:[],trial:'closing'},new AbortController().signal);
+  const { fetch, sent } = fakeFetch(null);
+  const judge = hedraJudge({ fetch, apiKey: 'unused', model: 'model' });
+  const outcome = await askJudge(
+    judge,
+    { ...INPUT, asks: [], trial: 'closing' },
+    new AbortController().signal,
+  );
   expect(sent).toEqual([]);
-  expect(outcome).toEqual({said:{ownPart:null,specifics:null,result:null}});
+  expect(outcome).toEqual({ said: { ownPart: null, specifics: null, result: null } });
 });

@@ -1,4 +1,6 @@
-import { ruleFor } from '../shared/nudge/rules.ts';
+import { MOST_MISSED_NUDGES, PASS_MARK, ruleFor } from '../shared/nudge/rules.ts';
+import { describeLines } from './report.ts';
+import { scorePass } from './score.ts';
 import type { Judge } from '../shared/nudge/types.ts';
 import type { LabelledAnswer } from './fixtures.ts';
 import { type Replay, replay } from './replay.ts';
@@ -114,4 +116,59 @@ function describeStop({ answer, isResultSaid }: Stop, played: Replay, isRight: b
     }${others.map(({ kind }) => `, after ${kind}`).join('')}`,
     ...played.reasons.map((reason) => `    lost a call: ${reason}`),
   ].join('\n');
+}
+
+/**
+ * Include cuts in each trial pass. Keep the ordinary benchmark for earlier nudges on the
+ * cuts. Only the result at the stop has a different clock. Both completed controls must be quiet.
+ */
+export async function trialStops(
+  written: readonly Replay[],
+  judgeFor: (answer: LabelledAnswer) => Judge,
+  now: () => number,
+  print: (text: string) => void,
+): Promise<boolean> {
+  const stops = listStops(written.map(({ answer }) => answer));
+  const ordinary = [...written];
+  let missed = 0;
+  let falseStops = 0;
+  let quiet = true;
+  let calls = 0;
+  for (const stop of stops) {
+    const { answer, isResultSaid } = stop;
+    const played = await replay(answer, judgeFor(answer), now, true);
+    calls += played.counts.calls;
+    const shown = findLine(played) !== null;
+    if (isResultSaid && shown) falseStops++;
+    if (!isResultSaid && !shown) missed++;
+    if (isResultSaid && played.nudges.length) quiet = false;
+    print(describeStop(stop, played, shown !== isResultSaid));
+    for (const line of describeLines(played)) print(line);
+    ordinary.push({
+      ...played,
+      answer: {
+        ...answer,
+        expected: answer.expected.filter(
+          (label) => label.earnedAfterWord < answer.words.length && label.kind !== 'missing_result',
+        ),
+      },
+      nudges: played.nudges.filter((nudge) => nudge.kind !== 'missing_result'),
+    });
+  }
+  print(
+    `${stops.length - missed - falseStops} of ${stops.length} as they should be, for ${calls} calls.`,
+  );
+  const score = scorePass(ordinary);
+  const totalMissed = score.missed + missed;
+  const totalFalse = score.falseNudges + falseStops;
+  const passed =
+    stops.length > 0 &&
+    quiet &&
+    score.passed &&
+    totalMissed <= MOST_MISSED_NUDGES &&
+    totalFalse <= PASS_MARK.mostFalse;
+  print(
+    `Full trial ${passed ? 'passed' : 'FAILED'}: ${score.counts.calls} calls, ${totalFalse} false, ${totalMissed} missed, ${score.lost} lost, slowest ordinary ${score.slowestMs === null ? 'none' : Math.ceil(score.slowestMs) + ' ms'}, controls ${quiet ? 'quiet' : 'interrupted'}.\n`,
+  );
+  return passed;
 }

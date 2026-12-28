@@ -46,6 +46,9 @@ export function hedraJudge(settings: {
   return {
     usage,
     async judge(input, signal) {
+      if (input.trial && !input.asks.length) {
+        return { ownPart: null, specifics: null, result: null };
+      }
       if (usage.calls >= mostCalls) {
         usage.stopped = true;
         throw new JudgeFailure('error', `The run has made all of its ${mostCalls} calls.`);
