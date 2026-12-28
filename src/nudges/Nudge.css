@@ -10,6 +10,7 @@
 }
 
 .nudge-line {
+  overflow-wrap: anywhere;
   padding: 0.5rem 1rem;
   border-left: 4px solid var(--focus);
   border-radius: 0.25rem;

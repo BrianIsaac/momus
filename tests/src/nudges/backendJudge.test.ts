@@ -192,6 +192,22 @@ describe('backendJudge', () => {
     expect([open, ask, close].map((call) => call.mock.calls.length)).toEqual([0, 0, 0]);
   });
 
+  it('restores a hidden word only inside evidence, never in the draft', async () => {
+    const draft = 'My manager [name] and I';
+    const { judge } = makeJudge({
+      open: async () => 'stop',
+      ask: async () => ({ ...NOTHING, result: draft, draft }),
+    });
+    judge.begin();
+    await settle();
+    const reply = await judge.judge(
+      { question: 'What changed?', asks: ['result'], heard: HEARD, earlyStop: true },
+      new AbortController().signal,
+    );
+    expect(reply.result).toBe(restoreQuote(draft, HEARD));
+    expect(reply.draft).toBe(draft);
+  });
+
   it('gives a quote with a mark back as it was heard, so that it is found', async () => {
     const said = { ...NOTHING, ownPart: '[name] and I rewrote the parser', result: 'it held' };
     const { judge, askIt } = makeJudge({ ask: async () => said });

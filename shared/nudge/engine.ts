@@ -1,3 +1,5 @@
+import type { redact } from '../redact/redact.ts';
+import type { checkedLine } from './line.ts';
 import { findQuote, findResultMarker } from './quotes.ts';
 import { isMissingPart, NUDGES, type NudgeRule, RULES } from './rules.ts';
 import {
@@ -5,6 +7,7 @@ import {
   type Judge,
   JudgeFailure,
   type JudgeInput,
+  type JudgeReply,
   type Nudge,
   type Part,
   type Said,
@@ -14,7 +17,43 @@ import {
 
 /** What came of one call to the judge. */
 export type JudgeOutcome =
-  { readonly said: Said } | { readonly failure: FailureKind; readonly reason: string };
+  { readonly said: JudgeReply } | { readonly failure: FailureKind; readonly reason: string };
+
+/** The harness supplies both checks so the prepared sample loads neither. */
+interface TrialChecks {
+  readonly stopTopicsOnly?: boolean;
+  readonly redact: typeof redact;
+  readonly checkedLine: typeof checkedLine;
+}
+
+/** Supplied by the live judge only when the hold allows a topic. */
+export interface StopLines {
+  readonly readRedacted: () => string;
+  readonly checkedLine: typeof checkedLine;
+}
+
+/** A proposed sentence belongs to the same call and pause as its evidence. */
+interface Draft {
+  readonly id: number;
+  readonly askedAt: number;
+  readonly repliedAt: number;
+  readonly draft: string | null;
+  readonly heard: string;
+}
+
+/** Only the replay harness receives this detail, never part of a saved nudge. */
+export interface TrialLine extends Omit<Draft, 'heard'> {
+  readonly stopOpensAt: number | null;
+  readonly fallback: 'late' | 'absent' | 'rejected' | 'corrected' | null;
+}
+
+interface Display {
+  readonly type: 'nudge';
+  readonly nudge: Nudge;
+  readonly trial?: TrialLine;
+  /** Lets the page check the deadline again before putting the line on screen. */
+  readonly stopOpensAt?: number;
+}
 
 /** What the engine wants done. */
 export type EngineEvent =
@@ -22,7 +61,7 @@ export type EngineEvent =
   | { readonly type: 'ask'; readonly id: number; readonly input: JudgeInput }
   /** Stop waiting for this call. Its reply would be ignored. */
   | { readonly type: 'giveUp'; readonly id: number }
-  | { readonly type: 'nudge'; readonly nudge: Nudge };
+  | Display;
 
 /** What an answer has cost and lost so far. */
 export interface Counts {
@@ -52,6 +91,10 @@ interface Pause {
   stopCallsLeft: number;
   /** Whether a reply that can be relied on has looked for the result in the words before it. */
   isResultJudged: boolean;
+  /** Kept only for reuse of a sound result judgement at this stop. */
+  resultDraft?: Draft;
+  resultWasPresent?: boolean;
+  stopLine?: { readonly redacted: string; readonly draft: string };
 }
 
 /** The words the judge was given, and the pause it was asked in. */
@@ -72,6 +115,8 @@ type Places = Readonly<Record<Part, Span | null>>;
  */
 export class NudgeEngine {
   readonly #question: string;
+  readonly #stopLines?: () => StopLines | undefined;
+  readonly #trial: TrialChecks | false;
   readonly #askAfterMs: number;
   readonly #asks: readonly Part[];
   readonly #counts: Counts = {
@@ -83,7 +128,7 @@ export class NudgeEngine {
     overSpeech: 0,
     quotesNotFound: 0,
   };
-  readonly #shown: Nudge[] = [];
+  readonly #shown: Pick<Nudge, 'kind' | 'shownAt'>[] = [];
   /** For each part, every quote of a reply that was in the words the judge had been given. */
   readonly #quotes: Readonly<Record<Part, Set<string>>> = {
     ownPart: new Set(),
@@ -94,9 +139,16 @@ export class NudgeEngine {
   #lastSoundAt = Number.NEGATIVE_INFINITY;
   #pause: Pause | null = null;
   #open:
-    | (Heard & Pick<JudgeInput, 'asks'> & { readonly id: number; readonly askedAt: number })
+    | (Heard &
+        Pick<JudgeInput, 'asks'> & {
+          readonly id: number;
+          readonly askedAt: number;
+          readonly stopOnly: boolean;
+          stopText?: string;
+          readonly heard: string;
+        })
     | null = null;
-  #judged: (Heard & { readonly places: Places }) | null = null;
+  #judged: (Heard & { readonly places: Places; readonly trial?: Draft }) | null = null;
   #endedAt = Number.POSITIVE_INFINITY;
   #enabled = true;
 
@@ -108,10 +160,14 @@ export class NudgeEngine {
     question: string;
     asks: readonly Part[];
     playbackDelayMs?: number | undefined;
+    trial?: TrialChecks | false;
+    stopLines?: () => StopLines | undefined;
   }) {
     const delay = about.playbackDelayMs ?? 0;
     this.#askAfterMs = Math.min(RULES.askAfterMs, Math.max(0, RULES.stallMs - delay));
-    this.#question = about.question;
+    this.#stopLines = about.stopLines;
+    this.#trial = about.trial ?? false;
+    this.#question = this.#trial ? this.#trial.redact(about.question) : about.question;
     this.#asks = about.asks;
   }
 
@@ -131,6 +187,13 @@ export class NudgeEngine {
    * @param words - Every word of the answer so far, in order.
    */
   hear(words: readonly Word[]): void {
+    if (this.#open?.stopText !== undefined || this.#pause?.stopLine) {
+      if (
+        words.map(({ text }) => text).join(' ') !== this.#words.map(({ text }) => text).join(' ')
+      ) {
+        this.#forgetStopLine();
+      }
+    }
     this.#words = words;
     const last = words.at(-1);
     if (!last) {
@@ -159,6 +222,7 @@ export class NudgeEngine {
    * @param at - When the level was that of speech.
    */
   sound(at: number): void {
+    if (this.#open?.stopText !== undefined || this.#pause?.stopLine) this.#forgetStopLine();
     this.#noteStalls(at);
     this.#lastSoundAt = Math.max(this.#lastSoundAt, at);
     for (const pause of this.#pauses()) {
@@ -174,7 +238,14 @@ export class NudgeEngine {
    * @param enabled - False to ask and show nothing.
    */
   setEnabled(enabled: boolean): void {
+    if (!enabled) this.#forgetStopLine();
     this.#enabled = enabled;
+  }
+
+  /** A correction or a switch going off retires wording, even if a reply is still in flight. */
+  #forgetStopLine(): void {
+    if (this.#open) delete this.#open.stopText;
+    if (this.#pause) delete this.#pause.stopLine;
   }
 
   /**
@@ -207,12 +278,34 @@ export class NudgeEngine {
     } else {
       const { words, pause, asks } = open;
       const isSure = this.#learn(words, outcome.said);
+      const trial =
+        this.#trial && isSure
+          ? {
+              id,
+              askedAt: open.askedAt,
+              repliedAt: now,
+              heard: open.heard,
+              draft: outcome.said.draft ?? null,
+            }
+          : undefined;
       if (asks.includes('result')) {
+        // A positive judgement cannot become a missing result if its quote is edited away.
+        if (trial && outcome.said.result === null) pause.resultDraft = trial;
+        if (isSure && this.#stopLines?.()) {
+          pause.resultWasPresent = outcome.said.result !== null;
+          if (open.stopText !== undefined && !pause.resultWasPresent && outcome.said.draft) {
+            pause.stopLine = { redacted: open.stopText, draft: outcome.said.draft };
+          }
+        }
         pause.isResultJudged ||= isSure;
         // A result that nobody said leaves it unsure whether there is one.
         pause.stopCallsLeft = isSure || outcome.said.result === null ? pause.stopCallsLeft : 0;
       }
-      this.#judged = isSure ? { words, pause, places: this.#known(words) } : null;
+      // A stop call only checks the result. It cannot decide an earlier ordinary gap.
+      this.#judged =
+        isSure && !(open.stopOnly && (this.#trial || this.#stopLines?.()))
+          ? { words, pause, places: this.#known(words), trial }
+          : null;
     }
   }
 
@@ -230,10 +323,11 @@ export class NudgeEngine {
       this.#open = null;
       this.#counts.timeout++;
     }
-    const nudge = this.#decide(now) ?? this.#decideOnStop(now);
-    if (nudge) {
-      this.#shown.push(nudge);
-      events.push({ type: 'nudge', nudge });
+    const display = this.#decide(now) ?? this.#decideOnStop(now);
+    if (display) {
+      const { kind, shownAt } = display.nudge;
+      this.#shown.push({ kind, shownAt });
+      events.push(display);
     }
     const input = this.#ask(now) ?? this.#askOnStop(now);
     if (input) {
@@ -330,7 +424,7 @@ export class NudgeEngine {
       return null;
     }
     pause.stopCallsLeft--;
-    return this.#call(pause, ['result'], now);
+    return this.#call(pause, ['result'], now, true);
   }
 
   /**
@@ -341,14 +435,37 @@ export class NudgeEngine {
    * @param now - The time.
    * @returns What to ask.
    */
-  #call(pause: Pause, asks: readonly Part[], now: number): JudgeInput {
+  #call(pause: Pause, asks: readonly Part[], now: number, stopOnly = false): JudgeInput {
     this.#counts.calls++;
-    this.#open = { id: this.#counts.calls, askedAt: now, words: this.#words, pause, asks };
-    return {
-      question: this.#question,
+    const text = this.#words.map(({ text }) => text).join(' ');
+    const heard = this.#trial ? this.#trial.redact(text).slice(0, 6_000) : text;
+    this.#open = {
+      id: this.#counts.calls,
+      askedAt: now,
+      words: this.#words,
+      pause,
       asks,
-      heard: this.#words.map(({ text }) => text).join(' '),
+      heard,
+      stopOnly,
     };
+    const input = { question: this.#question, asks, heard };
+    const lines = stopOnly && this.#stopLines?.();
+    if (lines) {
+      this.#open.stopText = lines.readRedacted();
+      return { ...input, earlyStop: true };
+    }
+    if (!this.#trial) return input;
+    // With several parts due, spend the reply budget on evidence alone.
+    if (asks.length > 1 || (this.#trial.stopTopicsOnly && !stopOnly)) {
+      return { ...input, trial: 'evidence' };
+    }
+    const earliest = Math.max(
+      now,
+      pause.silentFrom + RULES.stallMs,
+      (this.#shown.at(-1)?.shownAt ?? Number.NEGATIVE_INFINITY) + RULES.apartMs,
+    );
+    const closing = earliest >= (this.#words[0]?.start ?? now) + RULES.endingFromMs;
+    return { ...input, trial: closing ? 'closing' : 'ordinary' };
   }
 
   /**
@@ -360,7 +477,7 @@ export class NudgeEngine {
    * @returns Its row in the table, or null when the person has not stopped, has said the result as
    *   far as is known, or may not be shown it now.
    */
-  #findStop(now: number): NudgeRule | null {
+  #findStop(now: number): { rule: NudgeRule; opensAt: number } | null {
     const pause = this.#pause;
     const start = this.#words[0]?.start;
     const rule = NUDGES.find(({ kind }) => kind === 'missing_result');
@@ -380,7 +497,9 @@ export class NudgeEngine {
       now < Math.min(start + RULES.endingFromMs, this.#endedAt) &&
       this.#shown.length < RULES.mostNudges &&
       !this.#wasShown(rule);
-    return isDue && isEarned(rule, this.#words, this.#known(this.#words)) ? rule : null;
+    return isDue && isEarned(rule, this.#words, this.#known(this.#words))
+      ? { rule, opensAt }
+      : null;
   }
 
   /**
@@ -389,16 +508,67 @@ export class NudgeEngine {
    * @param now - The time.
    * @returns The nudge to show now, or null.
    */
-  #decideOnStop(now: number): Nudge | null {
-    const rule = this.#pause?.isResultJudged ? this.#findStop(now) : null;
-    return (
-      rule && {
-        kind: rule.kind,
-        sentence: rule.sentence,
-        afterWord: this.#words.length - 1,
-        shownAt: now,
-      }
+  #decideOnStop(now: number): Display | null {
+    const pause = this.#pause;
+    if (!pause?.isResultJudged || pause.resultWasPresent || (this.#trial && !pause.resultDraft))
+      return null;
+    const stop = this.#findStop(now);
+    if (!stop) return null;
+    const display = this.#display(
+      stop.rule,
+      this.#words.length - 1,
+      now,
+      pause,
+      pause.resultDraft,
+      stop.opensAt,
     );
+    const lines = this.#stopLines?.();
+    if (!lines) return display;
+    const candidate = pause.stopLine;
+    delete pause.stopLine;
+    const sentence =
+      candidate &&
+      now <= stop.opensAt + RULES.qualifyByMs &&
+      candidate.redacted === lines.readRedacted()
+        ? lines.checkedLine(stop.rule.kind, candidate.draft, this.#question, candidate.redacted)
+        : stop.rule.sentence;
+    return { ...display, stopOpensAt: stop.opensAt, nudge: { ...display.nudge, sentence } };
+  }
+
+  /** Choose words only after the decision. The stop window includes time spent on a lost call. */
+  #display(
+    rule: NudgeRule,
+    afterWord: number,
+    shownAt: number,
+    pause: Pause,
+    trial?: Draft,
+    stopOpensAt: number | null = null,
+  ): Display {
+    const nudge = { kind: rule.kind, sentence: rule.sentence, afterWord, shownAt };
+    if (!trial || !this.#trial) return { type: 'nudge', nudge };
+    const { checkedLine, redact } = this.#trial;
+    const { id, askedAt, repliedAt, heard, draft } = trial;
+    // A second kind may reuse the evidence, never the first kind's wording.
+    if (pause.resultDraft === trial) {
+      pause.resultDraft = { ...trial, heard: '', draft: null };
+    }
+    let fallback: TrialLine['fallback'] = null;
+    if (shownAt > (stopOpensAt ?? pause.endedAt) + RULES.qualifyByMs) {
+      fallback = 'late';
+    } else if (draft === null) {
+      fallback = 'absent';
+    } else if (checkedLine(rule.kind, draft, this.#question, heard) === rule.sentence) {
+      fallback = 'rejected';
+    } else {
+      const current = redact(this.#words.map(({ text }) => text).join(' '));
+      nudge.sentence = checkedLine(rule.kind, draft, this.#question, current);
+      if (nudge.sentence === rule.sentence) fallback = 'corrected';
+    }
+    return {
+      type: 'nudge',
+      nudge,
+      trial: { id, askedAt, repliedAt, draft, stopOpensAt, fallback },
+    };
   }
 
   /**
@@ -424,6 +594,12 @@ export class NudgeEngine {
     return parts.length ? parts : this.#asks;
   }
 
+  /** Check the spoken span as well as the wire length since lookup ignores spacing. */
+  #evidence(words: readonly Word[], quote: string): Span | null {
+    const span = findQuote(words, quote);
+    return this.#trial && span && span.toWord - span.fromWord >= 8 ? null : span;
+  }
+
   /**
    * Keeps every quote of a reply that is in the transcript, and counts those that are not.
    *
@@ -438,7 +614,7 @@ export class NudgeEngine {
       if (quote === null) {
         continue;
       }
-      if (findQuote(words, quote)) {
+      if (this.#evidence(words, quote)) {
         this.#quotes[part].add(quote);
       } else {
         this.#counts.quotesNotFound++;
@@ -463,7 +639,7 @@ export class NudgeEngine {
     };
     for (const part of this.#asks) {
       for (const quote of this.#quotes[part]) {
-        const found = findQuote(words, quote);
+        const found = this.#evidence(words, quote);
         if (found && found.toWord > (places[part]?.toWord ?? -1)) {
           places[part] = found;
         }
@@ -478,7 +654,7 @@ export class NudgeEngine {
    * @param now - The time.
    * @returns The nudge to show now, or null.
    */
-  #decide(now: number): Nudge | null {
+  #decide(now: number): Display | null {
     const judged = this.#judged;
     if (!judged) {
       return null;
@@ -512,12 +688,15 @@ export class NudgeEngine {
       this.#counts.overSpeech++;
       return null;
     }
-    return {
-      kind: rule.kind,
-      sentence: rule.sentence,
-      afterWord: words.length - 1,
-      shownAt: now,
-    };
+    if (this.#trial && this.#words !== words) {
+      // A correction can invalidate an earned line, never earn a different one on this reply.
+      const live = this.#due(
+        { words: this.#words, places: this.#known(this.#words) },
+        Math.min(now, deadline),
+      );
+      if (live?.kind !== rule.kind) return null;
+    }
+    return this.#display(rule, words.length - 1, now, pause, judged.trial);
   }
 
   /**

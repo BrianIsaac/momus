@@ -356,8 +356,11 @@ function OneAnswer({
           <li>Time of each call: {listTimes(callTimes)}</li>
           {shown.map(({ kind, afterWord, delayMs }) => (
             <li key={kind}>
-              Shown: "{ruleFor(kind).sentence}" after word {afterWord + 1}, {listTimes([delayMs])}{' '}
-              after it ended
+              Shown:{' '}
+              {kind === 'missing_result' && account.adaptiveResult
+                ? 'a question about the result'
+                : `"${ruleFor(kind).sentence}"`}{' '}
+              after word {afterWord + 1}, {listTimes([delayMs])} after it ended
             </li>
           ))}
           {why !== null && <li>No more nudges: {why}</li>}

@@ -4,13 +4,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, internal } from '../../convex/_generated/api';
 import { MAX_HEARD_LENGTH } from '../../convex/nudges';
 import schema from '../../convex/schema';
-import { buildMessages, replySchema } from '../../shared/nudge/prompt';
+import { ADAPTIVE_STOP_LINES, buildMessages, replySchema } from '../../shared/nudge/prompt';
 import { RULES } from '../../shared/nudge/rules';
 import type { Part } from '../../shared/nudge/types';
 import { redact } from '../../shared/redact/redact';
 import type { Price, Service } from '../../shared/spend/prices';
 import { hedraBody } from '../fixtures/jobPosts/load';
 import { modules } from './modules';
+
+const deployment = vi.hoisted(() => ({ enabled: undefined as boolean | undefined }));
+vi.mock('../../shared/nudge/prompt', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../shared/nudge/prompt')>();
+  return {
+    ...original,
+    get ADAPTIVE_STOP_LINES() {
+      return deployment.enabled ?? original.ADAPTIVE_STOP_LINES;
+    },
+  };
+});
 
 /** Made-up prices: one millionth of a dollar a token. */
 vi.mock('../../shared/spend/prices', async (importOriginal) => {
@@ -111,6 +122,7 @@ async function readFailure(call: Promise<unknown>): Promise<unknown> {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 26, 12) });
+  deployment.enabled = undefined;
   vi.stubEnv('DAILY_SPEND_CAP_CENTS', '1000');
   vi.stubEnv('HEDRA_API_KEY', 'YOUR_KEY_HERE');
   vi.stubEnv('HEDRA_TEXT_MODEL', 'a-model');
@@ -368,6 +380,110 @@ describe('nudges.judge', () => {
     expect(await readFailure(judge('[contact]'))).toMatchObject({ kind: 'error', isFinal: true });
 
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe('wording at an early stop', () => {
+  const stop = { question: 0, parts: ['result'] as Part[], heard: HEARD, earlyStop: true };
+  const evidence = { ownPart: null, specifics: null, result: null };
+
+  beforeEach(() => {
+    deployment.enabled = true;
+    letHedra(async () => new Response(hedraBody(JSON.stringify({ ...SAID, topic: 'the parser' }))));
+  });
+
+  it('reserves enough for the serialised body of every subset, including escaped controls', async () => {
+    const { open, backend, secret, readHolds } = await openAnswer();
+    expect(await open()).toBe('stop');
+    expect(await open()).toBe('stop');
+    const heard = '\u0001'.repeat(MAX_HEARD_LENGTH);
+    for (let mask = 0; mask < 8; mask++) {
+      const parts = ALL_PARTS.filter((_, i) => mask & (1 << i));
+      await backend.action(api.nudges.judge, { secret, question: 0, heard, parts });
+    }
+    await backend.action(api.nudges.judge, { ...stop, secret, heard });
+    const [hold] = await readHolds();
+    expect(sentToHedra()).toHaveLength(9);
+    for (const request of sentToHedra()) {
+      const bytes = new TextEncoder().encode(JSON.stringify(request)).length;
+      expect(bytes).toBeGreaterThan(6 * MAX_HEARD_LENGTH);
+      expect(hold?.callMicros).toBeGreaterThanOrEqual(bytes + request.max_tokens);
+    }
+  });
+
+  it('covers escaped text even for a question that can never earn a result', async () => {
+    const { open, judge, readHolds } = await openAnswer(['ownPart']);
+    expect(await open()).toBeNull();
+    await judge('\u0001'.repeat(MAX_HEARD_LENGTH));
+    const [request] = sentToHedra();
+    const bytes = new TextEncoder().encode(JSON.stringify(request)).length;
+    expect((await readHolds())[0]?.callMicros).toBeGreaterThanOrEqual(bytes + request.max_tokens);
+  });
+
+  it('asks for the topic only with a dedicated result check and keeps old replies usable', async () => {
+    const { open, backend, secret } = await openAnswer();
+    await open();
+    const ask = (earlyStop?: boolean, parts = stop.parts) =>
+      backend.action(api.nudges.judge, { ...stop, secret, parts, earlyStop });
+    expect(await ask()).toEqual(evidence);
+    expect(await ask(true, ALL_PARTS)).toEqual(SAID);
+    expect(await ask(true)).toEqual({ ...evidence, draft: 'What happened to the parser?' });
+    letHedra(async () => new Response(hedraBody(JSON.stringify(SAID))));
+    expect(await ask(true)).toEqual({ ...evidence, draft: null });
+    const [ordinary, several, result] = sentToHedra();
+    expect(ordinary.response_format.json_schema.schema).toEqual(replySchema(['result']));
+    expect(several.response_format.json_schema.schema).toEqual(replySchema(ALL_PARTS));
+    expect(result.messages).toEqual(
+      buildMessages({
+        question: QUESTION,
+        asks: ['result'],
+        heard: HEARD,
+        trial: 'ordinary',
+      }),
+    );
+    expect(result.response_format.json_schema.schema).toEqual(replySchema(['result'], 'ordinary'));
+  });
+
+  it('cannot opt in from the page or use an older, smaller hold after a switch change', async () => {
+    deployment.enabled = undefined;
+    expect(ADAPTIVE_STOP_LINES).toBe(false);
+    const { open, backend, secret } = await openAnswer();
+    expect(await open()).toBeNull();
+    const ask = () => backend.action(api.nudges.judge, { ...stop, secret });
+    expect(await ask()).toEqual(evidence);
+    deployment.enabled = true;
+    expect(await open()).toBeNull();
+    expect(await ask()).toEqual(evidence);
+    for (const request of sentToHedra()) {
+      expect(request.response_format.json_schema.schema).toEqual(replySchema(['result']));
+    }
+  });
+
+  it('drops wording if disabled while waiting for evidence', async () => {
+    const { open, backend, secret } = await openAnswer();
+    await open();
+    letHedra(async () => {
+      deployment.enabled = false;
+      return new Response(hedraBody(JSON.stringify({ ...SAID, topic: 'the parser' })));
+    });
+    expect(await backend.action(api.nudges.judge, { ...stop, secret })).toEqual(evidence);
+    expect(sentToHedra()[0].response_format.json_schema.schema.required).toContain('topic');
+  });
+
+  it('sends nothing on refusal or on the sixteenth attempt', async () => {
+    const { open, backend, secret } = await openAnswer();
+    vi.stubEnv('DAILY_SPEND_CAP_CENTS', '');
+    await expect(open()).rejects.toThrow();
+    const ask = () => backend.action(api.nudges.judge, { ...stop, secret });
+    expect(await readFailure(ask())).toMatchObject({ isFinal: true });
+    expect(send).not.toHaveBeenCalled();
+    vi.stubEnv('DAILY_SPEND_CAP_CENTS', '1000');
+    const next = await openAnswer();
+    await next.open();
+    const attempt = () => next.backend.action(api.nudges.judge, { ...stop, secret: next.secret });
+    for (let i = 0; i < 15; i++) await attempt();
+    expect(await readFailure(attempt())).toMatchObject({ isFinal: true });
+    expect(sentToHedra()).toHaveLength(15);
   });
 });
 
