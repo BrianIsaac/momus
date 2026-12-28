@@ -1578,6 +1578,17 @@ describe('early stop wording in the page', () => {
     ]);
   });
 
+  it('will not carry a draft across a new voice and a second five seconds of quiet', () => {
+    const engine = new NudgeEngine({ ...about, stopLines: () => checks });
+    engine.hear(words);
+    engine.tick(25_000);
+    engine.sound(25_100);
+    engine.reply(1, { said: { ...NOTHING_SAID, draft } }, 25_500);
+    expect(engine.tick(25_500)).toEqual([]);
+    expect(engine.tick(30_100)).toMatchObject([{ nudge: { sentence: fixed } }]);
+    expect(engine.counts.calls).toBe(1);
+  });
+
   it('reuses an ordinary judgement with fixed words and never calls for wording alone', () => {
     const engine = new NudgeEngine({ ...about, stopLines: () => checks });
     engine.hear(speak(0, 38_500));

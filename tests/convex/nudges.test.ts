@@ -12,6 +12,17 @@ import type { Price, Service } from '../../shared/spend/prices';
 import { hedraBody } from '../fixtures/jobPosts/load';
 import { modules } from './modules';
 
+const deployment = vi.hoisted(() => ({ enabled: undefined as boolean | undefined }));
+vi.mock('../../shared/nudge/prompt', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../shared/nudge/prompt')>();
+  return {
+    ...original,
+    get ADAPTIVE_STOP_LINES() {
+      return deployment.enabled ?? original.ADAPTIVE_STOP_LINES;
+    },
+  };
+});
+
 /** Made-up prices: one millionth of a dollar a token. */
 vi.mock('../../shared/spend/prices', async (importOriginal) => {
   const text: Price = {
@@ -111,7 +122,7 @@ async function readFailure(call: Promise<unknown>): Promise<unknown> {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 26, 12) });
-  vi.stubEnv('ADAPTIVE_STOP_LINES', undefined);
+  deployment.enabled = undefined;
   vi.stubEnv('DAILY_SPEND_CAP_CENTS', '1000');
   vi.stubEnv('HEDRA_API_KEY', 'YOUR_KEY_HERE');
   vi.stubEnv('HEDRA_TEXT_MODEL', 'a-model');
@@ -377,7 +388,7 @@ describe('wording at an early stop', () => {
   const evidence = { ownPart: null, specifics: null, result: null };
 
   beforeEach(() => {
-    vi.stubEnv('ADAPTIVE_STOP_LINES', 'on');
+    deployment.enabled = true;
     letHedra(async () => new Response(hedraBody(JSON.stringify({ ...SAID, topic: 'the parser' }))));
   });
 
@@ -398,6 +409,15 @@ describe('wording at an early stop', () => {
       expect(bytes).toBeGreaterThan(6 * MAX_HEARD_LENGTH);
       expect(hold?.callMicros).toBeGreaterThanOrEqual(bytes + request.max_tokens);
     }
+  });
+
+  it('covers escaped text even for a question that can never earn a result', async () => {
+    const { open, judge, readHolds } = await openAnswer(['ownPart']);
+    expect(await open()).toBeNull();
+    await judge('\u0001'.repeat(MAX_HEARD_LENGTH));
+    const [request] = sentToHedra();
+    const bytes = new TextEncoder().encode(JSON.stringify(request)).length;
+    expect((await readHolds())[0]?.callMicros).toBeGreaterThanOrEqual(bytes + request.max_tokens);
   });
 
   it('asks for the topic only with a dedicated result check and keeps old replies usable', async () => {
@@ -425,12 +445,12 @@ describe('wording at an early stop', () => {
   });
 
   it('cannot opt in from the page or use an older, smaller hold after a switch change', async () => {
-    vi.stubEnv('ADAPTIVE_STOP_LINES', undefined);
+    deployment.enabled = undefined;
     const { open, backend, secret } = await openAnswer();
     expect(await open()).toBeNull();
     const ask = () => backend.action(api.nudges.judge, { ...stop, secret });
     expect(await ask()).toEqual(evidence);
-    vi.stubEnv('ADAPTIVE_STOP_LINES', 'on');
+    deployment.enabled = true;
     expect(await open()).toBeNull();
     expect(await ask()).toEqual(evidence);
     for (const request of sentToHedra()) {
@@ -442,7 +462,7 @@ describe('wording at an early stop', () => {
     const { open, backend, secret } = await openAnswer();
     await open();
     letHedra(async () => {
-      vi.stubEnv('ADAPTIVE_STOP_LINES', '');
+      deployment.enabled = false;
       return new Response(hedraBody(JSON.stringify({ ...SAID, topic: 'the parser' })));
     });
     expect(await backend.action(api.nudges.judge, { ...stop, secret })).toEqual(evidence);
