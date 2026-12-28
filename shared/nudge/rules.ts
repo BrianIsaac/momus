@@ -53,6 +53,10 @@ export const RULES = {
   latestMs: 3_400,
   /** How long a call to the judge may take. */
   giveUpMs: 3_000,
+  /** Silence that tells somebody who has stopped from somebody who is thinking. */
+  stopMs: 5_000,
+  /** Calls to the judge in one such silence. The second is made only when the first was lost. */
+  mostStopCalls: 2,
   /** Words that may follow the pause before a nudge would talk over the person. */
   mostWordsSince: 3,
   mostNudges: 2,

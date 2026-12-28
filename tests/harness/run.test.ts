@@ -175,6 +175,14 @@ describe('the command', () => {
     expect(status).toBe(0);
   });
 
+  it('plays the stops instead when it is told to, and exits 0', () => {
+    const { status, stdout } = runCommand('--stops');
+
+    expect(stdout).toContain('Stops before 40 seconds');
+    expect(stdout).not.toContain('Pass 1');
+    expect(status).toBe(0);
+  });
+
   it('says which key the live run is missing and exits 1', () => {
     const { status, stdout } = runCommand('--live');
 

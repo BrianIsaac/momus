@@ -1008,6 +1008,81 @@ describe('a nudge', () => {
   });
 });
 
+describe('somebody who stops after 25 seconds without the result', () => {
+  const SHORT = talk([600, 25_600]);
+  const STOP = endOf(SHORT);
+  const RESULT = 'You have not said the result yet.';
+
+  /**
+   * Plays the short answer and the silence after it.
+   *
+   * @param lasts - How long the silence lasts.
+   * @param noise - What is heard in it, from the end of the last word.
+   */
+  async function playStop(lasts: number, noise?: Noise): Promise<Page> {
+    const page = await openPage(['result']);
+    await page.start();
+    const noises = noise ? [moveBy(noise, STOP)] : [];
+    await page.play({ words: SHORT, until: STOP + lasts, noises });
+    return page;
+  }
+
+  it('sees the line once five seconds have passed and the judge has replied, for six seconds', async () => {
+    const page = await playStop(5_000);
+    expect(page.seen()).toBeNull();
+    await page.play({ words: SHORT, until: STOP + 5_500 });
+    expect(page.seen()).toBe(RESULT);
+    await page.pass(SHOWN_MS);
+
+    expect(page.seen()).toBeNull();
+    expect(page.account()).toMatchObject({
+      shown: [{ kind: 'missing_result', afterWord: SHORT.length - 1 }],
+      counts: { ...CLEAN, calls: 1 },
+    });
+  });
+
+  it.each([
+    ['a cough that is no word', 400, 1],
+    ['more than two seconds of speech that no words have come for', 2_500, 0],
+  ])('with %s late in the silence, %i ms long, sees %i line', async (_, long, count) => {
+    const page = await playStop(2_500 + long + 5_500, { from: 2_500, to: 2_500 + long });
+
+    expect(page.transcript().readTiming().unheardMs).toBeGreaterThan(2_000);
+    expect(page.account().shown).toHaveLength(count);
+  });
+
+  it('sees it also when the last words came more than two seconds late', async () => {
+    const page = await openPage(['result']);
+    await page.start();
+    const deliveries = [
+      { at: STOP - 5_000, count: SHORT.length - 18 },
+      { at: STOP + 2_100, count: SHORT.length },
+    ];
+    await page.play({ words: SHORT, until: STOP + 5_500, deliveries });
+
+    expect(page.transcript().readTiming().delayMs).toBeGreaterThan(2_000);
+    expect(page.seen()).toBe(RESULT);
+  });
+
+  it('sees nothing after a few words that a lost connection has kept back', async () => {
+    const page = await playStop(1_000);
+    await page.act(() => FakeSocket.made[0]?.drop());
+    const noises = [{ from: STOP + 2_500, to: STOP + 2_900 }];
+    await page.play({ words: SHORT, until: STOP + 9_000, noises, deliveries: [] });
+
+    expect(page.transcript().phase).toBe('reconnecting');
+    expect(page.account()).toMatchObject({ shown: [], counts: CLEAN });
+  });
+
+  it('never sees a line that the browser would draw more than a second late', async () => {
+    const page = await playStop(5_200);
+    await page.pass(1_600);
+
+    expect(page.seen()).toBeNull();
+    expect(page.account()).toMatchObject({ shown: [], counts: { ...CLEAN, calls: 1, late: 1 } });
+  });
+});
+
 describe('a click in the silence', () => {
   const offsets = Array.from({ length: 23 }, (_, index) => index * 50);
 

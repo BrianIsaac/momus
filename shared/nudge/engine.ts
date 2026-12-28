@@ -48,6 +48,10 @@ interface Pause {
   /** When the silence became a stall, or null while it has not. */
   stalledAt: number | null;
   asked: boolean;
+  /** How often the judge may still be asked about the result because the person has stopped. */
+  stopCallsLeft: number;
+  /** Whether a reply that can be relied on has looked for the result in the words before it. */
+  isResultJudged: boolean;
 }
 
 /** The words the judge was given, and the pause it was asked in. */
@@ -89,7 +93,9 @@ export class NudgeEngine {
   #words: readonly Word[] = [];
   #lastSoundAt = Number.NEGATIVE_INFINITY;
   #pause: Pause | null = null;
-  #open: (Heard & { readonly id: number; readonly askedAt: number }) | null = null;
+  #open:
+    | (Heard & Pick<JudgeInput, 'asks'> & { readonly id: number; readonly askedAt: number })
+    | null = null;
   #judged: (Heard & { readonly places: Places }) | null = null;
   #endedAt = Number.POSITIVE_INFINITY;
   #enabled = true;
@@ -141,6 +147,8 @@ export class NudgeEngine {
       silentFrom: Math.max(last.end, this.#lastSoundAt),
       stalledAt: null,
       asked: false,
+      stopCallsLeft: RULES.mostStopCalls,
+      isResultJudged: false,
     };
   }
 
@@ -197,8 +205,13 @@ export class NudgeEngine {
     } else if ('failure' in outcome) {
       this.#counts[outcome.failure]++;
     } else {
-      const { words, pause } = open;
+      const { words, pause, asks } = open;
       const isSure = this.#learn(words, outcome.said);
+      if (asks.includes('result')) {
+        pause.isResultJudged ||= isSure;
+        // A result that nobody said leaves it unsure whether there is one.
+        pause.stopCallsLeft = isSure || outcome.said.result === null ? pause.stopCallsLeft : 0;
+      }
       this.#judged = isSure ? { words, pause, places: this.#known(words) } : null;
     }
   }
@@ -217,12 +230,12 @@ export class NudgeEngine {
       this.#open = null;
       this.#counts.timeout++;
     }
-    const nudge = this.#decide(now);
+    const nudge = this.#decide(now) ?? this.#decideOnStop(now);
     if (nudge) {
       this.#shown.push(nudge);
       events.push({ type: 'nudge', nudge });
     }
-    const input = this.#ask(now);
+    const input = this.#ask(now) ?? this.#askOnStop(now);
     if (input) {
       events.push({ type: 'ask', id: this.#counts.calls, input });
     }
@@ -295,13 +308,97 @@ export class NudgeEngine {
       return null;
     }
     pause.asked = true;
+    return this.#call(pause, asks, now);
+  }
+
+  /**
+   * Asks about the result alone when the person has stopped without it, as far as is known.
+   *
+   * @param now - The time.
+   * @returns What to ask, or null.
+   */
+  #askOnStop(now: number): JudgeInput | null {
+    const pause = this.#pause;
+    if (
+      !pause ||
+      pause.isResultJudged ||
+      pause.stopCallsLeft === 0 ||
+      this.#open ||
+      this.#counts.calls >= RULES.mostCalls ||
+      !this.#findStop(now)
+    ) {
+      return null;
+    }
+    pause.stopCallsLeft--;
+    return this.#call(pause, ['result'], now);
+  }
+
+  /**
+   * Opens a call about the words so far.
+   *
+   * @param pause - The pause it is made in.
+   * @param asks - The parts to ask about.
+   * @param now - The time.
+   * @returns What to ask.
+   */
+  #call(pause: Pause, asks: readonly Part[], now: number): JudgeInput {
     this.#counts.calls++;
-    this.#open = { id: this.#counts.calls, askedAt: now, words: this.#words, pause };
+    this.#open = { id: this.#counts.calls, askedAt: now, words: this.#words, pause, asks };
     return {
       question: this.#question,
       asks,
       heard: this.#words.map(({ text }) => text).join(' '),
     };
+  }
+
+  /**
+   * Finds the nudge for somebody who has stopped before the result is asked for at a pause. There
+   * the pause itself is too early to earn it, so the length of the silence does. It counts from the
+   * last word or voice, and the order of the table and the number of words have no say in it.
+   *
+   * @param now - The time.
+   * @returns Its row in the table, or null when the person has not stopped, has said the result as
+   *   far as is known, or may not be shown it now.
+   */
+  #findStop(now: number): NudgeRule | null {
+    const pause = this.#pause;
+    const start = this.#words[0]?.start;
+    const rule = NUDGES.find(({ kind }) => kind === 'missing_result');
+    if (!pause || start === undefined || !rule || !this.#asks.includes(rule.part)) {
+      return null;
+    }
+    const lastShownAt = this.#shown.at(-1)?.shownAt ?? Number.NEGATIVE_INFINITY;
+    const opensAt = Math.max(
+      Math.max(pause.silentFrom, this.#lastSoundAt) + RULES.stopMs,
+      start + RULES.earliestMs,
+      lastShownAt + RULES.apartMs,
+    );
+    const isDue =
+      this.#enabled &&
+      pause.endedAt < start + rule.from &&
+      now >= opensAt &&
+      now < Math.min(start + RULES.endingFromMs, this.#endedAt) &&
+      this.#shown.length < RULES.mostNudges &&
+      !this.#wasShown(rule);
+    return isDue && isEarned(rule, this.#words, this.#known(this.#words)) ? rule : null;
+  }
+
+  /**
+   * Decides on the present silence, once a reply has looked for the result in the words before it.
+   *
+   * @param now - The time.
+   * @returns The nudge to show now, or null.
+   */
+  #decideOnStop(now: number): Nudge | null {
+    const rule = this.#pause?.isResultJudged ? this.#findStop(now) : null;
+    return (
+      rule && {
+        kind: rule.kind,
+        sentence: rule.sentence,
+        afterWord: this.#words.length - 1,
+        shownAt: now,
+      }
+    );
   }
 
   /**
