@@ -429,3 +429,27 @@ describe('the replay trial', () => {
     expect(stdout).toMatch(/draft=null.*fallback=absent.*ask=\d+ ms.*reply=\d+ ms.*display=\d+ ms/);
   });
 });
+
+it('uses only written fixture completions on the priced trial model and counts losses on stops', async () => {
+  const printed: string[] = [];
+  const requests: string[] = [];
+  const code = await main({
+    args:['--live','--trial'],
+    env:{HEDRA_API_KEY:KEY,HEDRA_TEXT_MODEL:'glm-5.3-flash'},
+    print: text=>printed.push(text),
+    fetch: async (url,init) => {
+      requests.push(url);
+      const body = JSON.parse(String(init.body));
+      const {question,answerSoFar} = JSON.parse(body.messages[1].content);
+      const answer = ANSWERS.written.find(item=>item.question===question);
+      if (!answer || !answer.words.map(w=>w.text).join(' ').startsWith(answerSoFar)) throw new Error('Unexpected input');
+      return new Response('',{status:500});
+    },
+  });
+  expect(code).toBe(1);
+  expect(requests.length).toBeGreaterThan(0);
+  expect(requests.length).toBeLessThanOrEqual(150);
+  expect(requests.every(url=>url.endsWith('/chat/completions'))).toBe(true);
+  expect(printed.join('\n')).toContain('FAILED: 0 of 3 passes');
+  expect(printed.join('\n')).not.toContain('Unexpected input');
+});
