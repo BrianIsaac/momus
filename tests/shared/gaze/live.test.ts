@@ -53,7 +53,7 @@ describe('the live camera trace', () => {
   it('gives only the current situation, with no grace for a blink, return or frozen feed', () => {
     for (const [at, actual] of replay(direction(trace.look))) {
       const expected =
-        at >= 40000 && at < 41000
+        (at >= 40000 && at < 41000) || (at > 59500 && at < 60000)
           ? 'repeatedAway'
           : (at >= 60000 && at < 61000) || (at > 64100 && at < 65200)
             ? 'lateDrift'

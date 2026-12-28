@@ -18,7 +18,7 @@ const CAMERA_FILES = ['src/review/BodyLanguage.tsx', 'src/session/cameraRecord.t
 /** The one file that touches the camera and that a file that sends may import. */
 const DOOR = 'src/session/OnDevice.tsx';
 /** Every name declared here is the name of a measure. */
-const MEASURES = 'shared/gaze/summarise.ts';
+const MEASURES = ['shared/gaze/summarise.ts', 'shared/gaze/live.ts'];
 
 /**
  * The packages a file that touches the camera may use. None of them sends what it is given. `react-dom`
@@ -327,7 +327,11 @@ function listMeasures({ program, nodes, parents }: Code): string[] {
       return above !== undefined;
     })
     .map(({ key }) => readName(key));
-  return [...names, ...members].filter((name): name is string => name !== null);
+  // Include the situation values themselves even if copied without importing the type.
+  const situations = nodes
+    .filter((node) => node.type === 'TSLiteralType')
+    .map((node) => readText(node.literal));
+  return [...names, ...members, ...situations].filter((name): name is string => name !== null);
 }
 
 /**
@@ -659,8 +663,10 @@ function findBreaches(files: Files): string[] {
     }
   }
 
-  const measuresFile = codes.get(MEASURES);
-  const measures = measuresFile ? listMeasures(measuresFile).map(flatten) : [];
+  const measures = MEASURES.flatMap((path) => {
+    const file = codes.get(path);
+    return file ? listMeasures(file) : [];
+  }).map(flatten);
   for (const code of codes.values()) {
     for (const at of code.unseen) {
       report(code, at, UNSEEN);
@@ -773,7 +779,12 @@ const UNIT_13: Readonly<Record<string, string>> = {
 
 describe('the code', () => {
   it('keeps the camera rule', () => {
-    for (const path of ['src/camera/useCamera.ts', MEASURES, 'convex/answers.ts', 'src/App.tsx']) {
+    for (const path of [
+      'src/camera/useCamera.ts',
+      ...MEASURES,
+      'convex/answers.ts',
+      'src/App.tsx',
+    ]) {
       expect(PRODUCT.has(path)).toBe(true);
     }
 
@@ -783,7 +794,7 @@ describe('the code', () => {
   it('names files of the rule that exist, or that unit 13 adds', () => {
     const later = [RECORD, DOOR];
 
-    for (const path of [...CAMERA_FOLDERS, ...CAMERA_FILES, MEASURES, DOOR]) {
+    for (const path of [...CAMERA_FOLDERS, ...CAMERA_FILES, ...MEASURES, DOOR]) {
       expect(existsSync(join('.', path)) || later.includes(path)).toBe(true);
     }
   });
@@ -1028,7 +1039,7 @@ describe('a measure used by name is caught in a file that does not touch the cam
   });
 
   it('by every name that the file of the measures declares', () => {
-    const names = listMeasures(readCode(MEASURES, PRODUCT));
+    const names = MEASURES.flatMap((path) => listMeasures(readCode(path, PRODUCT)));
 
     expect(names).toEqual(
       expect.arrayContaining([
@@ -1039,6 +1050,16 @@ describe('a measure used by name is caught in a file that does not touch the cam
         'startGazeTally',
         'addGaze',
         'describeGaze',
+        'GazeRun',
+        'gazeReading',
+        'gazeSinceMs',
+        'gazeAtMs',
+        'earlierLongAway',
+        'continueGazeRun',
+        'gazeSituation',
+        'repeatedAway',
+        'lateDrift',
+        'outOfPicture',
       ]),
     );
     for (const name of names) {
