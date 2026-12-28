@@ -413,6 +413,8 @@ export class NudgeEngine {
     };
     const input = { question: this.#question, asks, heard };
     if (!this.#trial) return input;
+    // With several parts due, spend the reply budget on evidence alone.
+    if (asks.length > 1) return { ...input, trial: 'evidence' };
     const earliest = Math.max(
       now,
       pause.silentFrom + RULES.stallMs,

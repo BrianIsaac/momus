@@ -24,7 +24,7 @@ export type NudgeKind = 'missing_own_part' | 'missing_specifics' | 'missing_resu
 export type JudgeReply = Said & { readonly draft?: string | null };
 
 /** Which wording to request during replay. Omit for quotes alone. */
-export type TrialMode = 'ordinary' | 'closing';
+export type TrialMode = 'ordinary' | 'closing' | 'evidence';
 
 /** What the judge is told. */
 export interface JudgeInput {

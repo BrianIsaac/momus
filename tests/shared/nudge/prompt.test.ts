@@ -98,3 +98,14 @@ it('frames only the first requested gap and refuses overlong trial evidence', ()
     ),
   ).toThrow(JudgeFailure);
 });
+
+it('bounds trial quotes in the request and keeps wording out of an evidence-only call', () => {
+  expect(replySchema(INPUT.asks, 'evidence')).toMatchObject({
+    required: INPUT.asks,
+    properties: { result: { pattern: expect.any(String) } },
+  });
+  expect(buildMessages({ ...INPUT, trial: 'evidence' })[0]?.content).not.toContain('topic');
+  expect(
+    parseReply('{"result":null,"specifics":null,"topic":"planning"}', INPUT.asks, 'evidence').draft,
+  ).toBeNull();
+});

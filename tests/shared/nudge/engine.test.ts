@@ -1521,3 +1521,13 @@ describe('reusing a trial result judgement at a stop', () => {
     expect(engine.tick(43_500)).toEqual([]);
   });
 });
+
+it('reserves the whole trial reply for evidence when several parts are due', () => {
+  const engine = new NudgeEngine({
+    question: 'What changed?',
+    asks: ALL_PARTS,
+    trial: { checkedLine, redact },
+  });
+  engine.hear(speak(0, 50_000));
+  expect(engine.tick(50_900)).toMatchObject([{ input: { trial: 'evidence', asks: ALL_PARTS } }]);
+});
