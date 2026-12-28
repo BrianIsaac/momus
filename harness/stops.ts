@@ -167,8 +167,9 @@ export async function trialStops(
     score.passed &&
     totalMissed <= MOST_MISSED_NUDGES &&
     totalFalse <= PASS_MARK.mostFalse;
+  const slowest = score.slowestMs === null ? 'none' : `${Math.ceil(score.slowestMs)} ms`;
   print(
-    `Full trial ${passed ? 'passed' : 'FAILED'}: ${score.counts.calls} calls, ${totalFalse} false, ${totalMissed} missed, ${score.lost} lost, slowest ordinary ${score.slowestMs === null ? 'none' : Math.ceil(score.slowestMs) + ' ms'}, controls ${quiet ? 'quiet' : 'interrupted'}.\n`,
+    `Full trial ${passed ? 'passed' : 'FAILED'}: ${score.counts.calls} calls, ${totalFalse} false, ${totalMissed} missed, ${score.lost} lost, slowest ordinary ${slowest}, controls ${quiet ? 'quiet' : 'interrupted'}.\n`,
   );
   return passed;
 }

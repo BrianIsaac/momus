@@ -443,8 +443,7 @@ it('uses only written fixture completions on the priced trial model and counts l
       const { question, answerSoFar } = JSON.parse(body.messages[1].content);
       const answer = ANSWERS.written.find((item) => item.question === question);
       if (
-        !answer ||
-        !answer.words
+        !answer?.words
           .map((w) => w.text)
           .join(' ')
           .startsWith(answerSoFar)
