@@ -1027,6 +1027,19 @@ describe('somebody who stops after 25 seconds without the result', () => {
     return page;
   }
 
+  it('keeps a checked question through a click and clears it on a correction', async () => {
+    backend['nudges:open'] = async () => 'stop';
+    const draft = 'What happened to the numbers?';
+    letJudge(() => ({ ...NOTHING, draft }));
+    const page = await playStop(5_500, { from: 3_000, to: 3_050 });
+    expect(page.seen()).toBe(draft);
+    await page.tell(
+      SHORT.map((word) => (word.text === 'numbers' ? { ...word, text: 'charts' } : word)),
+    );
+    expect(page.seen()).toBeNull();
+    expect(countCalls('nudges:judge')).toBe(1);
+  });
+
   it('sees the line once five seconds have passed and the judge has replied, for six seconds', async () => {
     const page = await playStop(5_000);
     expect(page.seen()).toBeNull();

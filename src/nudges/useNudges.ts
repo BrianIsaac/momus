@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { askJudge, type Counts, NudgeEngine } from '../../shared/nudge/engine';
-import { RULES } from '../../shared/nudge/rules';
+import { askJudge, type Counts, NudgeEngine, type StopLines } from '../../shared/nudge/engine';
+import { findResultMarker } from '../../shared/nudge/quotes';
+import { RULES, ruleFor } from '../../shared/nudge/rules';
 import type { Judge, JudgeInput, Nudge, NudgeKind, Part, Word } from '../../shared/nudge/types';
 import type { Loudness, LoudStretch, Stretch, Transcript } from '../transcription/useTranscript';
 
@@ -43,6 +44,8 @@ export type HeardAnswer = Pick<Transcript, 'phase' | 'words' | 'readTiming'> &
 
 /** A judge for one answer, which may have to be made ready before it can be asked. */
 export interface AnswerJudge extends Judge {
+  /** Present only if the backend made room for wording at an early stop. */
+  readonly stopLines?: StopLines | undefined;
   /** A scripted reply can be timed to reach the page just as the pause becomes a stall. */
   readonly playbackDelayMs?: number;
   /** Whether it can be asked now. It is false for good once it has been refused or ended. */
@@ -72,6 +75,8 @@ export interface Account {
   /** How long each call took, in milliseconds, whatever came of it. */
   readonly callTimes: readonly number[];
   readonly shown: readonly ShownNudge[];
+  /** Lets the bench describe what was shown without retaining the words. */
+  readonly adaptiveResult?: true;
   /** Why no nudge can come, when the judge was refused. */
   readonly why: string | null;
 }
@@ -113,7 +118,7 @@ export function useNudges(options: {
   useLayoutEffect(() => {
     latest.current = options;
   });
-  const [nudge, setNudge] = useState<Nudge | null>(null);
+  const [nudge, setNudge] = useState<Nudge | 'pending' | null>(null);
   const [isOn, setIsOn] = useState(true);
   const [account, setAccount] = useState(NOTHING_YET);
   const run = useRef<AnswerRun | null>(null);
@@ -144,9 +149,9 @@ export function useNudges(options: {
   // Before the browser paints, so that a nudge that has come too late is never seen.
   useLayoutEffect(() => {
     if (nudge) {
-      run.current?.noteDrawn();
+      run.current?.noteDrawn(options.heard.words);
     }
-  }, [nudge]);
+  }, [nudge, options.heard.words]);
 
   const setOn = useCallback((next: boolean): void => {
     wanted.current = next;
@@ -154,7 +159,7 @@ export function useNudges(options: {
     run.current?.setOn(next);
   }, []);
 
-  return { nudge, isOn, setOn, account };
+  return { nudge: nudge === 'pending' ? null : nudge, isOn, setOn, account };
 }
 
 /** What one answer needs to have its nudges. */
@@ -163,7 +168,7 @@ interface RunOptions {
   readonly judge: AnswerJudge;
   readonly isOn: boolean;
   readonly readHeard: () => HeardAnswer;
-  readonly onNudge: (nudge: Nudge | null) => void;
+  readonly onNudge: (nudge: Nudge | 'pending' | null) => void;
   readonly onAccount: (account: Account) => void;
 }
 
@@ -188,6 +193,13 @@ class AnswerRun {
   #call: AbortController | null = null;
   #hide: ReturnType<typeof setTimeout> | undefined;
   #account = NOTHING_YET;
+  #pendingStop: {
+    nudge: Nudge;
+    opensAt: number;
+    words: readonly Word[];
+    redacted?: string;
+  } | null = null;
+  #visibleTopic: readonly Word[] | null = null;
   /** Nudges that the engine gave in time and that were in the page too late. */
   #drawnLate = 0;
 
@@ -202,6 +214,7 @@ class AnswerRun {
       question: question.text,
       asks: question.asks,
       playbackDelayMs: options.judge.playbackDelayMs,
+      stopLines: () => options.judge.stopLines,
     });
     this.#timer = setInterval(() => this.#step(), STEP_MS);
   }
@@ -238,14 +251,20 @@ class AnswerRun {
   }
 
   /** Notes how late the last nudge is in the page, and drops it when that is later than it may be. */
-  noteDrawn(): void {
+  noteDrawn(words: readonly Word[]): void {
+    const visible = this.#visibleTopic;
+    if (visible) {
+      if (visible.some((word, index) => word.text !== words[index]?.text)) this.#clear();
+      return;
+    }
     const { shown } = this.#account;
     const last = shown.at(-1);
     const word = last && this.#words[last.afterWord];
     if (!word || last.delayMs !== null) {
       return;
     }
-    const delayMs = this.#readClock() - word.end;
+    const now = this.#readClock();
+    const delayMs = now - word.end;
     const decidedMs = last.shownAtMs + (this.#words[0]?.start ?? 0) - word.end;
     const others = shown.slice(0, -1);
     // Only somebody who has stopped is given a nudge after the reply deadline of a pause.
@@ -254,9 +273,48 @@ class AnswerRun {
       this.#drawnLate++;
       this.#clear();
       this.#tell({ shown: others, counts: this.#readCounts() });
+    } else if (this.#pendingStop && !this.#drawStop(now)) {
+      this.#clear();
+      this.#tell({ shown: others });
     } else {
       this.#tell({ shown: [...others, { ...last, delayMs }] });
     }
+  }
+
+  /** Publish just one sentence to the polite region, after checking the draw clock. */
+  #drawStop(now: number): boolean {
+    const pending = this.#pendingStop;
+    this.#pendingStop = null;
+    if (!pending || !this.#isOn) return false;
+    const { words, phase, readTiming } = this.#options.readHeard();
+    const { nudge, opensAt, redacted } = pending;
+    if (
+      (phase !== 'listening' && phase !== 'reconnecting') ||
+      now >= (words[0]?.start ?? 0) + RULES.endingFromMs ||
+      // VoiceWatch already distinguished clicks from speech through the decision.
+      (readTiming().lastVoiceAt ?? 0) > nudge.shownAt ||
+      words.length > pending.words.length ||
+      !words.length ||
+      findResultMarker(words)
+    )
+      return false;
+    const fixed = ruleFor(nudge.kind).sentence;
+    const lines = this.#options.judge.stopLines;
+    if (
+      nudge.sentence !== fixed &&
+      lines &&
+      now <= opensAt + RULES.qualifyByMs &&
+      redacted === lines.readRedacted() &&
+      words.length === pending.words.length &&
+      words.every((word, index) => word.text === pending.words[index]?.text)
+    ) {
+      this.#visibleTopic = words;
+      this.#tell({ adaptiveResult: true });
+      this.#options.onNudge(nudge);
+    } else {
+      this.#options.onNudge({ ...nudge, sentence: fixed });
+    }
+    return true;
   }
 
   /** Does what is due now. */
@@ -296,7 +354,7 @@ class AnswerRun {
     this.#toldTo = Math.max(this.#toldTo, silentTo);
     for (const event of this.#engine.tick(this.#toldTo)) {
       if (event.type === 'nudge') {
-        this.#show(event.nudge);
+        this.#show(event.nudge, event.stopOpensAt);
       } else if (event.type === 'giveUp') {
         this.#call?.abort();
       } else {
@@ -332,19 +390,31 @@ class AnswerRun {
    *
    * @param nudge - The nudge.
    */
-  #show(nudge: Nudge): void {
+  #show(nudge: Nudge, opensAt?: number): void {
     const { kind, afterWord, shownAt } = nudge;
     const shownAtMs = shownAt - (this.#words[0]?.start ?? 0);
     this.#tell({
       shown: [...this.#account.shown, { kind, afterWord, shownAtMs, delayMs: null }],
     });
-    this.#options.onNudge(nudge);
+    if (opensAt === undefined) {
+      this.#options.onNudge(nudge);
+    } else {
+      this.#pendingStop = {
+        nudge,
+        opensAt,
+        words: this.#words,
+        redacted: this.#options.judge.stopLines?.readRedacted(),
+      };
+      this.#options.onNudge('pending');
+    }
     clearTimeout(this.#hide);
     this.#hide = setTimeout(() => this.#clear(), SHOWN_MS);
   }
 
   /** Takes the nudge off the screen, if there is one. */
   #clear(): void {
+    this.#pendingStop = null;
+    this.#visibleTopic = null;
     clearTimeout(this.#hide);
     this.#options.onNudge(null);
   }

@@ -3,7 +3,14 @@ import { ConvexError } from 'convex/values';
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import { api } from '../../convex/_generated/api';
 import type { CallFailure } from '../../convex/nudges';
-import { type FailureKind, JudgeFailure, type Part, type Said } from '../../shared/nudge/types';
+import { checkedLine } from '../../shared/nudge/line';
+import {
+  type JudgeReply,
+  type FailureKind,
+  JudgeFailure,
+  type Part,
+  type Said,
+} from '../../shared/nudge/types';
 import { readConsent } from '../session/consent';
 import type { AnswerJudge } from './useNudges';
 
@@ -25,7 +32,7 @@ export interface BackendJudgeOptions {
   /** Holds room for the calls of the answer. */
   readonly open: () => Promise<unknown>;
   /** Asks the backend about words that have been redacted. */
-  readonly ask: (heard: string, parts: readonly Part[]) => Promise<Said>;
+  readonly ask: (heard: string, parts: readonly Part[], earlyStop?: true) => Promise<JudgeReply>;
   /** Gives back what was not used. */
   readonly close: () => Promise<unknown>;
 }
@@ -62,10 +69,13 @@ export function useBackendJudge(options: {
       asks,
       readRedacted: () => readRedacted(ownName),
       open: () => open(about),
-      ask: (heard, parts) =>
-        parts.length === asks.length
-          ? ask({ ...about, heard })
-          : ask({ ...about, heard, parts: [...parts] }),
+      ask: (heard, parts, earlyStop) =>
+        ask({
+          ...about,
+          heard,
+          ...(parts.length === asks.length ? {} : { parts: [...parts] }),
+          ...(earlyStop ? { earlyStop } : {}),
+        }),
       close: () => close(about),
     });
   }, [open, ask, close]);
@@ -80,6 +90,7 @@ export function useBackendJudge(options: {
  */
 export function backendJudge(options: BackendJudgeOptions): AnswerJudge {
   const { asks, readRedacted, open, ask, close } = options;
+  let offered = false;
   let isReady = false;
   let isOver = false;
   let why: string | null = null;
@@ -92,6 +103,11 @@ export function backendJudge(options: BackendJudgeOptions): AnswerJudge {
   };
 
   return {
+    get stopLines() {
+      return offered && isReady && readConsent().microphone
+        ? { readRedacted, checkedLine }
+        : undefined;
+    },
     get isReady() {
       return isReady;
     },
@@ -105,14 +121,15 @@ export function backendJudge(options: BackendJudgeOptions): AnswerJudge {
         refuse(NO_YES);
       } else {
         opened = open().then(
-          () => {
+          (offer) => {
+            offered = offer === 'stop';
             isReady = !isOver;
           },
           (error: unknown) => refuse(readFailure(error).why),
         );
       }
     },
-    async judge({ heard, asks: parts }) {
+    async judge({ heard, asks: parts, earlyStop }) {
       if (asks.length === 0) {
         return NOTHING_SAID;
       }
@@ -121,7 +138,10 @@ export function backendJudge(options: BackendJudgeOptions): AnswerJudge {
         throw new JudgeFailure('error', NO_YES);
       }
       try {
-        return restoreQuotes(await ask(readRedacted(), parts), heard);
+        const redacted = readRedacted();
+        const reply =
+          offered && earlyStop ? await ask(redacted, parts, true) : await ask(redacted, parts);
+        return restoreQuotes(reply, heard);
       } catch (error) {
         const failure = readFailure(error);
         if (failure.isFinal) {
@@ -146,10 +166,12 @@ export function backendJudge(options: BackendJudgeOptions): AnswerJudge {
  *   `askJudge` then counts it as malformed.
  * @param heard - The words as they were heard.
  */
-function restoreQuotes(said: Said, heard: string): Said {
+function restoreQuotes(said: JudgeReply, heard: string): JudgeReply {
   const quotes = Object.entries((said as Said | null) ?? {}).map(([part, quote]) => [
     part,
-    typeof quote === 'string' ? restoreQuote(quote, heard) : quote,
+    (part === 'ownPart' || part === 'specifics' || part === 'result') && typeof quote === 'string'
+      ? restoreQuote(quote, heard)
+      : quote,
   ]);
   return said && Object.fromEntries(quotes);
 }
