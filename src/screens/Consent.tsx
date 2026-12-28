@@ -77,7 +77,8 @@ export function Consent({
             <p>
               The text of what you say, and of what you type, paste or choose from a file other than
               your name and a link, a job post, notes or your résumé included, goes to an AI model
-              hosted by Hedra. Hedra may train on what it is sent.
+              hosted by Hedra. If you stop early, this model can suggest a topic from your answer
+              for a question about the result. Hedra may train on what it is sent.
             </p>
             <p>
               Before that, momus removes names and contact details where it can find them. It does
