@@ -11,6 +11,9 @@ import {
 /** Convex offers topics at early stops only in a deployment built with this enabled. */
 export const ADAPTIVE_STOP_LINES: boolean = true;
 
+/** Offer the separate, on-device camera choice only in builds with this enabled. */
+export const CAMERA_REMINDERS: boolean = false;
+
 /** One message to a chat model. */
 export interface Message {
   readonly role: 'system' | 'user';

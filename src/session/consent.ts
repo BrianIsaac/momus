@@ -1,7 +1,17 @@
+import { CAMERA_REMINDERS } from '../../shared/nudge/prompt';
+
+/** The same picture disclosure on the first page and at consent. */
+export function pictureNotice(): string {
+  return CAMERA_REMINDERS
+    ? 'Your camera picture never leaves this device. This device checks which way your head and eyes point. It can show a reminder if you look away or it loses sight of your face.'
+    : 'Your camera picture never leaves this device.';
+}
+
 /** What the person has agreed to. Each is asked for on its own. */
 export interface ConsentRecord {
   readonly microphone: boolean;
   readonly camera: boolean;
+  readonly cameraReminders?: boolean;
 }
 
 const NOTHING: ConsentRecord = Object.freeze({ microphone: false, camera: false });
@@ -28,8 +38,12 @@ export function readConsent(): ConsentRecord {
  *
  * @param agreed - A yes or no to each.
  */
-export function agreeTo({ microphone, camera }: ConsentRecord): void {
-  record = Object.freeze({ microphone, camera });
+export function agreeTo({ microphone, camera, cameraReminders }: ConsentRecord): void {
+  record = Object.freeze({
+    microphone,
+    camera,
+    ...(CAMERA_REMINDERS && camera && cameraReminders ? { cameraReminders: true } : {}),
+  });
 }
 
 /** Takes back every yes. */
