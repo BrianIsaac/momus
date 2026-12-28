@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import { GAZE_REMINDER } from '../../shared/gaze/live';
 import type { Camera, CameraProblem } from './useCamera';
 import './CameraPreview.css';
 
@@ -36,7 +37,7 @@ export function CameraPreview({ camera }: { camera: Camera }): ReactElement {
         muted
         playsInline
       />
-      <p className="camera-line" role="status">
+      <p className={camera.gazeReminder ? 'camera-line camera-reminder' : 'camera-line'} role="status">
         {describeCamera(camera)}
       </p>
       {problem && (
@@ -82,6 +83,9 @@ function describeCamera(camera: Camera): string {
   }
   if (state === 'loading') {
     return 'The camera is on. Getting ready to find your face, on this device.';
+  }
+  if (isAnswering && camera.gazeReminder) {
+    return GAZE_REMINDER[camera.gazeReminder];
   }
   if (!hasFace) {
     return 'No face is found in the picture. More light, or moving the camera, may help.';
