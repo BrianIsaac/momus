@@ -1474,6 +1474,21 @@ describe('reusing a trial result judgement at a stop', () => {
   const draft = 'What happened to bookings?';
   const words = speak(0, 38_500).map((word) => ({ ...word, text: 'bookings' }));
 
+  it('does not count a stop-only reply as another late ordinary decision', () => {
+    const engine = new NudgeEngine({
+      question: 'What changed?',
+      asks: ALL_PARTS,
+      trial: { checkedLine, redact },
+    });
+    engine.hear(speak(0, 26_000));
+    expect(engine.tick(26_900)).toMatchObject([{ input: { asks: ['ownPart'] } }]);
+    engine.reply(1, { failure: 'malformed', reason: 'too long' }, 27_700);
+    expect(engine.tick(31_000)).toMatchObject([{ input: { asks: ['result'] } }]);
+    engine.reply(2, { said: NOTHING_SAID }, 31_800);
+    expect(engine.tick(31_800)).toMatchObject([{ nudge: { kind: 'missing_result' } }]);
+    expect(engine.counts).toMatchObject({ malformed: 1, late: 0 });
+  });
+
   it('reuses evidence without repurposing a rejected draft from another winning kind', () => {
     const engine = new NudgeEngine({
       question: 'What changed?',

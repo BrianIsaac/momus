@@ -129,7 +129,7 @@ describe('the judge on Hedra', () => {
 
 describe('trial replies', () => {
   it('asks once for the narrowed evidence and a nullable draft, keeping bad wording out of the evidence', async () => {
-    const { fetch, sent } = fakeFetch('{"result":null,"draft":"What happened to bookings?"}');
+    const { fetch, sent } = fakeFetch('{"result":null,"topic":"bookings"}');
     const judge = hedraJudge({ fetch, apiKey: 'unused', model: 'model' });
     const { signal } = new AbortController();
     const outcome = await askJudge(judge, { ...INPUT, trial: 'ordinary' }, signal);
@@ -139,8 +139,8 @@ describe('trial replies', () => {
       response_format: {
         json_schema: {
           schema: {
-            required: ['result', 'draft'],
-            properties: { draft: { type: ['string', 'null'] } },
+            required: ['result', 'topic'],
+            properties: { topic: { type: ['string', 'null'] } },
           },
         },
       },
@@ -149,8 +149,8 @@ describe('trial replies', () => {
     expect(outcome).toEqual({
       said: { ownPart: null, specifics: null, result: null, draft: 'What happened to bookings?' },
     });
-    await askJudge(judge, { ...INPUT, trial: 'closing' }, signal);
-    expect(JSON.stringify(sent[1])).toContain('Finish with one sentence about');
+    const closing = await askJudge(judge, { ...INPUT, trial: 'closing' }, signal);
+    expect(closing).toMatchObject({ said: { draft: 'Finish with one sentence about bookings.' } });
     expect(JSON.stringify(sent[1])).not.toContain('What happened to X');
   });
 });

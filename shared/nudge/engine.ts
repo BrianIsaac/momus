@@ -131,6 +131,7 @@ export class NudgeEngine {
         Pick<JudgeInput, 'asks'> & {
           readonly id: number;
           readonly askedAt: number;
+          readonly stopOnly: boolean;
           readonly heard: string;
         })
     | null = null;
@@ -264,7 +265,11 @@ export class NudgeEngine {
         // A result that nobody said leaves it unsure whether there is one.
         pause.stopCallsLeft = isSure || outcome.said.result === null ? pause.stopCallsLeft : 0;
       }
-      this.#judged = isSure ? { words, pause, places: this.#known(words), trial } : null;
+      // A stop call only checks the result. It cannot decide an earlier ordinary gap.
+      this.#judged =
+        isSure && !(this.#trial && open.stopOnly)
+          ? { words, pause, places: this.#known(words), trial }
+          : null;
     }
   }
 
@@ -382,7 +387,7 @@ export class NudgeEngine {
       return null;
     }
     pause.stopCallsLeft--;
-    return this.#call(pause, ['result'], now);
+    return this.#call(pause, ['result'], now, true);
   }
 
   /**
@@ -393,11 +398,19 @@ export class NudgeEngine {
    * @param now - The time.
    * @returns What to ask.
    */
-  #call(pause: Pause, asks: readonly Part[], now: number): JudgeInput {
+  #call(pause: Pause, asks: readonly Part[], now: number, stopOnly = false): JudgeInput {
     this.#counts.calls++;
     const text = this.#words.map(({ text }) => text).join(' ');
     const heard = this.#trial ? this.#trial.redact(text).slice(0, 6_000) : text;
-    this.#open = { id: this.#counts.calls, askedAt: now, words: this.#words, pause, asks, heard };
+    this.#open = {
+      id: this.#counts.calls,
+      askedAt: now,
+      words: this.#words,
+      pause,
+      asks,
+      heard,
+      stopOnly,
+    };
     const input = { question: this.#question, asks, heard };
     if (!this.#trial) return input;
     const earliest = Math.max(

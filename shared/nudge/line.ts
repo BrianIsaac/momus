@@ -10,6 +10,12 @@ const FRAMES = {
   wrap_up: ['Finish with one sentence about ', '.'],
 } as const;
 
+/** Expand a proposed topic before applying the full sentence and source checks. */
+export function draftLine(kind: NudgeKind, topic: string): string {
+  const [opening, ending] = FRAMES[kind];
+  return opening + topic + ending;
+}
+
 const ARTICLE = /^(?:a|an|the)$/;
 // Only plain words separated by single spaces. No place for marks, digits or hidden characters.
 const TOPIC = /^[a-z]+(?: [a-z]+){0,3}$/;

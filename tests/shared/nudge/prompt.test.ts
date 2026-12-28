@@ -74,12 +74,27 @@ describe('reading a reply', () => {
 
 describe('trial evidence', () => {
   it('keeps a good quote even when the draft has the wrong shape', () => {
-    expect(parseReply('{"result":"It held","draft":42}', ['result'], 'ordinary')).toMatchObject({
+    expect(parseReply('{"result":"It held","topic":42}', ['result'], 'ordinary')).toMatchObject({
       result: 'It held',
       draft: null,
     });
-    expect(() =>
-      parseReply('{"result":false,"draft":"What happened to bookings?"}', ['result'], 'ordinary'),
-    ).toThrow(JudgeFailure);
+    expect(() => parseReply('{"result":false,"topic":"bookings"}', ['result'], 'ordinary')).toThrow(
+      JudgeFailure,
+    );
   });
+});
+
+it('frames only the first requested gap and refuses overlong trial evidence', () => {
+  const asks = ['result', 'specifics', 'ownPart'] as const;
+  const reply = { ownPart: 'I led', specifics: null, result: null, topic: 'planning' };
+  expect(parseReply(JSON.stringify(reply), asks, 'ordinary').draft).toBe(
+    'Give one example of planning.',
+  );
+  expect(() =>
+    parseReply(
+      JSON.stringify({ ...reply, ownPart: 'I led a very long meeting about planning today' }),
+      asks,
+      'ordinary',
+    ),
+  ).toThrow(JudgeFailure);
 });
