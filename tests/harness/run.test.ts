@@ -418,3 +418,14 @@ describe('the live run', () => {
     expect(code).toBe(MISSED_NUDGES_COUNT ? 1 : 0);
   });
 });
+
+describe('the replay trial', () => {
+  it('checks every cut alongside every written pass and shows times for each earned line', () => {
+    const {status,stdout} = runCommand('--trial');
+    expect(status).toBe(0);
+    expect(stdout.match(/6 of 6 hit, 0 missed/g)).toHaveLength(3);
+    expect(stdout.match(/11 of 11 as they should be/g)).toHaveLength(3);
+    expect(stdout.match(/result said: no line/g)).toHaveLength(6);
+    expect(stdout).toMatch(/draft=null.*fallback=absent.*ask=\d+ ms.*reply=\d+ ms.*display=\d+ ms/);
+  });
+});

@@ -1343,3 +1343,77 @@ describe('asking a judge', () => {
     expect(asked).toBe(false);
   });
 });
+
+describe('trial wording after the decision', () => {
+  const draft = 'What happened to bookings?';
+  const words = speak(100, 50_000).map((word, i) => i === 0 ? {...word, text: 'bookings'} : word);
+  const about = {question: 'What changed?', asks: ['result'], trial: true} as const;
+
+  it('keeps the original request, decision, times and saved fields when off or omitted', () => {
+    for (const mode of [{}, { trial: false }]) {
+      const engine = new NudgeEngine({question: about.question, asks: ALL_PARTS, ...mode});
+      engine.hear(words);
+      expect(engine.tick(50_899)).toEqual([]);
+      expect(engine.tick(50_900)).toEqual([{type: 'ask', id: 1, input: {
+        question: about.question, asks: ALL_PARTS, heard: words.map(w => w.text).join(' ')
+      }}]);
+      engine.reply(1, {said: {...NOTHING_SAID, ownPart: 'word1', specifics: 'word2', draft}}, 51_100);
+      expect(engine.tick(51_199)).toEqual([]);
+      const events = engine.tick(51_200);
+      expect(events).toEqual([{type: 'nudge', nudge: {kind:'missing_result', sentence:'You have not said the result yet.', afterWord:59, shownAt:51_200}}]);
+      const saved = events.flatMap(event => event.type === 'nudge' ? [{kind:event.nudge.kind,shownAtMs:event.nudge.shownAt - 100}] : []);
+      expect(saved).toEqual([{kind:'missing_result',shownAtMs:51_100}]);
+      expect(engine.tick(60_000)).toEqual([]);
+    }
+  });
+
+  it.each([
+    [2_000, draft], [2_001, 'You have not said the result yet.'],
+    [3_400, 'You have not said the result yet.'], [3_401, null],
+  ] as const)('checks the display clock at %i ms', (delay, sentence) => {
+    const engine = new NudgeEngine(about);
+    engine.hear(words);
+    expect(engine.tick(50_900)).toMatchObject([{input:{trial:'ordinary', asks:['result']}}]);
+    engine.reply(1, {said:{...NOTHING_SAID,draft}}, 51_000);
+    const events = engine.tick(50_000 + delay);
+    if (!sentence) expect(events).toEqual([]);
+    else expect(events).toMatchObject([{nudge:{sentence}, trial:{id:1, draft, fallback:delay > 2000 ? 'late' : null}}]);
+  });
+
+  it('drops an accusation invalidated by a correction and checks the topic at both ends', () => {
+    const corrected = speak(100, 50_000);
+    for (const [atAsk, atDraw, sentence] of [
+      [words, markResult(words, 59), null],
+      [words, corrected, 'You have not said the result yet.'],
+      [corrected, words, 'You have not said the result yet.'],
+    ] as const) {
+      const engine = new NudgeEngine(about);
+      engine.hear(atAsk);
+      engine.tick(50_900);
+      engine.reply(1, {said:{...NOTHING_SAID,draft}}, 51_000);
+      engine.hear(atDraw);
+      const events = engine.tick(51_200);
+      if (sentence) expect(events).toMatchObject([{nudge:{sentence}}]);
+      else expect(events).toEqual([]);
+    }
+  });
+
+  it('uses the actual winning kind across the closing boundary', () => {
+    const engine = new NudgeEngine(about);
+    engine.hear(speak(0,88_500).map(w => ({...w,text:'bookings'})));
+    expect(engine.tick(89_400)).toMatchObject([{input:{trial:'ordinary'}}]);
+    engine.reply(1,{said:{...NOTHING_SAID,draft}},90_000);
+    expect(engine.tick(90_000)).toMatchObject([{nudge:{kind:'wrap_up',sentence:'Time to finish: land it in one sentence.'},trial:{fallback:'rejected'}}]);
+  });
+
+  it.each([2_000,2_001])('counts a lost stop attempt inside the draft window at %i ms', (delay) => {
+    const engine = new NudgeEngine(about);
+    engine.hear(words.slice(0,10));
+    expect(engine.tick(25_100)).toMatchObject([{id:1}]);
+    engine.reply(1,{failure:'error',reason:'lost'},26_100);
+    expect(engine.tick(26_100)).toMatchObject([{id:2}]);
+    engine.reply(1,{said:{...NOTHING_SAID,draft:null}},26_200);
+    engine.reply(2,{said:{...NOTHING_SAID,draft}},25_100 + delay);
+    expect(engine.tick(25_100 + delay)).toMatchObject([{nudge:{sentence:delay === 2000 ? draft : 'You have not said the result yet.'},trial:{id:2,stopOpensAt:25_100}}]);
+  });
+});
