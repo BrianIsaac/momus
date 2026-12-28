@@ -1027,6 +1027,19 @@ describe('somebody who stops after 25 seconds without the result', () => {
     return page;
   }
 
+  it('keeps a checked question through a click and clears it on a correction', async () => {
+    backend['nudges:open'] = async () => 'stop';
+    const draft = 'What happened to the numbers?';
+    letJudge(() => ({ ...NOTHING, draft }));
+    const page = await playStop(5_500, { from: 3_000, to: 3_050 });
+    expect(page.seen()).toBe(draft);
+    await page.tell(
+      SHORT.map((word) => (word.text === 'numbers' ? { ...word, text: 'charts' } : word)),
+    );
+    expect(page.seen()).toBeNull();
+    expect(countCalls('nudges:judge')).toBe(1);
+  });
+
   it('sees the line once five seconds have passed and the judge has replied, for six seconds', async () => {
     const page = await playStop(5_000);
     expect(page.seen()).toBeNull();
@@ -3220,5 +3233,90 @@ describe('useNudges without a backend', () => {
 
     expect(account.counts.calls).toBe(count);
     expect(account.shown).toHaveLength(count);
+  });
+});
+
+describe('the early stop from the hold to the screen', () => {
+  const text = 'I rewrote the parser';
+  const words = text
+    .split(' ')
+    .map((word, i) => ({ text: word, start: i * 5000, end: (i + 1) * 5000 }));
+  const draft = 'What happened to the parser?';
+  const fixed = 'You have not said the result yet.';
+  const about = { secret: 'the secret', question: 0 };
+
+  /** Make the decision in one tick and let React draw on a separately controlled clock. */
+  async function show(
+    offer: string | null,
+    reply: string | undefined,
+    draw = 26_900,
+    redacted = text,
+  ) {
+    backend['nudges:open'] = async () => offer;
+    let now = 25_000;
+    backend['nudges:judge'] = async () => {
+      now = 26_900;
+      return { ...NOTHING, ...(reply === undefined ? {} : { draft: reply }) };
+    };
+    const asks = ['result'] as const;
+    const { result, unmount } = renderHook(() =>
+      useNudges({
+        newJudge: useBackendJudge({ ...about, asks, readRedacted: () => redacted }),
+        question: { text: 'What changed?', asks },
+        heard: {
+          phase: 'listening',
+          words,
+          readTiming: () => ({ now, level: 0, lastVoiceAt: null, delayMs: 0, unheardMs: 0 }),
+        },
+      }),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+      now = draw;
+    });
+    const shown = result.current;
+    unmount();
+    await act(async () => {});
+    return shown;
+  }
+
+  it.each([null, 'stop'])(
+    'keeps the original times and save fields for offer %s',
+    async (offer) => {
+      const { nudge, account } = await show(offer, draft);
+      expect(asked).toEqual([
+        { name: 'nudges:open', args: about, at: 25 },
+        {
+          name: 'nudges:judge',
+          args: { ...about, heard: text, ...(offer ? { earlyStop: true } : {}) },
+          at: 50,
+        },
+        { name: 'nudges:close', args: about, at: 50 },
+      ]);
+      expect(nudge).toEqual({
+        kind: 'missing_result',
+        sentence: offer ? draft : fixed,
+        afterWord: 3,
+        shownAt: 26_900,
+      });
+      expect(account.shown).toEqual([
+        { kind: 'missing_result', afterWord: 3, shownAtMs: 26_900, delayMs: 6900 },
+      ]);
+      expect(JSON.stringify(account)).not.toContain(draft);
+    },
+  );
+
+  it.each([
+    [draft, 27_000, text, draft],
+    [draft, 27_001, text, fixed],
+    [draft, 27_901, text, null],
+    [undefined, 26_900, text, fixed],
+    ['What happened to <b>the parser</b>?', 26_900, text, fixed],
+    [draft, 26_900, 'I rewrote [name]', fixed],
+  ] as const)('checks %s at draw time %i against %s', async (reply, draw, redacted, expected) => {
+    const { nudge, account } = await show('stop', reply, draw, redacted);
+    expect(nudge?.sentence ?? null).toBe(expected);
+    expect(account.shown).toHaveLength(expected ? 1 : 0);
+    expect(judged()).toEqual([redacted]);
   });
 });

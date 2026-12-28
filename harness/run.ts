@@ -1,6 +1,7 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { type Fetch, HedraError, listModels } from '../shared/hedra/chat.ts';
+import { PRICES } from '../shared/spend/prices.ts';
 import { PASS_MARK } from '../shared/nudge/rules.ts';
 import { scriptedJudge } from '../shared/nudge/scriptedJudge.ts';
 import type { Judge } from '../shared/nudge/types.ts';
@@ -9,7 +10,7 @@ import { type HedraJudge, hedraJudge } from './hedraJudge.ts';
 import { type Replay, replay } from './replay.ts';
 import { reportPass, reportRecorded, reportUsage } from './report.ts';
 import { scorePass } from './score.ts';
-import { measureStops } from './stops.ts';
+import { measureStops, trialStops } from './stops.ts';
 
 /** The model to try first. Whether Hedra offers it is not known until a key has asked. */
 const FIRST_MODEL = 'deepseek-v4.1-flash';
@@ -17,6 +18,7 @@ const FIRST_MODEL = 'deepseek-v4.1-flash';
 /** What the measurement needs from outside. */
 export interface Setup {
   readonly answers: LabelledAnswers;
+  readonly trial?: boolean | 'stops';
   /** Chooses the judge for an answer. Passes are numbered from 1. */
   readonly judgeFor: (answer: LabelledAnswer, pass: number) => Judge;
   /** The clock that times the judge, in milliseconds. */
@@ -58,7 +60,7 @@ export async function measure(setup: Setup): Promise<boolean> {
   ): Promise<Replay[] | null> => {
     const replays: Replay[] = [];
     for (const answer of chosen) {
-      replays.push(await replay(answer, judgeFor(answer, pass), now));
+      replays.push(await replay(answer, judgeFor(answer, pass), now, setup.trial));
       if (stopped()) {
         print('Stopped: the run has made all the calls it may. It fails.');
         return null;
@@ -75,9 +77,22 @@ export async function measure(setup: Setup): Promise<boolean> {
     }
     const score = scorePass(replays);
     print(reportPass(`Pass ${pass} of ${PASS_MARK.passes}`, score, replays));
-    passed += score.passed ? 1 : 0;
+    if (setup.trial) {
+      const met = await trialStops(
+        replays,
+        (answer) => judgeFor(answer, pass),
+        now,
+        print,
+        setup.trial,
+      );
+      if (stopped()) {
+        print('Stopped: the run has made all the calls it may. It fails.');
+        return false;
+      }
+      if (met) passed++;
+    } else if (score.passed) passed++;
   }
-  if (answers.recorded.length > 0) {
+  if (!setup.trial && answers.recorded.length > 0) {
     const replays = await play(answers.recorded, 1);
     if (!replays) {
       return false;
@@ -114,7 +129,23 @@ function runScripted(print: (text: string) => void, take: Measurement): Promise<
   print('Scripted judge: answers from the labels, calls no model.\n');
   return take({
     answers: loadAnswers(),
-    judgeFor: (answer) => scriptedJudge(answer, { wait }),
+    judgeFor: (answer) => {
+      const script = scriptedJudge(answer, { wait });
+      return {
+        async judge(input, signal) {
+          const said = await script.judge(input, signal);
+          if (!input.trial) return said;
+          // Labels can cover whole sentences. Preserve when each span ends and becomes known.
+          const tail = (quote: string | null): string | null =>
+            quote === null ? null : quote.split(' ').slice(-8).join(' ');
+          return {
+            ownPart: tail(said.ownPart),
+            specifics: tail(said.specifics),
+            result: tail(said.result),
+          };
+        },
+      };
+    },
     now: () => time,
     print,
   });
@@ -164,21 +195,46 @@ async function chooseModel(
  *
  * @param surroundings - The settings, how to send, and where the report goes.
  * @param take - What to measure.
+ * @param trialModel - An explicit model for a written trial only.
  * @returns True when it went as it should.
  */
-async function runLive(surroundings: Surroundings, take: Measurement): Promise<boolean> {
+async function runLive(
+  surroundings: Surroundings,
+  take: Measurement,
+  trialModel?: string,
+): Promise<boolean> {
   const { env, fetch, print } = surroundings;
   const apiKey = env.HEDRA_API_KEY;
   if (!apiKey) {
     print('HEDRA_API_KEY is missing. Put it in .env.local; .env.example names every key.');
     return false;
   }
-  const model = await chooseModel(surroundings, apiKey);
+  const trial = surroundings.args.includes('--trial');
+  if (
+    trial &&
+    !trialModel &&
+    (!env.HEDRA_TEXT_MODEL || env.HEDRA_TEXT_MODEL !== PRICES.hedra_judge?.model)
+  ) {
+    print('The trial needs HEDRA_TEXT_MODEL set to the priced judge model.');
+    return false;
+  }
+  const model = trial
+    ? (trialModel ?? env.HEDRA_TEXT_MODEL)
+    : await chooseModel(surroundings, apiKey);
   if (!model) {
     return false;
   }
-  const judge: HedraJudge = hedraJudge({ fetch, apiKey, model });
-  print(`Live judge: ${model} on Hedra.\n`);
+  const judge: HedraJudge = hedraJudge({
+    fetch,
+    apiKey,
+    model,
+    mostCalls: trial ? 150 : undefined,
+  });
+  print(
+    trial
+      ? 'Live trial on written fixtures only. Times from the last word.\n'
+      : `Live judge: ${model} on Hedra.\n`,
+  );
   const met = await take({
     answers: loadAnswers(),
     judgeFor: () => judge,
@@ -198,16 +254,34 @@ async function runLive(surroundings: Surroundings, take: Measurement): Promise<b
  */
 export async function main(surroundings: Surroundings): Promise<0 | 1> {
   const { args, print } = surroundings;
-  const unknown = args.find((arg) => !['--live', '--stops'].includes(arg));
+  const isLive = args.includes('--live');
+  const trial = args.includes('--trial');
+  const models = args.filter((arg) => arg.startsWith('--model='));
+  const trialModel = models[0]?.slice('--model='.length);
+  if (
+    trialModel !== undefined &&
+    (!isLive || !trial || models.length > 1 || !/^[\w.-]+$/.test(trialModel))
+  ) {
+    print('Use one --model=<id> only with --live --trial.');
+    return 1;
+  }
+  const unknown = args.find((arg) => !['--live', '--stops', '--trial', ...models].includes(arg));
   if (unknown !== undefined) {
     print(
       `There is no option ${unknown}. Use --live for the real model, --stops for answers that stop early, or nothing.`,
     );
     return 1;
   }
-  const take = args.includes('--stops') ? playStops : measure;
-  const isLive = args.includes('--live');
-  const met = await (isLive ? runLive(surroundings, take) : runScripted(print, take));
+  if (trialModel) print(`Trial model: ${trialModel}.`);
+  const take: Measurement = trial
+    ? (setup) => measure({ ...setup, trial: args.includes('--stops') ? 'stops' : true })
+    : args.includes('--stops')
+      ? playStops
+      : measure;
+  if (trial && args.includes('--stops')) {
+    print('Adaptive wording only at early stops. Ordinary timing still counts.');
+  }
+  const met = await (isLive ? runLive(surroundings, take, trialModel) : runScripted(print, take));
   return met ? 0 : 1;
 }
 

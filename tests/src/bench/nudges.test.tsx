@@ -340,3 +340,46 @@ it('is drawn without a backend', async () => {
   expect(container.querySelector('h1')?.textContent).toBe('Nudges');
   expect(container.querySelectorAll('option')).toHaveLength(10);
 });
+
+it('puts a checked stop question in the polite line once and never reports the fixed sentence', async () => {
+  const draft = 'What happened to the parser?';
+  replies['nudges:open'] = async () => 'stop';
+  replies['nudges:judge'] = async () => ({ ownPart: null, specifics: null, result: null, draft });
+  await goToVoice();
+  await press('Write the questions');
+  await press('Answer');
+  await act(async () => FakeSocket.made[0]?.accept());
+  const line = screen.getByRole('status');
+  const changes: string[] = [];
+  const observer = new MutationObserver(() => changes.push(readNudge() ?? ''));
+  observer.observe(line, { childList: true, subtree: true, characterData: true });
+  const words = 'I rewrote the parser'.split(' ').map((text, i) => ({
+    text,
+    start: i * 5000,
+    end: (i + 1) * 5000,
+  }));
+  await act(async () => {
+    FakeNode.made[0]?.port.onmessage?.({ data: { pcm: new ArrayBuffer(20_000 * 32), level: 0.2 } });
+    FakeSocket.made[0]?.tell({
+      type: 'Turn',
+      turn_order: 0,
+      end_of_turn: false,
+      turn_is_formatted: false,
+      words,
+    });
+  });
+  for (let at = 0; at < 5_500; at += 50) {
+    await pass(50);
+    await act(async () => {
+      FakeNode.made[0]?.port.onmessage?.({ data: { pcm: new ArrayBuffer(1600), level: 0 } });
+    });
+  }
+  observer.disconnect();
+  expect(changes).toEqual([draft]);
+  expect(screen.getByRole('status')).toBe(line);
+  expect(line.firstElementChild?.childNodes[0]?.nodeType).toBe(Node.TEXT_NODE);
+  expect(document.body.textContent).not.toContain(RESULT);
+  await pass(6_000);
+  expect(readNudge()).toBe('');
+  expect(document.body.textContent).not.toContain(RESULT);
+});
