@@ -31,6 +31,8 @@ export interface JudgeInput {
   readonly question: string;
   readonly asks: readonly Part[];
   readonly heard: string;
+  /** Only a dedicated result call at an early stop may request a topic in the app. */
+  readonly earlyStop?: true;
   readonly trial?: TrialMode;
 }
 

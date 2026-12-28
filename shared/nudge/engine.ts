@@ -26,6 +26,12 @@ interface TrialChecks {
   readonly checkedLine: typeof checkedLine;
 }
 
+/** Supplied by the live judge only when the hold allows a topic. */
+export interface StopLines {
+  readonly readRedacted: () => string;
+  readonly checkedLine: typeof checkedLine;
+}
+
 /** A proposed sentence belongs to the same call and pause as its evidence. */
 interface Draft {
   readonly id: number;
@@ -45,6 +51,8 @@ interface Display {
   readonly type: 'nudge';
   readonly nudge: Nudge;
   readonly trial?: TrialLine;
+  /** Lets the page check the deadline again before putting the line on screen. */
+  readonly stopOpensAt?: number;
 }
 
 /** What the engine wants done. */
@@ -85,6 +93,8 @@ interface Pause {
   isResultJudged: boolean;
   /** Kept only for reuse of a sound result judgement at this stop. */
   resultDraft?: Draft;
+  resultWasPresent?: boolean;
+  stopLine?: { readonly redacted: string; readonly draft: string };
 }
 
 /** The words the judge was given, and the pause it was asked in. */
@@ -105,6 +115,7 @@ type Places = Readonly<Record<Part, Span | null>>;
  */
 export class NudgeEngine {
   readonly #question: string;
+  readonly #stopLines?: () => StopLines | undefined;
   readonly #trial: TrialChecks | false;
   readonly #askAfterMs: number;
   readonly #asks: readonly Part[];
@@ -117,7 +128,7 @@ export class NudgeEngine {
     overSpeech: 0,
     quotesNotFound: 0,
   };
-  readonly #shown: Nudge[] = [];
+  readonly #shown: Pick<Nudge, 'kind' | 'shownAt'>[] = [];
   /** For each part, every quote of a reply that was in the words the judge had been given. */
   readonly #quotes: Readonly<Record<Part, Set<string>>> = {
     ownPart: new Set(),
@@ -133,6 +144,7 @@ export class NudgeEngine {
           readonly id: number;
           readonly askedAt: number;
           readonly stopOnly: boolean;
+          stopText?: string;
           readonly heard: string;
         })
     | null = null;
@@ -149,9 +161,11 @@ export class NudgeEngine {
     asks: readonly Part[];
     playbackDelayMs?: number | undefined;
     trial?: TrialChecks | false;
+    stopLines?: () => StopLines | undefined;
   }) {
     const delay = about.playbackDelayMs ?? 0;
     this.#askAfterMs = Math.min(RULES.askAfterMs, Math.max(0, RULES.stallMs - delay));
+    this.#stopLines = about.stopLines;
     this.#trial = about.trial ?? false;
     this.#question = this.#trial ? this.#trial.redact(about.question) : about.question;
     this.#asks = about.asks;
@@ -173,6 +187,13 @@ export class NudgeEngine {
    * @param words - Every word of the answer so far, in order.
    */
   hear(words: readonly Word[]): void {
+    if (this.#open?.stopText !== undefined || this.#pause?.stopLine) {
+      if (
+        words.map(({ text }) => text).join(' ') !== this.#words.map(({ text }) => text).join(' ')
+      ) {
+        this.#forgetStopLine();
+      }
+    }
     this.#words = words;
     const last = words.at(-1);
     if (!last) {
@@ -216,7 +237,14 @@ export class NudgeEngine {
    * @param enabled - False to ask and show nothing.
    */
   setEnabled(enabled: boolean): void {
+    if (!enabled) this.#forgetStopLine();
     this.#enabled = enabled;
+  }
+
+  /** A correction or a switch going off retires wording, even if a reply is still in flight. */
+  #forgetStopLine(): void {
+    if (this.#open) delete this.#open.stopText;
+    if (this.#pause) delete this.#pause.stopLine;
   }
 
   /**
@@ -262,13 +290,19 @@ export class NudgeEngine {
       if (asks.includes('result')) {
         // A positive judgement cannot become a missing result if its quote is edited away.
         if (trial && outcome.said.result === null) pause.resultDraft = trial;
+        if (isSure && this.#stopLines?.()) {
+          pause.resultWasPresent = outcome.said.result !== null;
+          if (open.stopText !== undefined && !pause.resultWasPresent && outcome.said.draft) {
+            pause.stopLine = { redacted: open.stopText, draft: outcome.said.draft };
+          }
+        }
         pause.isResultJudged ||= isSure;
         // A result that nobody said leaves it unsure whether there is one.
         pause.stopCallsLeft = isSure || outcome.said.result === null ? pause.stopCallsLeft : 0;
       }
       // A stop call only checks the result. It cannot decide an earlier ordinary gap.
       this.#judged =
-        isSure && !(this.#trial && open.stopOnly)
+        isSure && !(open.stopOnly && (this.#trial || this.#stopLines?.()))
           ? { words, pause, places: this.#known(words), trial }
           : null;
     }
@@ -290,7 +324,8 @@ export class NudgeEngine {
     }
     const display = this.#decide(now) ?? this.#decideOnStop(now);
     if (display) {
-      this.#shown.push(display.nudge);
+      const { kind, shownAt } = display.nudge;
+      this.#shown.push({ kind, shownAt });
       events.push(display);
     }
     const input = this.#ask(now) ?? this.#askOnStop(now);
@@ -413,6 +448,11 @@ export class NudgeEngine {
       stopOnly,
     };
     const input = { question: this.#question, asks, heard };
+    const lines = stopOnly && this.#stopLines?.();
+    if (lines) {
+      this.#open.stopText = lines.readRedacted();
+      return { ...input, earlyStop: true };
+    }
     if (!this.#trial) return input;
     // With several parts due, spend the reply budget on evidence alone.
     if (asks.length > 1 || (this.#trial.stopTopicsOnly && !stopOnly)) {
@@ -469,12 +509,29 @@ export class NudgeEngine {
    */
   #decideOnStop(now: number): Display | null {
     const pause = this.#pause;
-    if (!pause?.isResultJudged || (this.#trial && !pause.resultDraft)) return null;
+    if (!pause?.isResultJudged || pause.resultWasPresent || (this.#trial && !pause.resultDraft))
+      return null;
     const stop = this.#findStop(now);
-    return (
-      stop &&
-      this.#display(stop.rule, this.#words.length - 1, now, pause, pause.resultDraft, stop.opensAt)
+    if (!stop) return null;
+    const display = this.#display(
+      stop.rule,
+      this.#words.length - 1,
+      now,
+      pause,
+      pause.resultDraft,
+      stop.opensAt,
     );
+    const lines = this.#stopLines?.();
+    if (!lines) return display;
+    const candidate = pause.stopLine;
+    delete pause.stopLine;
+    const sentence =
+      candidate &&
+      now <= stop.opensAt + RULES.qualifyByMs &&
+      candidate.redacted === lines.readRedacted()
+        ? lines.checkedLine(stop.rule.kind, candidate.draft, this.#question, candidate.redacted)
+        : stop.rule.sentence;
+    return { ...display, stopOpensAt: stop.opensAt, nudge: { ...display.nudge, sentence } };
   }
 
   /** Choose words only after the decision. The stop window includes time spent on a lost call. */
