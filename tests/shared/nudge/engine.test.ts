@@ -1463,3 +1463,32 @@ describe('trial wording after the decision', () => {
     },
   );
 });
+
+describe('reusing a trial result judgement at a stop', () => {
+  const draft = 'What happened to bookings?';
+  const words = speak(0, 38_500).map((word) => ({ ...word, text: 'bookings' }));
+
+  it('reuses evidence without repurposing a rejected draft from another winning kind', () => {
+    const engine = new NudgeEngine({ question: 'What changed?', asks: ALL_PARTS, trial: true });
+    engine.hear(words);
+    engine.tick(39_400);
+    engine.reply(1, { said: { ...NOTHING_SAID, draft } }, 39_700);
+    expect(engine.tick(39_700)).toMatchObject([
+      { nudge: { kind: 'missing_own_part' }, trial: { fallback: 'rejected' } },
+    ]);
+    expect(engine.tick(59_700)).toMatchObject([
+      { nudge: { sentence: 'You have not said the result yet.' }, trial: { id: 1, draft: null } },
+    ]);
+    expect(engine.counts.calls).toBe(1);
+  });
+
+  it('does not turn a corrected positive quote into a missing result on the same reply', () => {
+    const engine = new NudgeEngine({ question: 'What changed?', asks: ['result'], trial: true });
+    engine.hear(words);
+    engine.tick(39_400);
+    engine.reply(1, { said: { ...NOTHING_SAID, result: 'bookings', draft } }, 39_700);
+    expect(engine.tick(39_700)).toEqual([]);
+    engine.hear(speak(0, 38_500));
+    expect(engine.tick(43_500)).toEqual([]);
+  });
+});
