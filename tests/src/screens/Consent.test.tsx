@@ -41,7 +41,7 @@ const APPROVED = [
   'Your voice goes to AssemblyAI to be turned into text, names included.',
   "momus uses AssemblyAI's free account. On it, AssemblyAI may keep the sound and the text, use them to improve its products and train its AI on them. We cannot switch this off.",
   'Your words',
-  'The text of what you say, and of what you type, paste or choose from a file other than your name and a link, a job post, notes or your résumé included, goes to an AI model hosted by Hedra. Hedra may train on what it is sent.',
+  'The text of what you say, and of what you type, paste or choose from a file other than your name and a link, a job post, notes or your résumé included, goes to an AI model hosted by Hedra. If you stop early, this model can suggest a topic from your answer for a question about the result. Hedra may train on what it is sent.',
   'Before that, momus removes names and contact details where it can find them. It does not catch every name, phone number or address, so leave out any that you would not want to share.',
   'The name you give in set-up stays in this tab. If you give a link to a job post, Firecrawl reads the page for momus.',
   "Your words may be kept on momus's own server, which Convex runs, until they are deleted. The page is served by Vercel.",
@@ -108,7 +108,11 @@ describe('what the consent screen says', () => {
     ],
     [
       'who reads the text',
-      /The text of what you say, and of what you type, paste or choose from a file other than your name and a link, a job post, notes or your résumé included, goes to an AI model hosted by Hedra\. Hedra may train on what it is sent/,
+      /The text of what you say, and of what you type, paste or choose from a file other than your name and a link, a job post, notes or your résumé included, goes to an AI model hosted by Hedra\. If you stop early, this model can suggest a topic from your answer for a question about the result\. Hedra may train on what it is sent/,
+    ],
+    [
+      'what the model can suggest if you stop early',
+      /If you stop early, this model can suggest a topic from your answer for a question about the result\./,
     ],
     [
       'that not everything is caught',

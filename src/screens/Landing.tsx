@@ -71,8 +71,9 @@ export function Landing({
             <h3>Answer out loud</h3>
             <p>
               When you stall and something is missing, a short line on the screen can tell you what.
-              If you turn your camera on and first look into it for three seconds, momus also counts
-              how much you face it.
+              If you stop early, momus may use your own words to ask how it turned out. If you turn
+              your camera on and first look into it for three seconds, momus also counts how much
+              you face it.
             </p>
           </li>
           <li>
@@ -100,7 +101,8 @@ export function Landing({
         <p>
           The text of what you say, and of what you type, paste or choose from a file other than
           your name and a link, a job post, notes or your résumé included, goes to an AI model
-          hosted by Hedra. Hedra may train on what it is sent.
+          hosted by Hedra. If you stop early, this model can suggest a topic from your answer for a
+          question about the result. Hedra may train on what it is sent.
         </p>
         <p>
           Before that, momus removes names and contact details where it can find them. It does not

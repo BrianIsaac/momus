@@ -149,6 +149,19 @@ describe('the landing page', () => {
     expect(places).toEqual([...places].sort((one, other) => one - other));
   });
 
+  it.each([
+    ['What happens', 'If you stop early, momus may use your own words to ask how it turned out.'],
+    [
+      'What leaves your device, and what does not',
+      'If you stop early, this model can suggest a topic from your answer for a question about the result.',
+    ],
+  ])('explains an early stop once under "%s" when the page opens', (heading, sentence) => {
+    show();
+
+    const paragraph = screen.getByText(sentence, { exact: false });
+    expect(findSection(heading).contains(paragraph)).toBe(true);
+  });
+
   it('leads to the sample and to the interview', () => {
     const { onSample, onStart } = show();
 
@@ -216,9 +229,10 @@ describe('what is said of the camera', () => {
       /, and can tell you about your body language\.$/,
     );
     expect(readStep('Answer out loud')).toBe(
-      'When you stall and something is missing, a short line on the screen can tell you what. If ' +
-        'you turn your camera on and first look into it for three seconds, momus also counts how ' +
-        'much you face it.',
+      'When you stall and something is missing, a short line on the screen can tell you what. ' +
+        'If you stop early, momus may use your own words to ask how it turned out. ' +
+        'If you turn your camera on and first look into it for three seconds, momus also counts ' +
+        'how much you face it.',
     );
     expect(readStep('Read what to change')).toBe(
       'After each answer you see what worked, what was missing, and a better answer made from what ' +
