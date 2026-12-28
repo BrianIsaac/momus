@@ -1,5 +1,6 @@
 import { type ReactElement, StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import type { GazeSituation } from '../../shared/gaze/live';
 import type { GazeGap, GazeMeasures } from '../../shared/gaze/summarise';
 import { CameraPreview } from '../camera/CameraPreview';
 import { type FaceReader, loadFaceReader } from '../camera/faceLandmarker';
@@ -14,6 +15,12 @@ const MADE_UP: GazeMeasures = {
   facedCameraPercent: 60,
   lookedAwayTimes: 4,
   outOfPicturePercent: 10,
+};
+
+const SITUATIONS: Readonly<Record<GazeSituation, string>> = {
+  repeatedAway: 'repeated looks away',
+  lateDrift: 'late drift',
+  outOfPicture: 'out of the picture',
 };
 
 /** How often the camera has been read since the page opened. */
@@ -64,6 +71,7 @@ function CameraTrial(): ReactElement {
     answering: isAnswering ? question : null,
     onCounted: (_question, result) => setCounted(result),
     load: loadCountedReader,
+    bench: true,
   });
 
   const start = (): void => {
@@ -80,6 +88,11 @@ function CameraTrial(): ReactElement {
       <h1>Camera</h1>
       <CameraPreview camera={camera} />
       <Rates />
+      {isAnswering && (
+        <p className="progress">
+          Camera situation: {camera.gazeSituation ? SITUATIONS[camera.gazeSituation] : 'none'}
+        </p>
+      )}
       <div className="actions">
         <button type="button" onClick={isAnswering ? end : start}>
           {isAnswering ? 'End the answer' : `Start answer ${question}`}

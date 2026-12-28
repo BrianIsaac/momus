@@ -3,9 +3,16 @@ import {
   classifyGaze,
   continueLook,
   type Direction,
+  type Gaze,
   isLookDone,
   type Look,
 } from '../../shared/gaze/classify';
+import {
+  continueGazeRun,
+  type GazeRun,
+  gazeSituation,
+  type GazeSituation,
+} from '../../shared/gaze/live';
 import {
   type GazeGap,
   type GazeMeasures,
@@ -36,6 +43,8 @@ export interface CameraView {
   readonly hasFace: boolean;
   readonly look: 'todo' | 'looking' | 'done';
   readonly isAnswering: boolean;
+  /** Only the bench asks for a live label. */
+  readonly gazeSituation?: GazeSituation | null;
 }
 
 /** The camera, as the preview uses it. */
@@ -58,6 +67,8 @@ export interface CameraUse {
   readonly onCounted: (question: number, counted: GazeMeasures | GazeGap) => void;
   /** Loads what finds a face. Tests give their own. */
   readonly load?: () => Promise<FaceReader>;
+  /** Set only when the camera bench creates its reader. */
+  readonly bench?: boolean;
 }
 
 /**
@@ -94,11 +105,17 @@ const OFF: CameraView = { state: 'off', hasFace: true, look: 'todo', isAnswering
  * @param use - What the camera is wanted for.
  * @returns The camera, to give to the preview. Without a preview nothing can be read.
  */
-export function useCamera({ isWanted, answering, onCounted, load }: CameraUse): Camera {
+export function useCamera({
+  isWanted,
+  answering,
+  onCounted,
+  load,
+  bench = false,
+}: CameraUse): Camera {
   const [view, setView] = useState(OFF);
   const tell = useRef(onCounted);
   const [camera] = useState(() =>
-    createCamera(setView, (...counted) => tell.current(...counted), load ?? loadFaceReader),
+    createCamera(setView, (...counted) => tell.current(...counted), load ?? loadFaceReader, bench),
   );
 
   useEffect(() => {
@@ -117,11 +134,13 @@ export function useCamera({ isWanted, answering, onCounted, load }: CameraUse): 
  * @param show - Given every change of what the preview shows.
  * @param tell - Given what was counted in an answer.
  * @param load - Loads what finds a face.
+ * @param bench - Whether to measure consecutive readings for the bench label.
  */
 function createCamera(
   show: (view: CameraView) => void,
   tell: CameraUse['onCounted'],
   load: () => Promise<FaceReader>,
+  bench: boolean,
 ) {
   let view = OFF;
   let isWanted = false;
@@ -137,6 +156,8 @@ function createCamera(
 
   let look: { readonly fromMs: number; soFar: Look | null } | null = null;
   let tally: GazeTally | null = null;
+  let answerStartMs = 0;
+  let gazeRun: GazeRun | null = null;
   let lastFaceMs = 0;
   /** The place in the video of the last picture read, so that one that stands still is not read twice. */
   let lastPicture = -1;
@@ -146,6 +167,21 @@ function createCamera(
     if (Object.entries(next).some(([name, value]) => view[name as keyof CameraView] !== value)) {
       view = next;
       show(view);
+    }
+  };
+
+  /** Only the bench follows a run. Missing pictures cannot prolong it or mean no face. */
+  const observe = (reading: Gaze | null, atMs: number): void => {
+    const ageMs = atMs - answerStartMs;
+    gazeRun = continueGazeRun(gazeRun, reading, ageMs);
+    update({ gazeSituation: gazeSituation(gazeRun, ageMs) });
+  };
+
+  /** Clear the label on interruption, even if the timer stops with the camera. */
+  const clearGazeRun = (): void => {
+    if (gazeRun) {
+      gazeRun = null;
+      update({ gazeSituation: null });
     }
   };
 
@@ -167,6 +203,7 @@ function createCamera(
     const closing = reader;
     reader = null;
     lastPicture = -1;
+    clearGazeRun();
     stopLook();
     update({ state, hasFace: true });
     closing?.close();
@@ -183,10 +220,14 @@ function createCamera(
       forget();
       return;
     }
-    if (!reader || !video || document.hidden || video.readyState < video.HAVE_CURRENT_DATA) {
-      return;
-    }
-    if (video.currentTime === lastPicture) {
+    if (
+      !reader ||
+      !video ||
+      document.hidden ||
+      video.readyState < video.HAVE_CURRENT_DATA ||
+      video.currentTime === lastPicture
+    ) {
+      if (gazeRun) observe(null, performance.now());
       return;
     }
     lastPicture = video.currentTime;
@@ -211,7 +252,11 @@ function createCamera(
     }
     const lookedAt = readLook();
     if (tally && lookedAt) {
-      tally.addGaze(classifyGaze(seen, lookedAt), atMs);
+      const reading = classifyGaze(seen, lookedAt);
+      tally.addGaze(reading, atMs);
+      if (bench) observe(reading, atMs);
+    } else if (gazeRun) {
+      clearGazeRun();
     }
   };
 
@@ -316,6 +361,7 @@ function createCamera(
   const watchTab = (): void => {
     clearTimeout(leaving);
     if (document.hidden) {
+      clearGazeRun();
       leaving = setTimeout(leave, LEFT_AFTER_MS);
     }
   };
@@ -356,7 +402,8 @@ function createCamera(
       answering = nowAnswering;
       if (starts) {
         stopLook();
-        tally = isWanted && readConsent().camera ? startGazeTally(performance.now()) : null;
+        answerStartMs = performance.now();
+        tally = isWanted && readConsent().camera ? startGazeTally(answerStartMs) : null;
       }
       update({ isAnswering: answering !== null });
       if (!isWanted) {
