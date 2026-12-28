@@ -421,7 +421,7 @@ describe('the live run', () => {
 
 describe('the replay trial', () => {
   it('checks every cut alongside every written pass and shows times for each earned line', () => {
-    const {status,stdout} = runCommand('--trial');
+    const { status, stdout } = runCommand('--trial');
     expect(status).toBe(0);
     expect(stdout.match(/6 of 6 hit, 0 missed/g)).toHaveLength(3);
     expect(stdout.match(/11 of 11 as they should be/g)).toHaveLength(3);

@@ -74,7 +74,12 @@ describe('reading a reply', () => {
 
 describe('trial evidence', () => {
   it('keeps a good quote even when the draft has the wrong shape', () => {
-    expect(parseReply('{"result":"It held","draft":42}', ['result'], 'ordinary')).toMatchObject({result:'It held',draft:null});
-    expect(() => parseReply('{"result":false,"draft":"What happened to bookings?"}', ['result'], 'ordinary')).toThrow(JudgeFailure);
+    expect(parseReply('{"result":"It held","draft":42}', ['result'], 'ordinary')).toMatchObject({
+      result: 'It held',
+      draft: null,
+    });
+    expect(() =>
+      parseReply('{"result":false,"draft":"What happened to bookings?"}', ['result'], 'ordinary'),
+    ).toThrow(JudgeFailure);
   });
 });

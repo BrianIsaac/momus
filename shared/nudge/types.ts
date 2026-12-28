@@ -20,7 +20,7 @@ export type Said = Readonly<Record<Part, string | null>>;
 /** What a nudge can be about. */
 export type NudgeKind = 'missing_own_part' | 'missing_specifics' | 'missing_result' | 'wrap_up';
 
- /** Evidence stays separate from any proposed wording in a trial reply. */
+/** Evidence stays separate from any proposed wording in a trial reply. */
 export type JudgeReply = Said & { readonly draft?: string | null };
 
 /** Which wording to request during replay. Omit for quotes alone. */
