@@ -209,3 +209,8 @@ With the live text model 10 did: once it took a general remark for a result, so 
 ### 2026-12-28 - bc19546
 `node harness/run.ts --live --trial --stops --model=<id>` tries another judge on written answers
 and early stops (`harness/run.ts`). The app still uses the same model.
+
+### 2026-12-28 - fa51126
+At an early stop, the judge can suggest a topic from the answer in the same call that checks
+for a result (`convex/nudges.ts`). This is switched off in `shared/nudge/prompt.ts`, so the line
+still reads "You have not said the result yet." Ordinary pauses keep their fixed wording too.
