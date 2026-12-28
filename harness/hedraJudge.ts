@@ -46,6 +46,9 @@ export function hedraJudge(settings: {
   return {
     usage,
     async judge(input, signal) {
+      if (input.trial && !input.asks.length) {
+        return { ownPart: null, specifics: null, result: null };
+      }
       if (usage.calls >= mostCalls) {
         usage.stopped = true;
         throw new JudgeFailure('error', `The run has made all of its ${mostCalls} calls.`);
@@ -58,7 +61,7 @@ export function hedraJudge(settings: {
           model,
           signal,
           messages: buildMessages(input),
-          schema: { name: 'said_so_far', schema: replySchema(input.asks) },
+          schema: { name: 'said_so_far', schema: replySchema(input.asks, input.trial) },
           maxTokens: MAX_TOKENS,
         });
         if (reply.usage) {
@@ -67,7 +70,7 @@ export function hedraJudge(settings: {
         } else {
           usage.uncounted++;
         }
-        return parseReply(reply.text, input.asks);
+        return parseReply(reply.text, input.asks, input.trial);
       } catch (error) {
         if (error instanceof HedraError) {
           throw new JudgeFailure(
