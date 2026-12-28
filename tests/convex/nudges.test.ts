@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, internal } from '../../convex/_generated/api';
 import { MAX_HEARD_LENGTH } from '../../convex/nudges';
 import schema from '../../convex/schema';
-import { buildMessages, replySchema } from '../../shared/nudge/prompt';
+import { ADAPTIVE_STOP_LINES, buildMessages, replySchema } from '../../shared/nudge/prompt';
 import { RULES } from '../../shared/nudge/rules';
 import type { Part } from '../../shared/nudge/types';
 import { redact } from '../../shared/redact/redact';
@@ -446,6 +446,7 @@ describe('wording at an early stop', () => {
 
   it('cannot opt in from the page or use an older, smaller hold after a switch change', async () => {
     deployment.enabled = undefined;
+    expect(ADAPTIVE_STOP_LINES).toBe(false);
     const { open, backend, secret } = await openAnswer();
     expect(await open()).toBeNull();
     const ask = () => backend.action(api.nudges.judge, { ...stop, secret });
