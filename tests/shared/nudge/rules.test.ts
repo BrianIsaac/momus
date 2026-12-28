@@ -40,6 +40,8 @@ describe('the numbers', () => {
       qualifyByMs: 2_000,
       latestMs: 3_400,
       giveUpMs: 3_000,
+      stopMs: 5_000,
+      mostStopCalls: 2,
       mostWordsSince: 3,
       mostNudges: 2,
       apartMs: 20_000,

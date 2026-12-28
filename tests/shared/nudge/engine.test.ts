@@ -284,6 +284,146 @@ describe('which nudge it is', () => {
   });
 });
 
+describe('somebody who stops before 40 seconds with the result unsaid', () => {
+  const SAID = { ...NOTHING_SAID, ownPart: 'word1', specifics: 'word2' };
+  const LINE = 'You have not said the result yet.';
+  const words = speak(0, 25_500);
+
+  /** Lists each nudge with how long after a moment it was shown. */
+  const listAfter = (driver: Driver, from: number) =>
+    driver.nudges.map(({ kind, shownAt }) => [kind, shownAt - from]);
+
+  it('is asked about after five seconds of silence, and sees the line when the reply comes', () => {
+    const driver = new Driver(SAID);
+    driver.pause(words, 90_000);
+
+    expect(driver.asked.map(({ at }) => at)).toEqual([26_400, 30_500]);
+    expect(driver.nudges).toEqual([
+      { kind: 'missing_result', sentence: LINE, afterWord: 59, shownAt: 30_800 },
+    ]);
+  });
+
+  it.each([
+    { stops: 8_000, count: 12, shownAt: 25_300 },
+    { stops: 22_000, count: 49, shownAt: 27_300 },
+    { stops: 37_990, count: 60, shownAt: 43_290 },
+    { stops: 39_990, count: 60, shownAt: 41_190 },
+  ])('sees it at $shownAt ms after a stop at $stops ms', ({ stops, count, shownAt }) => {
+    const driver = new Driver(NOTHING_SAID, 300, ['result']);
+    driver.pause(speak(0, stops, count), 80_000);
+
+    expect(driver.nudges).toMatchObject([{ kind: 'missing_result', shownAt }]);
+  });
+
+  it('sees it 20 seconds after another line, without being asked about twice', () => {
+    const driver = new Driver(NOTHING_SAID);
+    driver.pause(speak(0, 38_500), 80_000);
+
+    expect(driver.nudges.map(({ kind, shownAt }) => [kind, shownAt])).toEqual([
+      ['missing_own_part', 39_700],
+      ['missing_result', 59_700],
+    ]);
+    expect(driver.asked).toHaveLength(1);
+  });
+
+  it('is not nudged for a pause of just under five seconds, which costs no call', () => {
+    const driver = new Driver(NOTHING_SAID, 100, ['result']);
+    driver.pause(words, 30_490);
+    driver.pause([...words, ...speak(30_500, 36_000, 15, 'more')], 36_500);
+
+    expect(driver.asked).toEqual([]);
+    expect(driver.nudges).toEqual([]);
+  });
+
+  it.each(['words', 'a voice'])('gets no line over %s that come before the reply', (what) => {
+    const driver = new Driver(NOTHING_SAID, 600, ['result']);
+    driver.pause(words, 30_800);
+    if (what === 'words') {
+      driver.engine.hear([...words, ...speak(30_700, 30_900, 1, 'more')]);
+    } else {
+      driver.engine.sound(30_800);
+    }
+    driver.run(34_000);
+
+    expect(driver.asked).toHaveLength(1);
+    expect(driver.nudges).toEqual([]);
+  });
+
+  it('is given five seconds again after a cough, on the reply there is', () => {
+    const driver = new Driver(NOTHING_SAID, 600, ['result']);
+    driver.pause(words, 30_790);
+    driver.engine.sound(30_800);
+    driver.run(60_000);
+
+    expect(driver.asked).toHaveLength(1);
+    expect(listAfter(driver, 30_800)).toEqual([['missing_result', 5_000]]);
+  });
+
+  it.each([
+    ['a reply quotes it', { ...NOTHING_SAID, result: 'word9' }, words, 1],
+    ['a plain marker says it', NOTHING_SAID, markResult(words, 50), 0],
+  ] as const)('gets no line when %s', (_, said, spoken, calls) => {
+    const driver = new Driver(said, 300, ['result']);
+    driver.pause([...spoken], 90_000);
+
+    expect(driver.nudges).toEqual([]);
+    expect(driver.asked).toHaveLength(calls);
+  });
+
+  it('gets no line on a question that asks for no result', () => {
+    const driver = new Driver(SAID, 300, ['ownPart', 'specifics']);
+    driver.pause(words, 85_000);
+
+    expect(driver.nudges).toEqual([]);
+    expect(driver.asked).toHaveLength(1);
+  });
+
+  it('is asked about once more when the call is lost, and no more than that', () => {
+    const lost = { outcome: { failure: 'error', reason: 'It broke.' }, after: 300 } as const;
+    const once = new Driver(
+      (call) => (call === 1 ? lost : { outcome: { said: NOTHING_SAID }, after: 300 }),
+      300,
+      ['result'],
+    );
+    once.pause(words, 90_000);
+    const twice = new Driver(() => lost, 300, ['result']);
+    twice.pause(words, 90_000);
+
+    expect(listAfter(once, 25_500)).toEqual([['missing_result', 5_600]]);
+    expect(twice.asked).toHaveLength(2);
+    expect(twice.nudges).toEqual([]);
+  });
+
+  it('gets no line in a silence in which the judge quoted a result nobody said', () => {
+    const driver = new Driver({ ...NOTHING_SAID, result: 'made up' }, 300, ['result']);
+    driver.pause(words, 90_000);
+
+    expect(driver.nudges).toEqual([]);
+    expect(driver.asked).toHaveLength(1);
+  });
+
+  it('gets no line once the answer is over or while nudges are off', () => {
+    const over = new Driver(NOTHING_SAID, 300, ['result']);
+    over.pause(words, 30_600);
+    over.engine.end(30_610);
+    over.run(40_000);
+    const off = new Driver(NOTHING_SAID, 300, ['result']);
+    off.engine.setEnabled(false);
+    off.pause(words, 40_000);
+
+    expect(over.nudges).toEqual([]);
+    expect(off.asked).toEqual([]);
+  });
+
+  it('is not shown the line a second time when they stall again later', () => {
+    const driver = new Driver(NOTHING_SAID, 300, ['result']);
+    driver.pause(words, 34_000);
+    driver.pause([...words, ...speak(34_000, 60_000, 60, 'more')], 75_000);
+
+    expect(driver.nudges).toHaveLength(1);
+  });
+});
+
 describe('from 90 seconds', () => {
   it('asks only for an end, when the result is unsaid', () => {
     const driver = new Driver(NOTHING_SAID);

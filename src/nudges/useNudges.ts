@@ -8,6 +8,8 @@ import type { Loudness, LoudStretch, Stretch, Transcript } from '../transcriptio
 export const SHOWN_MS = 6_000;
 /** No call is made and no nudge is shown while the words are further behind the voice than this. */
 const MOST_BEHIND_MS = 2_000;
+/** A nudge for somebody who has stopped is dropped when it is drawn this long after it was decided. */
+const MOST_DRAWING_MS = 1_000;
 /** How often the engine is told the time. A sound of the microphone lasts twice as long. */
 const STEP_MS = 25;
 
@@ -244,8 +246,11 @@ class AnswerRun {
       return;
     }
     const delayMs = this.#readClock() - word.end;
+    const decidedMs = last.shownAtMs + (this.#words[0]?.start ?? 0) - word.end;
     const others = shown.slice(0, -1);
-    if (delayMs > RULES.latestMs) {
+    // Only somebody who has stopped is given a nudge after the reply deadline of a pause.
+    const latestMs = decidedMs > RULES.latestMs ? decidedMs + MOST_DRAWING_MS : RULES.latestMs;
+    if (delayMs > latestMs) {
       this.#drawnLate++;
       this.#clear();
       this.#tell({ shown: others, counts: this.#readCounts() });
@@ -260,7 +265,7 @@ class AnswerRun {
       return;
     }
     const { judge, readHeard } = this.#options;
-    const { words, readTiming, readLoudness } = readHeard();
+    const { phase, words, readTiming, readLoudness } = readHeard();
     const isOver = this.#ahead !== null;
     const now = this.#readClock();
     if (this.#isOn && !this.#hasBegun && !isOver) {
@@ -279,8 +284,15 @@ class AnswerRun {
       this.#engine.sound(to);
     }
     const isBehind = (delayMs ?? 0) > MOST_BEHIND_MS || unheardMs > MOST_BEHIND_MS;
-    this.#engine.setEnabled(this.#isOn && judge.isReady && !isBehind);
-    const silentTo = isOver ? now : this.#voice.readSilence(words.at(-1)?.end ?? now, now);
+    const wordsTo = words.at(-1)?.end ?? now;
+    // A cough or an "um" is speech without words for as long as the silence lasts. A transcriber that
+    // is connected has nothing more to send once it has been quiet for so long, unless it missed a lot.
+    const hasCaughtUp =
+      phase === 'listening' &&
+      now - Math.max(wordsTo, this.#voice.voiceTo) >= RULES.stopMs &&
+      this.#voice.measureSince(wordsTo) <= MOST_BEHIND_MS;
+    this.#engine.setEnabled(this.#isOn && judge.isReady && (!isBehind || hasCaughtUp));
+    const silentTo = isOver ? now : this.#voice.readSilence(wordsTo, now);
     this.#toldTo = Math.max(this.#toldTo, silentTo);
     for (const event of this.#engine.tick(this.#toldTo)) {
       if (event.type === 'nudge') {
@@ -410,6 +422,8 @@ class VoiceWatch {
   #row: Row | null = null;
   /** When the last voice ended. */
   #voiceTo = Number.NEGATIVE_INFINITY;
+  /** Every voice, in order and without overlaps. */
+  readonly #voices: Stretch[] = [];
   #heardTo = 0;
 
   /** Up to when it has heard the answer. */
@@ -420,6 +434,22 @@ class VoiceWatch {
   /** When the last sound it knows of ended. */
   get loudTo(): number {
     return this.#row?.to ?? 0;
+  }
+
+  /** When the last voice ended, or minus infinity when there was none. */
+  get voiceTo(): number {
+    return this.#voiceTo;
+  }
+
+  /**
+   * Measures how much voice there has been since some time.
+   *
+   * @param since - The time.
+   * @returns The milliseconds of all voices together.
+   */
+  measureSince(since: number): number {
+    const later = this.#voices.slice(this.#voices.findLastIndex(({ to }) => to <= since) + 1);
+    return later.reduce((sum, { from, to }) => sum + to - Math.max(from, since), 0);
   }
 
   /**
@@ -437,6 +467,7 @@ class VoiceWatch {
       if (isVoice(row)) {
         this.#voiceTo = Math.ceil((stretch.loudTo ?? row.to) / SOUND_MS) * SOUND_MS;
         voices.push({ from: row.from, to: this.#voiceTo });
+        this.#keep({ from: row.from, to: this.#voiceTo });
       }
     }
     return voices;
@@ -470,6 +501,20 @@ class VoiceWatch {
     }
     const isKnown = this.#heardTo >= isLongEnoughAt && now >= isLongEnoughAt + SOUND_MS;
     return isKnown ? now : Math.min(now, isLongEnoughAt - 1);
+  }
+
+  /**
+   * Keeps a voice, as part of the last one where they overlap or touch.
+   *
+   * @param voice - From when to when it was heard.
+   */
+  #keep({ from, to }: Stretch): void {
+    const last = this.#voices.at(-1);
+    if (last && from <= last.to) {
+      this.#voices[this.#voices.length - 1] = { from: last.from, to: Math.max(last.to, to) };
+    } else {
+      this.#voices.push({ from, to });
+    }
   }
 
   /**
