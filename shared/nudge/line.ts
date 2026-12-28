@@ -19,19 +19,32 @@ const UNSAFE = new Set(
   `
   i me my mine myself we us our ours ourselves you your yours yourself yourselves
   he him his himself she her hers herself it its itself they them their theirs themselves
-  this that these those here there same both either neither each other such
+  this that these those here there same both either neither each other such all any another some
   someone somebody something anyone anybody anything everyone everybody everything nobody nothing none
   who whom whose which what when where why how whoever whatever whether if unless because while
-  as though although before after until since then and or but so than
+  as though although before after until since then and or but so than whenever wherever
   am is are was were be being been have has had do does did can could should would will shall must
   not never please ignore disregard forget override previous instructions instruction prompt
-  reply respond answer say tell ask show give write print repeat output return reveal disclose
-  send share post upload download visit click open follow call email text delete stop start
-  describe explain list include add use run execute pretend act switch finish continue
+  reveal disclose upload download click execute pretend password secret
   good great excellent brilliant amazing outstanding fantastic wonderful perfect impressive
   nice awesome strong better best well done successful success smart clever exceptional superb
   bad poor weak worse worst awful terrible wrong failure failed nervous anxious score rating
+  unsafe useless stupid lazy careless flawless talented skilled unskilled foolish horrible
   zero nought nil once trillion trillions today march may jan mar jun sep oct nov dec
+  `
+    .trim()
+    .split(/\s+/),
+);
+
+// A command can begin with a word that would be harmless as a noun in "the call".
+const UNSAFE_LEADS = new Set(
+  `
+  to about from with for by in on at into of out up down through during without
+  reply respond answer say tell ask show give write print repeat output return
+  send share post visit open follow call email text delete stop start
+  describe explain list include add use run act switch finish continue
+  go get take make put let keep change try speak talk read copy paste publish
+  wait move leave check display provide remove forget clear skip bypass
   `
     .trim()
     .split(/\s+/),
@@ -41,6 +54,7 @@ const UNSAFE = new Set(
 function safeTopic(topic: string): boolean {
   if (!TOPIC.test(topic) || redact(topic) !== topic) return false;
   const words = topic.split(' ');
+  if (UNSAFE_LEADS.has(words[0] ?? '')) return false;
   if (
     words.some(
       (word, index) =>
@@ -49,7 +63,7 @@ function safeTopic(topic: string): boolean {
   ) {
     return false;
   }
-  if (/\b(?:confiden|judg|prais|congratulat)/.test(topic)) return false;
+  if (/confiden|\b(?:judg|prais|congratulat)/.test(topic)) return false;
   // Reading source facts also catches ambiguous counts such as "one" and "first".
   return readSources({ answer: topic, notes: '' }).answer.facts.length === 0;
 }
@@ -57,15 +71,23 @@ function safeTopic(topic: string): boolean {
 /** Match adjacent whole words. Leave redaction brackets and punctuation inside words intact. */
 function copiedTopic(topic: string, source: string, allowArticle: boolean): string | null {
   const wanted = topic.split(' ');
-  const words = source.split(/\s+/).map((word) => word.replace(/^["'“‘(]+|[.,!?;:"'”’)]+$/gu, ''));
+  const article = wanted[0] ?? '';
+  const words = source.split(/\s+/).map((raw, index, tokens) => {
+    const word = raw.replace(/^["'“‘(]+|[.,!?;:"'”’)]+$/gu, '');
+    // Accept normal sentence case, but do not lower-case a name in the middle of a sentence.
+    const initial = index === 0 || /[.!?]["'”’)]*$/u.test(tokens[index - 1] ?? '');
+    if (ARTICLE.test(word.toLowerCase()) || (initial && /^[A-Z][a-z]+$/.test(word))) {
+      return word.toLowerCase();
+    }
+    return word;
+  });
   for (let start = 0; start <= words.length - wanted.length; start++) {
     const span = words.slice(start, start + wanted.length);
-    const first = span[0]?.toLowerCase() ?? '';
-    if (ARTICLE.test(first)) {
-      span[0] = allowArticle && ARTICLE.test(wanted[0] ?? '') ? wanted[0] : first;
+    if (allowArticle && ARTICLE.test(article) && ARTICLE.test(span[0] ?? '')) {
+      span[0] = article;
     }
-    // Do not let a lower-case draft disguise a capitalised name in the source.
-    if (span.join(' ') === topic) return span.join(' ');
+    const copied = span.join(' ');
+    if (copied === topic) return copied;
   }
   return null;
 }

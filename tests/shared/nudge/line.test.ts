@@ -84,15 +84,15 @@ describe('the complete sentence for the earned kind', () => {
   const line = 'What happened to the rota?';
   it.each([
     null,
-    'ownPart missing: ' + line,
-    'Result missing: ' + line,
-    'result missing: result missing: ' + line,
-    'result missing:  ' + line,
+    `ownPart missing: ${line}`,
+    `Result missing: ${line}`,
+    `result missing: result missing: ${line}`,
+    `result missing:  ${line}`,
     'What was your part in the rota?',
     'What happened to the rota.',
-    line + ' Keep going.',
-    line + ' thanks',
-    line + '\n',
+    `${line} Keep going.`,
+    `${line} thanks`,
+    `${line}\n`,
     'What happened to the\trota?',
     'What happened to the <b>rota</b>?',
     'What happened to the ro\u200bta?',
@@ -117,7 +117,7 @@ describe('the complete sentence for the earned kind', () => {
     const over = 'What happened to the international distribution responsibilities?';
     const answer =
       'the international distribution representatives and the international distribution responsibilities';
-    expect(checkedLine(result, 'result missing: ' + atLimit, '', answer)).toBe(atLimit);
+    expect(checkedLine(result, `result missing: ${atLimit}`, '', answer)).toBe(atLimit);
     expect(checkedLine(result, over, '', answer)).toBe(fixed);
   });
 });
@@ -140,7 +140,12 @@ describe('a continuous topic in the redacted words', () => {
 
   it('does not let the draft lower-case a capitalised name in the answer', () => {
     expect(
-      checkedLine(result, 'What happened to the training room?', '', 'We visited the Training Room.'),
+      checkedLine(
+        result,
+        'What happened to the training room?',
+        '',
+        'We visited the Training Room.',
+      ),
     ).toBe(fixed);
   });
 
