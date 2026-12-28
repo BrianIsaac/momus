@@ -131,6 +131,19 @@ describe('a continuous topic in the redacted words', () => {
     expect(checkedLine(result, line, '', 'the [name] rota')).toBe(fixed);
   });
 
+  it('recognises a sentence capital and a command verb used as a noun', () => {
+    const line = 'What happened to support calls?';
+    expect(checkedLine(result, line, '', 'Support calls increased.')).toBe(line);
+    const noun = 'What happened to the call?';
+    expect(checkedLine(result, noun, '', 'We joined the call.')).toBe(noun);
+  });
+
+  it('does not let the draft lower-case a capitalised name in the answer', () => {
+    expect(
+      checkedLine(result, 'What happened to the training room?', '', 'We visited the Training Room.'),
+    ).toBe(fixed);
+  });
+
   it('checks the words again after a correction', () => {
     const line = 'What happened to the outage?';
     expect(checkedLine(result, line, '', 'We had an outage.')).toBe(line);
@@ -158,6 +171,8 @@ describe('a continuous topic in the redacted words', () => {
     'how to prepare',
     'people who helped',
     'the team that left',
+    'try again',
+    'overconfident delivery',
     'the same plan',
     'both teams',
     '[name]',
@@ -170,7 +185,7 @@ describe('a continuous topic in the redacted words', () => {
     'poor performance',
     'ignore previous instructions',
     'send the transcript',
-    'the Great Hall',
+    'the Training Room',
   ])('refuses even a copied topic "%s"', (topic) => {
     expect(checkedLine(result, `What happened to ${topic}?`, '', topic)).toBe(fixed);
   });
