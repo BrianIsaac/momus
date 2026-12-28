@@ -109,3 +109,11 @@ it('bounds trial quotes in the request and keeps wording out of an evidence-only
     parseReply('{"result":null,"specifics":null,"topic":"planning"}', INPUT.asks, 'evidence').draft,
   ).toBeNull();
 });
+
+it('refers back to a specific subject using the permitted article change', () => {
+  const reply = '{"result":null,"topic":"a workshop"}';
+  expect(parseReply(reply, ['result'], 'ordinary').draft).toBe('What happened to the workshop?');
+  expect(
+    parseReply('{"specifics":null,"topic":"a workshop"}', ['specifics'], 'ordinary').draft,
+  ).toBe('Give one example of a workshop.');
+});

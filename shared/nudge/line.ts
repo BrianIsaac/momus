@@ -13,7 +13,9 @@ const FRAMES = {
 /** Expand a proposed topic before applying the full sentence and source checks. */
 export function draftLine(kind: NudgeKind, topic: string): string {
   const [opening, ending] = FRAMES[kind];
-  return opening + topic + ending;
+  // Refer back to the subject already introduced. A question-only phrase must stay exact.
+  const subject = kind === 'missing_specifics' ? topic : topic.replace(/^an? /, 'the ');
+  return opening + subject + ending;
 }
 
 const ARTICLE = /^(?:a|an|the)$/;
