@@ -418,3 +418,68 @@ describe('the live run', () => {
     expect(code).toBe(MISSED_NUDGES_COUNT ? 1 : 0);
   });
 });
+
+describe('the replay trial', () => {
+  it('checks every cut alongside every written pass and shows times for each earned line', () => {
+    const { status, stdout } = runCommand('--trial');
+    expect(status).toBe(0);
+    expect(stdout.match(/6 of 6 hit, 0 missed/g)).toHaveLength(3);
+    expect(stdout.match(/11 of 11 as they should be/g)).toHaveLength(3);
+    expect(stdout.match(/result said: no line/g)).toHaveLength(6);
+    expect(stdout).toMatch(/draft=null.*fallback=absent.*ask=\d+ ms.*reply=\d+ ms.*display=\d+ ms/);
+  });
+});
+
+it('uses only written fixture completions on the priced trial model and counts losses on stops', async () => {
+  const printed: string[] = [];
+  const requests: string[] = [];
+  const code = await main({
+    args: ['--live', '--trial'],
+    env: { HEDRA_API_KEY: KEY, HEDRA_TEXT_MODEL: 'glm-5.3-flash' },
+    print: (text) => printed.push(text),
+    fetch: async (url, init) => {
+      requests.push(url);
+      const body = JSON.parse(String(init.body));
+      const { question, answerSoFar } = JSON.parse(body.messages[1].content);
+      const answer = ANSWERS.written.find((item) => item.question === question);
+      if (
+        !answer?.words
+          .map((w) => w.text)
+          .join(' ')
+          .startsWith(answerSoFar)
+      )
+        throw new Error('Unexpected input');
+      return new Response('', { status: 500 });
+    },
+  });
+  expect(code).toBe(1);
+  expect(requests.length).toBeGreaterThan(0);
+  expect(requests.length).toBeLessThanOrEqual(150);
+  expect(requests.every((url) => url.endsWith('/chat/completions'))).toBe(true);
+  expect(printed.join('\n')).toContain('FAILED: 0 of 3 passes');
+  expect(printed.join('\n')).not.toContain('Unexpected input');
+});
+
+it('still measures ordinary pauses when only stops may ask for a topic', async () => {
+  const requests: string[][] = [];
+  const output: string[] = [];
+  await main({
+    args: ['--live', '--trial', '--stops'],
+    env: { HEDRA_API_KEY: KEY, HEDRA_TEXT_MODEL: 'glm-5.3-flash' },
+    print: (line) => output.push(line),
+    fetch: async (_, init) => {
+      const body = JSON.parse(String(init.body));
+      requests.push(body.response_format.json_schema.schema.required);
+      return new Response('', { status: 500 });
+    },
+  });
+  expect(requests).toContainEqual(['ownPart']);
+  expect(requests).toContainEqual(['result']);
+  expect(requests).toContainEqual(['result', 'topic']);
+  expect(
+    requests
+      .filter((fields) => fields.includes('topic'))
+      .every((fields) => fields.length === 2 && fields[0] === 'result'),
+  ).toBe(true);
+  expect(output.filter((line) => line.startsWith('Full trial'))).toHaveLength(3);
+});

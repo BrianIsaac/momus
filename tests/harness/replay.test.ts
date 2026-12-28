@@ -253,3 +253,36 @@ describe('somebody who takes a breath of 1100 ms every 5 seconds', () => {
     },
   );
 });
+
+describe('trial replays', () => {
+  it('keeps recorded words out of the trial even for a direct caller', async () => {
+    const judge = { judge: async () => NOTHING_SAID };
+    await expect(
+      replay({ ...answerOf(BEFORE, 55_000), origin: 'recorded' }, judge, () => 0, true),
+    ).rejects.toThrow(/written/);
+  });
+
+  it('keeps the ask, reply and display apart when the judge finishes before the stall', async () => {
+    let time = 0;
+    const draft = 'What happened to bookings?';
+    const answer = answerOf(
+      BEFORE.map((w) => ({ ...w, text: 'bookings' })),
+      55_000,
+    );
+    const played = await replay(
+      answer,
+      {
+        judge: async () => {
+          time += 100;
+          return { ...NOTHING_SAID, draft };
+        },
+      },
+      () => time,
+      true,
+    );
+    expect(played.lines).toMatchObject([
+      { draft, fallback: null, askMs: 900, replyMs: 1000, displayMs: 1200 },
+    ]);
+    expect(played.nudges[0]?.sentence).toBe(draft);
+  });
+});
