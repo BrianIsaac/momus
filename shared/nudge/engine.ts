@@ -21,6 +21,7 @@ export type JudgeOutcome =
 
 /** The harness supplies both checks so the prepared sample loads neither. */
 interface TrialChecks {
+  readonly stopTopicsOnly?: boolean;
   readonly redact: typeof redact;
   readonly checkedLine: typeof checkedLine;
 }
@@ -414,7 +415,9 @@ export class NudgeEngine {
     const input = { question: this.#question, asks, heard };
     if (!this.#trial) return input;
     // With several parts due, spend the reply budget on evidence alone.
-    if (asks.length > 1) return { ...input, trial: 'evidence' };
+    if (asks.length > 1 || (this.#trial.stopTopicsOnly && !stopOnly)) {
+      return { ...input, trial: 'evidence' };
+    }
     const earliest = Math.max(
       now,
       pause.silentFrom + RULES.stallMs,

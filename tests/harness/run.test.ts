@@ -459,3 +459,27 @@ it('uses only written fixture completions on the priced trial model and counts l
   expect(printed.join('\n')).toContain('FAILED: 0 of 3 passes');
   expect(printed.join('\n')).not.toContain('Unexpected input');
 });
+
+it('still measures ordinary pauses when only stops may ask for a topic', async () => {
+  const requests: string[][] = [];
+  const output: string[] = [];
+  await main({
+    args: ['--live', '--trial', '--stops'],
+    env: { HEDRA_API_KEY: KEY, HEDRA_TEXT_MODEL: 'glm-5.3-flash' },
+    print: (line) => output.push(line),
+    fetch: async (_, init) => {
+      const body = JSON.parse(String(init.body));
+      requests.push(body.response_format.json_schema.schema.required);
+      return new Response('', { status: 500 });
+    },
+  });
+  expect(requests).toContainEqual(['ownPart']);
+  expect(requests).toContainEqual(['result']);
+  expect(requests).toContainEqual(['result', 'topic']);
+  expect(
+    requests
+      .filter((fields) => fields.includes('topic'))
+      .every((fields) => fields.length === 2 && fields[0] === 'result'),
+  ).toBe(true);
+  expect(output.filter((line) => line.startsWith('Full trial'))).toHaveLength(3);
+});

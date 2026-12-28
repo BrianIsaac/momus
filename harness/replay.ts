@@ -138,7 +138,7 @@ export async function replay(
   answer: LabelledAnswer,
   judge: Judge,
   now: () => number,
-  trial = false,
+  trial: boolean | 'stops' = false,
 ): Promise<Replay> {
   if (trial && answer.origin !== 'written')
     throw new Error('The trial takes only written answers.');
@@ -147,7 +147,7 @@ export async function replay(
   const engine = new NudgeEngine({
     question: answer.question,
     asks: answer.asks,
-    trial: trial && { checkedLine, redact },
+    trial: trial && { checkedLine, redact, stopTopicsOnly: trial === 'stops' },
   });
   const deliveries = planDeliveries(words);
   const nudges: Nudge[] = [];

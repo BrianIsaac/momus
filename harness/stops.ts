@@ -127,6 +127,7 @@ export async function trialStops(
   judgeFor: (answer: LabelledAnswer) => Judge,
   now: () => number,
   print: (text: string) => void,
+  trial: true | 'stops' = true,
 ): Promise<boolean> {
   const stops = listStops(written.map(({ answer }) => answer));
   const ordinary = [...written];
@@ -136,7 +137,7 @@ export async function trialStops(
   let calls = 0;
   for (const stop of stops) {
     const { answer, isResultSaid } = stop;
-    const played = await replay(answer, judgeFor(answer), now, true);
+    const played = await replay(answer, judgeFor(answer), now, trial);
     calls += played.counts.calls;
     const shown = findLine(played) !== null;
     if (isResultSaid && shown) falseStops++;

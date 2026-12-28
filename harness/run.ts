@@ -18,7 +18,7 @@ const FIRST_MODEL = 'deepseek-v4.1-flash';
 /** What the measurement needs from outside. */
 export interface Setup {
   readonly answers: LabelledAnswers;
-  readonly trial?: boolean;
+  readonly trial?: boolean | 'stops';
   /** Chooses the judge for an answer. Passes are numbered from 1. */
   readonly judgeFor: (answer: LabelledAnswer, pass: number) => Judge;
   /** The clock that times the judge, in milliseconds. */
@@ -78,7 +78,13 @@ export async function measure(setup: Setup): Promise<boolean> {
     const score = scorePass(replays);
     print(reportPass(`Pass ${pass} of ${PASS_MARK.passes}`, score, replays));
     if (setup.trial) {
-      const met = await trialStops(replays, (answer) => judgeFor(answer, pass), now, print);
+      const met = await trialStops(
+        replays,
+        (answer) => judgeFor(answer, pass),
+        now,
+        print,
+        setup.trial,
+      );
       if (stopped()) {
         print('Stopped: the run has made all the calls it may. It fails.');
         return false;
@@ -230,10 +236,13 @@ export async function main(surroundings: Surroundings): Promise<0 | 1> {
   }
   const trial = args.includes('--trial');
   const take: Measurement = trial
-    ? (setup) => measure({ ...setup, trial: true })
+    ? (setup) => measure({ ...setup, trial: args.includes('--stops') ? 'stops' : true })
     : args.includes('--stops')
       ? playStops
       : measure;
+  if (trial && args.includes('--stops')) {
+    print('Adaptive wording only at early stops. Ordinary timing still counts.');
+  }
   const isLive = args.includes('--live');
   const met = await (isLive ? runLive(surroundings, take) : runScripted(print, take));
   return met ? 0 : 1;
