@@ -237,13 +237,14 @@ describe('what is said of the camera', () => {
   it('keeps the heading and explains the optional reminder on both pages when enabled', () => {
     deployment.enabled = true;
     show();
-    expect(screen.getByRole('heading', {level:1}).textContent).toBe(SENTENCE);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(SENTENCE);
     expect(readStep('Answer out loud')).toBe(
       'When you stall and something is missing, a short line on the screen can tell you what. ' +
         'If you stop early, momus may use your own words to ask how it turned out. ' +
         'If you turn your camera on and first look into it for three seconds, momus counts how much you face it. You can also choose a reminder while you answer.',
     );
-    const picture = 'Your camera picture never leaves this device. This device checks which way your head and eyes point. It can show a reminder if you look away or it loses sight of your face.';
+    const picture =
+      'Your camera picture never leaves this device. This device checks which way your head and eyes point. It can show a reminder if you look away or it loses sight of your face.';
     expect(screen.getByText(picture)).toBeDefined();
     cleanup();
     render(<Consent busy={false} onAgree={() => {}} onRefuse={() => {}} />);
@@ -482,7 +483,7 @@ describe('a new line of the answer', () => {
   });
 
   afterEach(() => {
-  deployment.enabled = false;
+    deployment.enabled = false;
     Reflect.deleteProperty(HTMLElement.prototype, 'animate');
   });
 

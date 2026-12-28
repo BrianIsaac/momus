@@ -31,7 +31,13 @@ export function CameraWatch({
   interview,
   question,
   step,
+  reminders = false,
+  opportunityAt = null,
+  answerAgeMs = 0,
 }: {
+  readonly reminders?: boolean;
+  readonly opportunityAt?: number | null;
+  readonly answerAgeMs?: number;
   readonly interview: number;
   readonly question: number;
   readonly step: 'check' | 'asking' | 'answering' | 'after';
@@ -40,6 +46,9 @@ export function CameraWatch({
   const seen = useRef<number | null>(null);
   const camera = useCamera({
     isWanted: step !== 'after',
+    reminders: step === 'answering' && reminders,
+    opportunityAt,
+    answerAgeMs,
     answering: step === 'answering' ? question : null,
     // A camera that was refused or is missing says the same as one without a look, so it is told apart here.
     onCounted: (answered, counted) =>

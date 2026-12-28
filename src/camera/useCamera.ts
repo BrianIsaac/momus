@@ -189,7 +189,10 @@ function createCamera(
     const ageMs = atMs - answerStartMs;
     gazeRun = continueGazeRun(gazeRun, reading, ageMs);
     if (bench) update({ gazeSituation: gazeSituation(gazeRun, ageMs) });
-    if (view.gazeReminder && gazeSituation(gazeRun, ageMs, atMs - speechStartMs) !== view.gazeReminder) {
+    if (
+      view.gazeReminder &&
+      gazeSituation(gazeRun, ageMs, atMs - speechStartMs) !== view.gazeReminder
+    ) {
       update({ gazeReminder: null });
     }
   };

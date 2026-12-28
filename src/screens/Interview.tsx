@@ -344,7 +344,9 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
   const isAsking = state.step === 'asking' && isBefore && !hasBegun;
   const voice = useQuestionVoice(question, isAsking);
   const asks = question?.asks ?? NO_PARTS;
-  const { nudge, setOn, account } = useNudges({
+  const cameraReminders = readConsent().cameraReminders === true;
+  const { nudge, setOn, account, opportunity } = useNudges({
+    cameraReminders,
     heard: transcript,
     question: { text: question?.text ?? '', asks },
     newJudge: useBackendJudge({
@@ -496,6 +498,9 @@ function Asked({ secret, state, questionCount, session }: OpenScreen): ReactElem
         )}
       </div>
       <CameraWatch
+        reminders={cameraReminders && wantsNudges && phase === 'listening'}
+        opportunityAt={opportunity?.at ?? null}
+        answerAgeMs={opportunity?.ageMs ?? 0}
         interview={interview}
         question={order}
         step={

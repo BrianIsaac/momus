@@ -554,8 +554,8 @@ describe('an answer', () => {
 
 describe('a single live camera opportunity', () => {
   it('uses the current run once, clears on recovery and starts the next answer empty', async () => {
-    const {use,camera} = await startWithLook();
-    const answering = {answering:1, reminders:true};
+    const { use, camera } = await startWithLook();
+    const answering = { answering: 1, reminders: true };
     use(answering);
     seen = ASIDE;
     await pass(4000);
@@ -563,7 +563,7 @@ describe('a single live camera opportunity', () => {
     await pass(100);
     seen = ASIDE;
     await pass(40000);
-    const opportunity = {...answering, opportunityAt:performance.now(), answerAgeMs:44100};
+    const opportunity = { ...answering, opportunityAt: performance.now(), answerAgeMs: 44100 };
     use(opportunity);
     expect(camera().gazeReminder).toBe('repeatedAway');
     seen = AHEAD;
@@ -576,38 +576,41 @@ describe('a single live camera opportunity', () => {
     use({});
     use(answering);
     await pass(45000);
-    use({...opportunity,opportunityAt:performance.now()});
+    use({ ...opportunity, opportunityAt: performance.now() });
     expect(camera().gazeReminder).toBeFalsy();
   });
 
-  it.each(['hidden','disabled','stalled','withdrawn','ended'] as const)('retires the line when %s',async reason=>{
-    const {use,camera,standStill} = await startWithLook();
-    const answering = {answering:1, reminders:true};
-    use(answering);
-    seen = ASIDE;
-    await pass(61000);
-    const opportunity = {...answering,opportunityAt:performance.now(),answerAgeMs:61000};
-    use(opportunity);
-    expect(camera().gazeReminder).toBe('lateDrift');
-    if(reason==='hidden') act(()=>hide(true));
-    if(reason==='disabled') use({...answering,reminders:false});
-    if(reason==='stalled') standStill();
-    if(reason==='withdrawn') withdrawConsent();
-    if(reason==='ended') use({});
-    await pass(200);
-    expect(camera().gazeReminder).toBeFalsy();
-  });
+  it.each(['hidden', 'disabled', 'stalled', 'withdrawn', 'ended'] as const)(
+    'retires the line when %s',
+    async (reason) => {
+      const { use, camera, standStill } = await startWithLook();
+      const answering = { answering: 1, reminders: true };
+      use(answering);
+      seen = ASIDE;
+      await pass(61000);
+      const opportunity = { ...answering, opportunityAt: performance.now(), answerAgeMs: 61000 };
+      use(opportunity);
+      expect(camera().gazeReminder).toBe('lateDrift');
+      if (reason === 'hidden') act(() => hide(true));
+      if (reason === 'disabled') use({ ...answering, reminders: false });
+      if (reason === 'stalled') standStill();
+      if (reason === 'withdrawn') withdrawConsent();
+      if (reason === 'ended') use({});
+      await pass(200);
+      expect(camera().gazeReminder).toBeFalsy();
+    },
+  );
 
-  it('does not queue a missed cue when the tab returns',async ()=>{
-    const {use,camera} = await startWithLook();
-    const answering = {answering:1, reminders:true};
+  it('does not queue a missed cue when the tab returns', async () => {
+    const { use, camera } = await startWithLook();
+    const answering = { answering: 1, reminders: true };
     use(answering);
     seen = ASIDE;
     await pass(61000);
-    act(()=>hide(true));
-    use({...answering,opportunityAt:performance.now(),answerAgeMs:61000});
+    act(() => hide(true));
+    use({ ...answering, opportunityAt: performance.now(), answerAgeMs: 61000 });
     expect(camera().gazeReminder).toBeFalsy();
-    act(()=>hide(false));
+    act(() => hide(false));
     await pass(4000);
     expect(camera().gazeReminder).toBeFalsy();
   });

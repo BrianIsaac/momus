@@ -409,12 +409,16 @@ describe('Consent', () => {
 describe('optional camera reminders', () => {
   it.each([false, true])('asks separately and remembers only an explicit yes (%s)', (wanted) => {
     deployment.enabled = true;
-    const {microphone, camera, agree} = draw();
+    const { microphone, camera, agree } = draw();
     const reminder = screen.getByRole<HTMLInputElement>('checkbox', {
       name: 'Remind me about the camera while I answer.',
       description: 'This can take one of your two reminders, even if no camera tip appears.',
     });
-    expect(screen.getByText('Up to you. You can use the camera for your review alone. The interview works without it.')).toBeDefined();
+    expect(
+      screen.getByText(
+        'Up to you. You can use the camera for your review alone. The interview works without it.',
+      ),
+    ).toBeDefined();
     expect(reminder.checked).toBe(false);
     expect(reminder.disabled).toBe(true);
     fireEvent.click(microphone);

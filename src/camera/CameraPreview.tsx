@@ -37,7 +37,10 @@ export function CameraPreview({ camera }: { camera: Camera }): ReactElement {
         muted
         playsInline
       />
-      <p className={camera.gazeReminder ? 'camera-line camera-reminder' : 'camera-line'} role="status">
+      <p
+        className={camera.gazeReminder ? 'camera-line camera-reminder' : 'camera-line'}
+        role="status"
+      >
         {describeCamera(camera)}
       </p>
       {problem && (

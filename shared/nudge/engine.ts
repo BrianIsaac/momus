@@ -368,10 +368,11 @@ export class NudgeEngine {
       age < 40_000 ||
       age >= RULES.endingFromMs ||
       (pause.asked && this.#judged?.pause !== pause)
-    ) return false;
+    )
+      return false;
 
     const known = this.#known(this.#words);
-    if (!this.#asks.every(part => known[part] !== null)) return false;
+    if (!this.#asks.every((part) => known[part] !== null)) return false;
     this.#reservedAt = now;
     return true;
   }

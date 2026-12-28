@@ -1629,9 +1629,9 @@ describe('early stop wording in the page', () => {
 describe('sharing two places with a camera opportunity', () => {
   /** A pause with a result marker needs no request. */
   function complete(end: number, count = 50): NudgeEngine {
-    const engine = new NudgeEngine({question: 'What happened?', asks: ['result']});
-    engine.hear(markResult(speak(0, end, count), count-1));
-    expect(engine.tick(end+900)).toEqual([]);
+    const engine = new NudgeEngine({ question: 'What happened?', asks: ['result'] });
+    engine.hear(markResult(speak(0, end, count), count - 1));
+    expect(engine.tick(end + 900)).toEqual([]);
     return engine;
   }
 
@@ -1646,13 +1646,17 @@ describe('sharing two places with a camera opportunity', () => {
     [88_800, 1_200, 50, false],
   ] as const)('at %i plus %i ms with %i words', (end, delay, count, eligible) => {
     const engine = complete(end, count);
-    expect(engine.tick(end+delay)).toEqual([]);
-    expect(engine.reserveCamera(end+delay)).toBe(eligible);
+    expect(engine.tick(end + delay)).toEqual([]);
+    expect(engine.reserveCamera(end + delay)).toBe(eligible);
     expect(engine.counts.calls).toBe(0);
   });
 
   it('requires continued silence and a live, enabled answer', () => {
-    for (const interrupt of [(e:NudgeEngine)=>e.sound(41_201),(e:NudgeEngine)=>e.end(41_201),(e:NudgeEngine)=>e.setEnabled(false)]) {
+    for (const interrupt of [
+      (e: NudgeEngine) => e.sound(41_201),
+      (e: NudgeEngine) => e.end(41_201),
+      (e: NudgeEngine) => e.setEnabled(false),
+    ]) {
       const engine = complete(40_000);
       engine.tick(41_200);
       interrupt(engine);
@@ -1661,18 +1665,18 @@ describe('sharing two places with a camera opportunity', () => {
   });
 
   it('waits for all the evidence and gives text the first place whenever it is due', () => {
-    for (const result of [null,'word1','not spoken']) {
-      const engine = new NudgeEngine({question:'What happened?',asks: ALL_PARTS});
-      engine.hear(speak(0,40_000));
-      expect(engine.tick(40_900)).toMatchObject([{type:'ask'}]);
+    for (const result of [null, 'word1', 'not spoken']) {
+      const engine = new NudgeEngine({ question: 'What happened?', asks: ALL_PARTS });
+      engine.hear(speak(0, 40_000));
+      expect(engine.tick(40_900)).toMatchObject([{ type: 'ask' }]);
       engine.tick(41_200);
       expect(engine.reserveCamera(41_200)).toBe(false);
-      engine.reply(1,{said:{ownPart:'word0',specifics:'word2',result}},41_400);
+      engine.reply(1, { said: { ownPart: 'word0', specifics: 'word2', result } }, 41_400);
       const events = engine.tick(41_400);
-      expect(events.map(event=>event.type)).toEqual(result === null ? ['nudge']:[]);
-      expect(engine.reserveCamera(41_400)).toBe(result==='word1');
-      if (result===null) {
-        engine.hear(markResult(speak(0,65_000),59));
+      expect(events.map((event) => event.type)).toEqual(result === null ? ['nudge'] : []);
+      expect(engine.reserveCamera(41_400)).toBe(result === 'word1');
+      if (result === null) {
+        engine.hear(markResult(speak(0, 65_000), 59));
         engine.tick(66_200);
         expect(engine.reserveCamera(66_200)).toBe(false);
       }
@@ -1685,16 +1689,18 @@ describe('sharing two places with a camera opportunity', () => {
     expect(engine.reserveCamera(41_200)).toBe(true);
     expect(engine.reserveCamera(41_300)).toBe(false);
     // A correction removes the result. It can now earn a text reminder.
-    engine.hear(speak(0,55_000));
+    engine.hear(speak(0, 55_000));
     expect(engine.tick(55_900)).toEqual([]);
-    engine.hear(speak(0,60_000));
-    expect(engine.tick(60_900)).toMatchObject([{type:'ask'}]);
-    engine.reply(1,{said:NOTHING_SAID},61_000);
+    engine.hear(speak(0, 60_000));
+    expect(engine.tick(60_900)).toMatchObject([{ type: 'ask' }]);
+    engine.reply(1, { said: NOTHING_SAID }, 61_000);
     expect(engine.tick(61_199)).toEqual([]);
-    expect(engine.tick(61_200)).toMatchObject([{type:'nudge',nudge:{kind:'missing_result'}}]);
-    engine.hear(speak(0,95_000));
+    expect(engine.tick(61_200)).toMatchObject([
+      { type: 'nudge', nudge: { kind: 'missing_result' } },
+    ]);
+    engine.hear(speak(0, 95_000));
     expect(engine.tick(95_900)).toEqual([]);
-    engine.reply(2,{said:NOTHING_SAID},96_000);
+    engine.reply(2, { said: NOTHING_SAID }, 96_000);
     expect(engine.tick(96_200)).toEqual([]);
   });
 });

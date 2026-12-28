@@ -44,7 +44,11 @@ export function continueGazeRun(
 }
 
 /** The bench starts its clock at the button. The interview supplies age from the first word. */
-export function gazeSituation(run: GazeRun | null, nowMs: number, ageMs = nowMs): GazeSituation | null {
+export function gazeSituation(
+  run: GazeRun | null,
+  nowMs: number,
+  ageMs = nowMs,
+): GazeSituation | null {
   if (
     !run ||
     !(ageMs >= 40_000 && ageMs < 90_000) ||
@@ -61,7 +65,7 @@ export function gazeSituation(run: GazeRun | null, nowMs: number, ageMs = nowMs)
 }
 
 /** An invitation for the current reading, shown only at the reserved pause. */
-export const GAZE_REMINDER: Readonly<Record<GazeSituation,string>> = {
+export const GAZE_REMINDER: Readonly<Record<GazeSituation, string>> = {
   repeatedAway: 'If you’re using notes, look up for your next point.',
   lateDrift: 'Try your next sentence towards the camera.',
   outOfPicture: 'Check that your face is in the frame.',

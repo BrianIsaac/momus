@@ -123,7 +123,7 @@ describe('CameraPreview', () => {
 });
 
 it('uses the single status for the reminder about notes', () => {
-  expect(say({isAnswering:true,look:'done',gazeReminder:'repeatedAway'})).toBe(
+  expect(say({ isAnswering: true, look: 'done', gazeReminder: 'repeatedAway' })).toBe(
     'If you’re using notes, look up for your next point.',
   );
 });

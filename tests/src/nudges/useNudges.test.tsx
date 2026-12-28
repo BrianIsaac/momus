@@ -3323,27 +3323,34 @@ describe('the early stop from the hold to the screen', () => {
 
 describe('a camera opportunity on the drawing clock', () => {
   it.each([
-    [42_000,null,true],
-    [42_001,null,false],
-    [41_300,41_300,false],
-  ] as const)('at %i with last voice at %s', async (draw,voice,shown)=>{
-    const words = Array.from({length:50},(_,index)=>({
-      text:['in','the','end'][index-47]??'then',
-      start:index*800,end:(index+1)*800,
+    [42_000, null, true],
+    [42_001, null, false],
+    [41_300, 41_300, false],
+  ] as const)('at %i with last voice at %s', async (draw, voice, shown) => {
+    const words = Array.from({ length: 50 }, (_, index) => ({
+      text: ['in', 'the', 'end'][index - 47] ?? 'then',
+      start: index * 800,
+      end: (index + 1) * 800,
     }));
     const asks = ['result'] as const;
     let now = 41_250;
-    let lastVoiceAt:number|null = null;
-    const {result} = renderHook(()=>useNudges({
-      cameraReminders:true,
-      newJudge: useBackendJudge({secret:'test',question:0,asks,readRedacted:()=>''}),
-      question:{text:'What changed?',asks},
-      heard:{phase:'listening',words,readTiming:()=>({now,level:0,lastVoiceAt,delayMs:0,unheardMs:0})},
-    }));
-    await act(async()=>{
+    let lastVoiceAt: number | null = null;
+    const { result } = renderHook(() =>
+      useNudges({
+        cameraReminders: true,
+        newJudge: useBackendJudge({ secret: 'test', question: 0, asks, readRedacted: () => '' }),
+        question: { text: 'What changed?', asks },
+        heard: {
+          phase: 'listening',
+          words,
+          readTiming: () => ({ now, level: 0, lastVoiceAt, delayMs: 0, unheardMs: 0 }),
+        },
+      }),
+    );
+    await act(async () => {
       await vi.advanceTimersByTimeAsync(50);
-      now=draw;
-      lastVoiceAt=voice;
+      now = draw;
+      lastVoiceAt = voice;
     });
     expect(Boolean(result.current.opportunity)).toBe(shown);
     expect(result.current.account.shown).toEqual([]);
