@@ -197,3 +197,11 @@ In a live interview with a microphone and camera, momus showed "You have not sai
 during a pause. The review showed the share of the answer spent facing the camera, measured on
 the device (`src/screens/Interview.tsx`, `shared/nudge/rules.ts`, `src/screens/Review.tsx`,
 `src/session/OnDevice.tsx`).
+
+### 2026-12-28 - d85685f
+Somebody who stops before 40 seconds without saying the result now sees "You have not said the
+result yet." after five seconds of silence and the judge's reply, though never before 25 seconds
+(`shared/nudge/engine.ts`, `shared/nudge/rules.ts`, `src/nudges/useNudges.ts`). `node harness/run.ts
+--stops` plays labelled answers broken off before 40 seconds. All 11 went right with the scripted judge.
+With the live text model 10 did: once it took a general remark for a result, so no line came
+(`harness/stops.ts`). The live site does not have this yet.
