@@ -536,6 +536,12 @@ export class NudgeEngine {
     return parts.length ? parts : this.#asks;
   }
 
+  /** Check the spoken span as well as the wire length since lookup ignores spacing. */
+  #evidence(words: readonly Word[], quote: string): Span | null {
+    const span = findQuote(words, quote);
+    return this.#trial && span && span.toWord - span.fromWord >= 8 ? null : span;
+  }
+
   /**
    * Keeps every quote of a reply that is in the transcript, and counts those that are not.
    *
@@ -550,7 +556,7 @@ export class NudgeEngine {
       if (quote === null) {
         continue;
       }
-      if (findQuote(words, quote)) {
+      if (this.#evidence(words, quote)) {
         this.#quotes[part].add(quote);
       } else {
         this.#counts.quotesNotFound++;
@@ -575,7 +581,7 @@ export class NudgeEngine {
     };
     for (const part of this.#asks) {
       for (const quote of this.#quotes[part]) {
-        const found = findQuote(words, quote);
+        const found = this.#evidence(words, quote);
         if (found && found.toWord > (places[part]?.toWord ?? -1)) {
           places[part] = found;
         }

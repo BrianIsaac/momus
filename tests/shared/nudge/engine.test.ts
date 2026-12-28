@@ -1531,3 +1531,21 @@ it('reserves the whole trial reply for evidence when several parts are due', () 
   engine.hear(speak(0, 50_000));
   expect(engine.tick(50_900)).toMatchObject([{ input: { trial: 'evidence', asks: ALL_PARTS } }]);
 });
+
+it('rejects trial evidence packed into fewer tokens than the spoken span', () => {
+  const engine = new NudgeEngine({
+    question: 'What changed?',
+    asks: ALL_PARTS,
+    trial: { checkedLine, redact },
+  });
+  const words = speak(0, 50_000);
+  engine.hear(words);
+  engine.tick(50_900);
+  const ownPart = words
+    .slice(0, 9)
+    .map((word) => word.text)
+    .join('_');
+  engine.reply(1, { said: { ...NOTHING_SAID, ownPart } }, 51_200);
+  expect(engine.tick(51_200)).toEqual([]);
+  expect(engine.counts.quotesNotFound).toBe(1);
+});
