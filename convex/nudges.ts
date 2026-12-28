@@ -2,7 +2,13 @@ import { ConvexError, v } from 'convex/values';
 import { completeChat, HedraError } from '../shared/hedra/chat';
 import { JUDGE_CALLS_PER_ANSWER } from '../shared/interview/types';
 import { checkedLine } from '../shared/nudge/line';
-import { buildMessages, type Message, parseReply, replySchema } from '../shared/nudge/prompt';
+import {
+  ADAPTIVE_STOP_LINES,
+  buildMessages,
+  type Message,
+  parseReply,
+  replySchema,
+} from '../shared/nudge/prompt';
 import { RULES } from '../shared/nudge/rules';
 import { type FailureKind, JudgeFailure, type Part, type JudgeReply } from '../shared/nudge/types';
 import { type Amounts, PRICES } from '../shared/spend/prices';
@@ -28,11 +34,6 @@ const SERVICE = 'hedra_judge';
 const GIVEN_UP = '[contact]';
 /** The most bytes one character of an answer takes, for the worst case of a call. */
 const WIDEST_BYTES = 3;
-
-/** Only a deployment can offer wording. An absent setting keeps the original calls and hold. */
-function stopLines(): boolean {
-  return process.env.ADAPTIVE_STOP_LINES === 'on';
-}
 
 /** What the page counts each failure of a call as. */
 const KINDS: Readonly<Record<ProviderFailure['kind'], FailureKind>> = {
@@ -70,7 +71,7 @@ export const open = mutation({
   returns: v.union(v.null(), v.literal('stop')),
   handler: async (ctx, about) => {
     const { answer, question } = await requireOpenAnswer(ctx, about);
-    const offer = stopLines() && question.asks.includes('result');
+    const offer = ADAPTIVE_STOP_LINES && question.asks.includes('result');
     const holds = await ctx.db
       .query('spendHolds')
       .withIndex('by_answer', (q) => q.eq('answer', answer._id).eq('service', SERVICE))
@@ -87,7 +88,7 @@ export const open = mutation({
       answer: answer._id,
       model: readSetting('HEDRA_TEXT_MODEL'),
       worst: {
-        inputToken: offer ? stopTokens(question) : countMostTokens(question),
+        inputToken: ADAPTIVE_STOP_LINES ? stopTokens(question) : countMostTokens(question),
         outputToken: MAX_TOKENS,
       },
       calls: JUDGE_CALLS_PER_ANSWER,
@@ -136,7 +137,7 @@ export const judge = action({
       );
       if (!propose) return reply;
       const { draft, ...evidence } = reply;
-      if (!stopLines()) return evidence;
+      if (!ADAPTIVE_STOP_LINES) return evidence;
       // A topic hidden by this second redaction cannot be put back by the page.
       return {
         ...evidence,
@@ -184,7 +185,7 @@ export const takeCall = internalMutation({
     }
     await ctx.db.patch(answer._id, { judgeCallsLeft: answer.judgeCallsLeft - 1 });
     let canDraft = false;
-    if (earlyStop && stopLines() && question.asks.includes('result')) {
+    if (earlyStop && ADAPTIVE_STOP_LINES && question.asks.includes('result')) {
       const holds = await ctx.db
         .query('spendHolds')
         .withIndex('by_answer', (q) => q.eq('answer', answer._id).eq('service', SERVICE))
@@ -263,6 +264,7 @@ function redactHeard(heard: string): RedactedText {
  *
  * @param question - The question, and the parts it asks for.
  * @param heard - What was heard, redacted.
+ * @param propose - Whether a dedicated result check may include a topic.
  */
 function writeRequest(
   { text, asks }: { readonly text: string; readonly asks: readonly Part[] },
@@ -301,10 +303,13 @@ function countMostTokens(question: {
 function stopTokens(question: Doc<'questions'>): number {
   const model = readSetting('HEDRA_TEXT_MODEL');
   const empty = toRedacted('');
-  const sizes = [
-    writeRequest(question, empty),
-    writeRequest({ text: question.text, asks: ['result'] }, empty, true),
-  ].map(({ messages, schema }) => mostTokens([JSON.stringify({ model, messages, schema })]));
+  const requests = [writeRequest(question, empty)];
+  if (question.asks.includes('result')) {
+    requests.push(writeRequest({ text: question.text, asks: ['result'] }, empty, true));
+  }
+  const sizes = requests.map(({ messages, schema }) =>
+    mostTokens([JSON.stringify({ model, messages, schema })]),
+  );
   return Math.max(...sizes) + 256 + 7 * MAX_HEARD_LENGTH;
 }
 
@@ -324,7 +329,8 @@ function coversStop(holds: readonly Doc<'spendHolds'>[], question: Doc<'question
  * @param request - What to ask.
  * @param asks - The parts that are asked for.
  * @param spent - Told what the call used, before the reply is read.
- * @returns The quotes.
+ * @param propose - Whether to read the optional topic alongside the evidence.
+ * @returns The quotes and any proposed line.
  * @throws {ProviderFailure} When there are none. It holds nothing that was sent or replied.
  */
 async function askForQuotes(

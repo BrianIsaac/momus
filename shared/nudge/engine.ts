@@ -222,6 +222,7 @@ export class NudgeEngine {
    * @param at - When the level was that of speech.
    */
   sound(at: number): void {
+    if (this.#open?.stopText !== undefined || this.#pause?.stopLine) this.#forgetStopLine();
     this.#noteStalls(at);
     this.#lastSoundAt = Math.max(this.#lastSoundAt, at);
     for (const pause of this.#pauses()) {
