@@ -214,3 +214,7 @@ and early stops (`harness/run.ts`). The app still uses the same model.
 At an early stop, the judge can suggest a topic from the answer in the same call that checks
 for a result (`convex/nudges.ts`). This is switched off in `shared/nudge/prompt.ts`, so the line
 still reads "You have not said the result yet." Ordinary pauses keep their fixed wording too.
+
+### 2026-12-28 - b0e797c
+The first page and consent screen now explain how the model can suggest a topic if someone
+stops early (`src/screens/Landing.tsx`, `src/screens/Consent.tsx`). The switch remains off.
