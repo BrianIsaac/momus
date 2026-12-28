@@ -129,7 +129,23 @@ function runScripted(print: (text: string) => void, take: Measurement): Promise<
   print('Scripted judge: answers from the labels, calls no model.\n');
   return take({
     answers: loadAnswers(),
-    judgeFor: (answer) => scriptedJudge(answer, { wait }),
+    judgeFor: (answer) => {
+      const script = scriptedJudge(answer, { wait });
+      return {
+        async judge(input, signal) {
+          const said = await script.judge(input, signal);
+          if (!input.trial) return said;
+          // Labels can cover whole sentences. Preserve when each span ends and becomes known.
+          const tail = (quote: string | null): string | null =>
+            quote === null ? null : quote.split(' ').slice(-8).join(' ');
+          return {
+            ownPart: tail(said.ownPart),
+            specifics: tail(said.specifics),
+            result: tail(said.result),
+          };
+        },
+      };
+    },
     now: () => time,
     print,
   });
