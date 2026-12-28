@@ -1001,6 +1001,10 @@ describe('a file that sends is caught when it reaches the camera by', () => {
 describe('a measure used by name is caught in a file that does not touch the camera:', () => {
   it.each([
     'row.lookedAwayTimes;',
+    'row.gazeSituation;',
+    "row['repeatedAway'];",
+    "row['lateDrift'];",
+    "row['outOfPicture'];",
     "row['outOfPicturePercent'];",
     'const { facedCameraPercent: value } = row;',
     'const shown = <Row facedCameraPercent={60} />;',
