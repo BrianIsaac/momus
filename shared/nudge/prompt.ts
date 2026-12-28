@@ -12,7 +12,7 @@ import {
 export const ADAPTIVE_STOP_LINES: boolean = true;
 
 /** Offer the separate, on-device camera choice only in builds with this enabled. */
-export const CAMERA_REMINDERS: boolean = false;
+export const CAMERA_REMINDERS: boolean = true;
 
 /** One message to a chat model. */
 export interface Message {

@@ -24,7 +24,7 @@ vi.mock(import('../../../shared/nudge/prompt'), async (load) => {
   return {
     ...original,
     get CAMERA_REMINDERS() {
-      return deployment.enabled || original.CAMERA_REMINDERS;
+      return deployment.enabled;
     },
   };
 });
