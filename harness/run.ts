@@ -9,6 +9,7 @@ import { type HedraJudge, hedraJudge } from './hedraJudge.ts';
 import { type Replay, replay } from './replay.ts';
 import { reportPass, reportRecorded, reportUsage } from './report.ts';
 import { scorePass } from './score.ts';
+import { measureStops } from './stops.ts';
 
 /** The model to try first. Whether Hedra offers it is not known until a key has asked. */
 const FIRST_MODEL = 'deepseek-v4.1-flash';
@@ -24,6 +25,9 @@ export interface Setup {
   /** True once no more calls may be made. The run then ends, and fails. */
   readonly stopped?: () => boolean;
 }
+
+/** What is measured, once a judge has been chosen: the pass mark, or the stops. */
+type Measurement = (setup: Setup) => Promise<boolean>;
 
 /** What the command needs from outside. */
 export interface Surroundings {
@@ -86,19 +90,29 @@ export async function measure(setup: Setup): Promise<boolean> {
 }
 
 /**
+ * Plays the answers broken off before 40 seconds. They have no part in the pass mark.
+ *
+ * @param setup - The answers, the judge, the clock and where to print.
+ * @returns True when the line about the result came where it is owed and nowhere else.
+ */
+const playStops: Measurement = ({ answers, judgeFor, now, print }) =>
+  measureStops({ answers: answers.written, judgeFor: (answer) => judgeFor(answer, 1), now, print });
+
+/**
  * Measures the engine with the judge that answers from the labels. It has a clock of its own, so
  * nothing waits.
  *
  * @param print - Where the report goes.
- * @returns True when the pass mark was met.
+ * @param take - What to measure.
+ * @returns True when it went as it should.
  */
-function runScripted(print: (text: string) => void): Promise<boolean> {
+function runScripted(print: (text: string) => void, take: Measurement): Promise<boolean> {
   let time = 0;
   const wait = async (ms: number): Promise<void> => {
     time += ms;
   };
   print('Scripted judge: answers from the labels, calls no model.\n');
-  return measure({
+  return take({
     answers: loadAnswers(),
     judgeFor: (answer) => scriptedJudge(answer, { wait }),
     now: () => time,
@@ -149,9 +163,10 @@ async function chooseModel(
  * Measures the engine with a real model.
  *
  * @param surroundings - The settings, how to send, and where the report goes.
- * @returns True when the pass mark was met.
+ * @param take - What to measure.
+ * @returns True when it went as it should.
  */
-async function runLive(surroundings: Surroundings): Promise<boolean> {
+async function runLive(surroundings: Surroundings, take: Measurement): Promise<boolean> {
   const { env, fetch, print } = surroundings;
   const apiKey = env.HEDRA_API_KEY;
   if (!apiKey) {
@@ -164,7 +179,7 @@ async function runLive(surroundings: Surroundings): Promise<boolean> {
   }
   const judge: HedraJudge = hedraJudge({ fetch, apiKey, model });
   print(`Live judge: ${model} on Hedra.\n`);
-  const met = await measure({
+  const met = await take({
     answers: loadAnswers(),
     judgeFor: () => judge,
     now: () => performance.now(),
@@ -179,16 +194,20 @@ async function runLive(surroundings: Surroundings): Promise<boolean> {
  * Runs the command.
  *
  * @param surroundings - The arguments, the settings, how to send and where to print.
- * @returns The exit code: 0 when the pass mark was met, 1 for anything else.
+ * @returns The exit code: 0 when the pass mark was met or every stop was right, 1 for anything else.
  */
 export async function main(surroundings: Surroundings): Promise<0 | 1> {
   const { args, print } = surroundings;
-  const unknown = args.find((arg) => arg !== '--live');
+  const unknown = args.find((arg) => !['--live', '--stops'].includes(arg));
   if (unknown !== undefined) {
-    print(`There is no option ${unknown}. Use --live for the real model, or nothing.`);
+    print(
+      `There is no option ${unknown}. Use --live for the real model, --stops for answers that stop early, or nothing.`,
+    );
     return 1;
   }
-  const met = args.includes('--live') ? await runLive(surroundings) : await runScripted(print);
+  const take = args.includes('--stops') ? playStops : measure;
+  const isLive = args.includes('--live');
+  const met = await (isLive ? runLive(surroundings, take) : runScripted(print, take));
   return met ? 0 : 1;
 }
 
