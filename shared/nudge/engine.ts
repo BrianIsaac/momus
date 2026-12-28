@@ -252,7 +252,8 @@ export class NudgeEngine {
             }
           : undefined;
       if (asks.includes('result')) {
-        if (trial) pause.resultDraft = trial;
+        // A positive judgement cannot become a missing result if its quote is edited away.
+        if (trial && outcome.said.result === null) pause.resultDraft = trial;
         pause.isResultJudged ||= isSure;
         // A result that nobody said leaves it unsure whether there is one.
         pause.stopCallsLeft = isSure || outcome.said.result === null ? pause.stopCallsLeft : 0;
@@ -444,7 +445,7 @@ export class NudgeEngine {
    */
   #decideOnStop(now: number): Display | null {
     const pause = this.#pause;
-    if (!pause?.isResultJudged) return null;
+    if (!pause?.isResultJudged || (this.#trial && !pause.resultDraft)) return null;
     const stop = this.#findStop(now);
     return (
       stop &&
@@ -464,6 +465,10 @@ export class NudgeEngine {
     const nudge = { kind: rule.kind, sentence: rule.sentence, afterWord, shownAt };
     if (!trial) return { type: 'nudge', nudge };
     const { id, askedAt, repliedAt, heard, draft } = trial;
+    // A second kind may reuse the evidence, never the first kind's wording.
+    if (pause.resultDraft === trial) {
+      pause.resultDraft = { ...trial, heard: '', draft: null };
+    }
     let fallback: TrialLine['fallback'] = null;
     if (shownAt > (stopOpensAt ?? pause.endedAt) + RULES.qualifyByMs) {
       fallback = 'late';
