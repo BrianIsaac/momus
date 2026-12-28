@@ -218,3 +218,8 @@ still reads "You have not said the result yet." Ordinary pauses keep their fixed
 ### 2026-12-28 - b0e797c
 The first page and consent screen now explain how the model can suggest a topic if someone
 stops early (`src/screens/Landing.tsx`, `src/screens/Consent.tsx`). The switch remains off.
+
+### 2026-12-28 - 36ac7f0
+At an early stop, momus can now ask what happened to a subject from the answer.
+If the topic is missing, late or rejected, the line stays "You have not said the result yet."
+Ordinary pauses keep their fixed wording (`shared/nudge/prompt.ts`, `shared/nudge/engine.ts`).
