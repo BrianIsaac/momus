@@ -205,3 +205,7 @@ result yet." after five seconds of silence and the judge's reply, though never b
 --stops` plays labelled answers broken off before 40 seconds. All 11 went right with the scripted judge.
 With the live text model 10 did: once it took a general remark for a result, so no line came
 (`harness/stops.ts`). The live site does not have this yet.
+
+### 2026-12-28 - bc19546
+`node harness/run.ts --live --trial --stops --model=<id>` tries another judge on written answers
+and early stops (`harness/run.ts`). The app still uses the same model.

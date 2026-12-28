@@ -195,9 +195,14 @@ async function chooseModel(
  *
  * @param surroundings - The settings, how to send, and where the report goes.
  * @param take - What to measure.
+ * @param trialModel - An explicit model for a written trial only.
  * @returns True when it went as it should.
  */
-async function runLive(surroundings: Surroundings, take: Measurement): Promise<boolean> {
+async function runLive(
+  surroundings: Surroundings,
+  take: Measurement,
+  trialModel?: string,
+): Promise<boolean> {
   const { env, fetch, print } = surroundings;
   const apiKey = env.HEDRA_API_KEY;
   if (!apiKey) {
@@ -205,11 +210,17 @@ async function runLive(surroundings: Surroundings, take: Measurement): Promise<b
     return false;
   }
   const trial = surroundings.args.includes('--trial');
-  if (trial && (!env.HEDRA_TEXT_MODEL || env.HEDRA_TEXT_MODEL !== PRICES.hedra_judge?.model)) {
+  if (
+    trial &&
+    !trialModel &&
+    (!env.HEDRA_TEXT_MODEL || env.HEDRA_TEXT_MODEL !== PRICES.hedra_judge?.model)
+  ) {
     print('The trial needs HEDRA_TEXT_MODEL set to the priced judge model.');
     return false;
   }
-  const model = trial ? env.HEDRA_TEXT_MODEL : await chooseModel(surroundings, apiKey);
+  const model = trial
+    ? (trialModel ?? env.HEDRA_TEXT_MODEL)
+    : await chooseModel(surroundings, apiKey);
   if (!model) {
     return false;
   }
@@ -243,14 +254,25 @@ async function runLive(surroundings: Surroundings, take: Measurement): Promise<b
  */
 export async function main(surroundings: Surroundings): Promise<0 | 1> {
   const { args, print } = surroundings;
-  const unknown = args.find((arg) => !['--live', '--stops', '--trial'].includes(arg));
+  const isLive = args.includes('--live');
+  const trial = args.includes('--trial');
+  const models = args.filter((arg) => arg.startsWith('--model='));
+  const trialModel = models[0]?.slice('--model='.length);
+  if (
+    trialModel !== undefined &&
+    (!isLive || !trial || models.length > 1 || !/^[\w.-]+$/.test(trialModel))
+  ) {
+    print('Use one --model=<id> only with --live --trial.');
+    return 1;
+  }
+  const unknown = args.find((arg) => !['--live', '--stops', '--trial', ...models].includes(arg));
   if (unknown !== undefined) {
     print(
       `There is no option ${unknown}. Use --live for the real model, --stops for answers that stop early, or nothing.`,
     );
     return 1;
   }
-  const trial = args.includes('--trial');
+  if (trialModel) print(`Trial model: ${trialModel}.`);
   const take: Measurement = trial
     ? (setup) => measure({ ...setup, trial: args.includes('--stops') ? 'stops' : true })
     : args.includes('--stops')
@@ -259,8 +281,7 @@ export async function main(surroundings: Surroundings): Promise<0 | 1> {
   if (trial && args.includes('--stops')) {
     print('Adaptive wording only at early stops. Ordinary timing still counts.');
   }
-  const isLive = args.includes('--live');
-  const met = await (isLive ? runLive(surroundings, take) : runScripted(print, take));
+  const met = await (isLive ? runLive(surroundings, take, trialModel) : runScripted(print, take));
   return met ? 0 : 1;
 }
 
