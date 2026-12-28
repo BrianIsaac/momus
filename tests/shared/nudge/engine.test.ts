@@ -1549,3 +1549,68 @@ it('rejects trial evidence packed into fewer tokens than the spoken span', () =>
   expect(engine.tick(51_200)).toEqual([]);
   expect(engine.counts.quotesNotFound).toBe(1);
 });
+
+describe('early stop wording in the page', () => {
+  const draft = 'What happened to bookings?';
+  const fixed = 'You have not said the result yet.';
+  const words = speak(0, 20_000, 10).map((word) => ({ ...word, text: 'bookings' }));
+  const about = { question: 'What changed?', asks: ALL_PARTS };
+  const checks = { checkedLine, readRedacted: () => 'bookings '.repeat(10).trim() };
+
+  it.each([2_000, 2_001])('uses the original stop deadline after a retry at %i ms', (ms) => {
+    const engine = new NudgeEngine({ ...about, stopLines: () => checks });
+    engine.hear(words);
+    expect(engine.tick(25_000)).toMatchObject([{ input: { earlyStop: true, asks: ['result'] } }]);
+    engine.reply(1, { failure: 'error', reason: 'lost' }, 26_000);
+    expect(engine.tick(26_000)).toMatchObject([{ id: 2, input: { earlyStop: true } }]);
+    engine.reply(2, { said: { ...NOTHING_SAID, draft } }, 25_000 + ms);
+    expect(engine.tick(25_000 + ms)).toEqual([
+      {
+        type: 'nudge',
+        stopOpensAt: 25_000,
+        nudge: {
+          kind: 'missing_result',
+          sentence: ms === 2000 ? draft : fixed,
+          afterWord: 9,
+          shownAt: 25_000 + ms,
+        },
+      },
+    ]);
+  });
+
+  it('reuses an ordinary judgement with fixed words and never calls for wording alone', () => {
+    const engine = new NudgeEngine({ ...about, stopLines: () => checks });
+    engine.hear(speak(0, 38_500));
+    const [call] = engine.tick(39_400);
+    expect(call).toMatchObject({ input: { asks: ALL_PARTS } });
+    expect(call).not.toHaveProperty('input.earlyStop');
+    engine.reply(1, { said: { ...NOTHING_SAID, draft } }, 39_700);
+    expect(engine.tick(39_700)).toMatchObject([
+      { nudge: { sentence: 'Say what you did yourself.' } },
+    ]);
+    expect(engine.tick(59_700)).toMatchObject([{ nudge: { sentence: fixed } }]);
+    expect(engine.counts.calls).toBe(1);
+  });
+
+  it('keeps the decision independent of stale wording, even when the topic survives', () => {
+    for (const change of ['edit', 'marker', 'disable', 'setting', 'positive'] as const) {
+      let enabled = true;
+      const engine = new NudgeEngine({ ...about, stopLines: () => (enabled ? checks : undefined) });
+      engine.hear(words);
+      engine.tick(25_000);
+      if (change === 'disable') {
+        engine.setEnabled(false);
+        engine.setEnabled(true);
+      }
+      if (change === 'setting') enabled = false;
+      if (change === 'edit') engine.hear(words.map((w, i) => (i ? w : { ...w, text: 'orders' })));
+      if (change === 'marker') engine.hear(markResult(words, 9));
+      const result = change === 'positive' ? 'bookings' : null;
+      engine.reply(1, { said: { ...NOTHING_SAID, result, draft } }, 25_500);
+      if (result) engine.hear(speak(0, 20_000, 10));
+      const events = engine.tick(25_500);
+      if (result || change === 'marker') expect(events).toEqual([]);
+      else expect(events).toMatchObject([{ nudge: { sentence: fixed } }]);
+    }
+  });
+});
