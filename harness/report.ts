@@ -67,6 +67,17 @@ function describeReasons(replays: readonly Replay[]): string[] {
     .map(([reason, count]) => `    ${count} x ${reason}`);
 }
 
+ /** Show the untrusted draft apart from the sentence chosen for this pause. */
+export function describeLines({answer, lines}: Replay): string[] {
+  if (answer.origin !== 'written' || !lines) return [];
+  return lines.map(({id,nudge,draft,fallback,askMs,replyMs,displayMs,stopMs}) =>
+    `    ${answer.id} call ${id} ${nudge.kind} after word ${nudge.afterWord}: ` +
+    `draft=${JSON.stringify(draft)} fallback=${fallback ?? 'none'} ` +
+    `ask=${inMs(askMs)} reply=${inMs(replyMs)} display=${inMs(displayMs)}` +
+    (stopMs === null ? '' : ` stop opens=${inMs(stopMs)}`) +
+    ` line=${JSON.stringify(nudge.sentence)}`);
+}
+
 /**
  * Writes the numbers of a set of answers.
  *
@@ -86,6 +97,7 @@ function describeNumbers(score: PassScore, replays: readonly Replay[]): string[]
     `  Judge: ${describeCalls(replays)}`,
     '  Nudges:',
     ...score.answers.flatMap(describeNudges),
+    ...replays.flatMap(describeLines),
     ...(reasons.length > 0 ? ['  Why calls were lost:', ...reasons] : []),
   ];
 }
