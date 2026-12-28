@@ -20,7 +20,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   withdrawConsent();
-  getUserMedia.mockClear();
+  getUserMedia.mockReset();
   Reflect.deleteProperty(document, 'hidden');
   vi.useRealTimers();
 });
@@ -57,8 +57,10 @@ describe('the bench page of the camera', () => {
 
   it('labels only the current camera situation during a bench answer', async () => {
     vi.useFakeTimers();
-    const track = Object.assign(new EventTarget(), { stop: vi.fn() });
-    getUserMedia.mockResolvedValueOnce({ getTracks: () => [track] } as unknown as MediaStream);
+    for (let answer = 1; answer <= 2; answer++) {
+      const track = Object.assign(new EventTarget(), { stop: vi.fn() });
+      getUserMedia.mockResolvedValueOnce({ getTracks: () => [track] } as unknown as MediaStream);
+    }
     const ahead = { across: 0, up: 0 };
     const aside = { across: 40, up: 0 };
     seen = ahead;
@@ -76,7 +78,7 @@ describe('the bench page of the camera', () => {
     function check(ms: number, next: Direction | null, label: string): void {
       seen = next;
       act(() => vi.advanceTimersByTime(ms));
-      expect(screen.getByText('Camera situation: ' + label)).toBeTruthy();
+      expect(screen.getByText(`Camera situation: ${label}`)).toBeTruthy();
     }
     fireEvent.click(screen.getByText('Start the three seconds'));
     act(() => vi.advanceTimersByTime(4100));
