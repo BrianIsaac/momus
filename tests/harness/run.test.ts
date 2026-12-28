@@ -430,34 +430,59 @@ describe('the replay trial', () => {
   });
 });
 
-it('uses only written fixture completions on the priced trial model and counts losses on stops', async () => {
-  const printed: string[] = [];
-  const requests: string[] = [];
+it.each([
+  { options: [], expected: 'glm-5.3-flash' },
+  { options: ['--model=alternative'], expected: 'alternative' },
+])(
+  'sends only written fixtures to $expected and counts losses on stops',
+  async ({ options, expected }) => {
+    const printed: string[] = [];
+    const requests: string[] = [];
+    const models = new Set<string>();
+    const code = await main({
+      args: ['--live', '--trial', ...options],
+      env: { HEDRA_API_KEY: KEY, HEDRA_TEXT_MODEL: 'glm-5.3-flash' },
+      print: (text) => printed.push(text),
+      fetch: async (url, init) => {
+        requests.push(url);
+        const body = JSON.parse(String(init.body));
+        models.add(body.model);
+        const { question, answerSoFar } = JSON.parse(body.messages[1].content);
+        const answer = ANSWERS.written.find((item) => item.question === question);
+        if (
+          !answer?.words
+            .map((w) => w.text)
+            .join(' ')
+            .startsWith(answerSoFar)
+        )
+          throw new Error('Unexpected input');
+        return new Response('', { status: 500 });
+      },
+    });
+    expect(code).toBe(1);
+    expect(models).toEqual(new Set([expected]));
+    expect(requests.length).toBeLessThanOrEqual(150);
+    expect(requests.every((url) => url.endsWith('/chat/completions'))).toBe(true);
+    expect(printed.join('\n')).toContain('FAILED: 0 of 3 passes');
+    expect(printed.join('\n')).not.toContain('Unexpected input');
+  },
+);
+
+it.each([
+  { args: ['--live', '--model=alternative'] },
+  { args: ['--trial', '--model=alternative'] },
+  { args: ['--live', '--trial', '--model='] },
+  { args: ['--live', '--trial', '--model=one', '--model=two'] },
+])('refuses $args before sending a request', async ({ args }) => {
+  const fetch = vi.fn<Fetch>();
   const code = await main({
-    args: ['--live', '--trial'],
+    args,
     env: { HEDRA_API_KEY: KEY, HEDRA_TEXT_MODEL: 'glm-5.3-flash' },
-    print: (text) => printed.push(text),
-    fetch: async (url, init) => {
-      requests.push(url);
-      const body = JSON.parse(String(init.body));
-      const { question, answerSoFar } = JSON.parse(body.messages[1].content);
-      const answer = ANSWERS.written.find((item) => item.question === question);
-      if (
-        !answer?.words
-          .map((w) => w.text)
-          .join(' ')
-          .startsWith(answerSoFar)
-      )
-        throw new Error('Unexpected input');
-      return new Response('', { status: 500 });
-    },
+    print: vi.fn(),
+    fetch,
   });
   expect(code).toBe(1);
-  expect(requests.length).toBeGreaterThan(0);
-  expect(requests.length).toBeLessThanOrEqual(150);
-  expect(requests.every((url) => url.endsWith('/chat/completions'))).toBe(true);
-  expect(printed.join('\n')).toContain('FAILED: 0 of 3 passes');
-  expect(printed.join('\n')).not.toContain('Unexpected input');
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it('still measures ordinary pauses when only stops may ask for a topic', async () => {
