@@ -151,6 +151,7 @@ export class NudgeEngine {
   #judged: (Heard & { readonly places: Places; readonly trial?: Draft }) | null = null;
   #endedAt = Number.POSITIVE_INFINITY;
   #enabled = true;
+  #reservedAt: number | null = null;
 
   /**
    * @param about - The question, its parts and any known delay for scripted playback.
@@ -336,6 +337,46 @@ export class NudgeEngine {
     return events;
   }
 
+  /** Count a reserved place even when no camera is available. */
+  get #usedPlaces(): number {
+    return this.#shown.length + Number(this.#reservedAt !== null);
+  }
+
+  /** Only text can follow a reservation. */
+  get #lastPlaceAt(): number {
+    return this.#shown.at(-1)?.shownAt ?? this.#reservedAt ?? Number.NEGATIVE_INFINITY;
+  }
+
+  /**
+   * Called only after tick has had first choice of the pause, for an opted-in answer.
+   * Never ask for evidence here. If a call was needed it must have returned a sound
+   * judgement for this pause, and all evidence must still be in the current words.
+   */
+  reserveCamera(now: number): boolean {
+    const pause = this.#pause;
+    const age = now - (this.#words[0]?.start ?? now);
+    if (
+      !this.#enabled ||
+      this.#usedPlaces !== 0 ||
+      now >= this.#endedAt ||
+      this.#open ||
+      !pause ||
+      pause.stalledAt === null ||
+      this.#lastSoundAt > pause.silentFrom ||
+      now > pause.endedAt + RULES.qualifyByMs ||
+      this.#words.length < RULES.fewestWords ||
+      age < 40_000 ||
+      age >= RULES.endingFromMs ||
+      (pause.asked && this.#judged?.pause !== pause)
+    )
+      return false;
+
+    const known = this.#known(this.#words);
+    if (!this.#asks.every((part) => known[part] !== null)) return false;
+    this.#reservedAt = now;
+    return true;
+  }
+
   /**
    * Lists the pauses that still matter.
    *
@@ -462,7 +503,7 @@ export class NudgeEngine {
     const earliest = Math.max(
       now,
       pause.silentFrom + RULES.stallMs,
-      (this.#shown.at(-1)?.shownAt ?? Number.NEGATIVE_INFINITY) + RULES.apartMs,
+      this.#lastPlaceAt + RULES.apartMs,
     );
     const closing = earliest >= (this.#words[0]?.start ?? now) + RULES.endingFromMs;
     return { ...input, trial: closing ? 'closing' : 'ordinary' };
@@ -484,7 +525,7 @@ export class NudgeEngine {
     if (!pause || start === undefined || !rule || !this.#asks.includes(rule.part)) {
       return null;
     }
-    const lastShownAt = this.#shown.at(-1)?.shownAt ?? Number.NEGATIVE_INFINITY;
+    const lastShownAt = this.#lastPlaceAt;
     const opensAt = Math.max(
       Math.max(pause.silentFrom, this.#lastSoundAt) + RULES.stopMs,
       start + RULES.earliestMs,
@@ -495,7 +536,7 @@ export class NudgeEngine {
       pause.endedAt < start + rule.from &&
       now >= opensAt &&
       now < Math.min(start + RULES.endingFromMs, this.#endedAt) &&
-      this.#shown.length < RULES.mostNudges &&
+      this.#usedPlaces < RULES.mostNudges &&
       !this.#wasShown(rule);
     return isDue && isEarned(rule, this.#words, this.#known(this.#words))
       ? { rule, opensAt }
@@ -724,11 +765,11 @@ export class NudgeEngine {
    * @returns Their rows, in the order of the table.
    */
   #inTime(words: readonly Word[], from: number, until: number): NudgeRule[] {
-    if (words.length < RULES.fewestWords || this.#shown.length >= RULES.mostNudges) {
+    if (words.length < RULES.fewestWords || this.#usedPlaces >= RULES.mostNudges) {
       return [];
     }
     const start = words[0]?.start ?? from;
-    const lastShownAt = this.#shown.at(-1)?.shownAt ?? Number.NEGATIVE_INFINITY;
+    const lastShownAt = this.#lastPlaceAt;
     const opensAt = Math.max(from, start + RULES.earliestMs, lastShownAt + RULES.apartMs);
     return NUDGES.filter((rule) => {
       const firstAt = Math.max(opensAt, start + rule.from);

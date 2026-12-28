@@ -1,5 +1,6 @@
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from 'react';
-import { agreeTo, withdrawConsent } from '../session/consent';
+import { CAMERA_REMINDERS } from '../../shared/nudge/prompt';
+import { agreeTo, pictureNotice, withdrawConsent } from '../session/consent';
 import './Consent.css';
 
 /**
@@ -29,6 +30,7 @@ export function Consent({
 }): ReactElement {
   const [microphone, setMicrophone] = useState(false);
   const [camera, setCamera] = useState(false);
+  const [cameraReminders, setCameraReminders] = useState(false);
   const [wasStopped, setWasStopped] = useState(false);
   const microphoneBox = useRef<HTMLInputElement>(null);
   const needsMicrophone = wasStopped && !microphone;
@@ -42,7 +44,7 @@ export function Consent({
       microphoneBox.current?.focus();
       return;
     }
-    agreeTo({ microphone, camera });
+    agreeTo({ microphone, camera, cameraReminders });
     onAgree();
   };
 
@@ -98,7 +100,7 @@ export function Consent({
         <div>
           <dt>Your picture</dt>
           <dd>
-            <p>Your camera picture never leaves this device.</p>
+            <p>{pictureNotice()}</p>
           </dd>
         </div>
         <div>
@@ -140,17 +142,40 @@ export function Consent({
             <input
               type="checkbox"
               checked={camera}
-              onChange={(event) => setCamera(event.target.checked)}
+              onChange={(event) => {
+                setCamera(event.target.checked);
+                setCameraReminders(false);
+              }}
               aria-labelledby="consent-camera"
               aria-describedby="consent-camera-hint"
             />
             <span>
               <span id="consent-camera">Camera</span>
               <span id="consent-camera-hint" className="consent-hint">
-                Up to you. The interview works without it.
+                {CAMERA_REMINDERS
+                  ? 'Up to you. You can use the camera for your review alone. The interview works without it.'
+                  : 'Up to you. The interview works without it.'}
               </span>
             </span>
           </label>
+          {CAMERA_REMINDERS && (
+            <label>
+              <input
+                type="checkbox"
+                disabled={!camera}
+                checked={cameraReminders}
+                onChange={(event) => setCameraReminders(event.target.checked)}
+                aria-labelledby="consent-reminders"
+                aria-describedby="consent-reminders-hint"
+              />
+              <span>
+                <span id="consent-reminders">Remind me about the camera while I answer.</span>
+                <span id="consent-reminders-hint" className="consent-hint">
+                  This can take one of your two reminders, even if no camera tip appears.
+                </span>
+              </span>
+            </label>
+          )}
         </fieldset>
 
         <div className="actions">

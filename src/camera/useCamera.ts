@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   classifyGaze,
   continueLook,
@@ -43,6 +43,8 @@ export interface CameraView {
   readonly hasFace: boolean;
   readonly look: 'todo' | 'looking' | 'done';
   readonly isAnswering: boolean;
+  /** Set once at an opportunity, cleared as soon as the situation changes. */
+  readonly gazeReminder?: GazeSituation | null;
   /** Only the bench asks for a live label. */
   readonly gazeSituation?: GazeSituation | null;
 }
@@ -69,6 +71,10 @@ export interface CameraUse {
   readonly load?: () => Promise<FaceReader>;
   /** Set only when the camera bench creates its reader. */
   readonly bench?: boolean;
+  /** Whether to follow consecutive readings, and when the text engine spared a place. */
+  readonly reminders?: boolean;
+  readonly opportunityAt?: number | null;
+  readonly answerAgeMs?: number;
 }
 
 /**
@@ -111,6 +117,9 @@ export function useCamera({
   onCounted,
   load,
   bench = false,
+  reminders = false,
+  opportunityAt = null,
+  answerAgeMs = 0,
 }: CameraUse): Camera {
   const [view, setView] = useState(OFF);
   const tell = useRef(onCounted);
@@ -121,6 +130,9 @@ export function useCamera({
   useEffect(() => {
     tell.current = onCounted;
   }, [onCounted]);
+  useLayoutEffect(() => {
+    camera.coach(reminders, opportunityAt, answerAgeMs);
+  }, [camera, reminders, opportunityAt, answerAgeMs]);
   useEffect(() => camera.start(), [camera]);
   useEffect(() => camera.use(isWanted, answering), [camera, isWanted, answering]);
 
@@ -158,6 +170,8 @@ function createCamera(
   let tally: GazeTally | null = null;
   let answerStartMs = 0;
   let gazeRun: GazeRun | null = null;
+  let reminders = false;
+  let speechStartMs = 0;
   let lastFaceMs = 0;
   /** The place in the video of the last picture read, so that one that stands still is not read twice. */
   let lastPicture = -1;
@@ -170,18 +184,24 @@ function createCamera(
     }
   };
 
-  /** Only the bench follows a run. Missing pictures cannot prolong it or mean no face. */
+  /** Missing pictures cannot prolong a run or mean no face. Only the bench gets a continuous label. */
   const observe = (reading: Gaze | null, atMs: number): void => {
     const ageMs = atMs - answerStartMs;
     gazeRun = continueGazeRun(gazeRun, reading, ageMs);
-    update({ gazeSituation: gazeSituation(gazeRun, ageMs) });
+    if (bench) update({ gazeSituation: gazeSituation(gazeRun, ageMs) });
+    if (
+      view.gazeReminder &&
+      gazeSituation(gazeRun, ageMs, atMs - speechStartMs) !== view.gazeReminder
+    ) {
+      update({ gazeReminder: null });
+    }
   };
 
   /** Clear the label on interruption, even if the timer stops with the camera. */
   const clearGazeRun = (): void => {
     if (gazeRun) {
       gazeRun = null;
-      update({ gazeSituation: null });
+      update({ gazeSituation: null, gazeReminder: null });
     }
   };
 
@@ -254,7 +274,7 @@ function createCamera(
     if (tally && lookedAt) {
       const reading = classifyGaze(seen, lookedAt);
       tally.addGaze(reading, atMs);
-      if (bench) observe(reading, atMs);
+      if (bench || reminders) observe(reading, atMs);
     } else if (gazeRun) {
       clearGazeRun();
     }
@@ -373,6 +393,20 @@ function createCamera(
 
   return {
     controls,
+    /** Inspect the current run only once. A later reading can withdraw a line, never earn one. */
+    coach(enabled: boolean, at: number | null, age: number): void {
+      reminders = enabled;
+      if (!enabled && !bench) clearGazeRun();
+      if (!enabled || at === null || !tally || !readLook() || document.hidden) {
+        if (view.gazeReminder) update({ gazeReminder: null });
+        return;
+      }
+      speechStartMs = at - age;
+      const now = performance.now();
+      const then = gazeSituation(gazeRun, at - answerStartMs, age);
+      const current = gazeSituation(gazeRun, now - answerStartMs, now - speechStartMs);
+      update({ gazeReminder: then === current ? current : null });
+    },
     /** Watches the tab until the page takes the camera down again. */
     start(): () => void {
       document.addEventListener('visibilitychange', watchTab);

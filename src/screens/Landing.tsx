@@ -1,7 +1,9 @@
 import { type ReactElement, type RefObject, useEffect, useRef, useState } from 'react';
+import { CAMERA_REMINDERS } from '../../shared/nudge/prompt';
 import { SAMPLE_ANSWER } from '../../shared/sample/answer';
 import { SampleReplay } from '../sample/SampleInterview';
 import { findNudgeStart } from '../sample/playWords';
+import { pictureNotice } from '../session/consent';
 import './Landing.css';
 
 /** Where the small replay begins, in milliseconds: shortly before the nudge. */
@@ -71,9 +73,10 @@ export function Landing({
             <h3>Answer out loud</h3>
             <p>
               When you stall and something is missing, a short line on the screen can tell you what.
-              If you stop early, momus may use your own words to ask how it turned out. If you turn
-              your camera on and first look into it for three seconds, momus also counts how much
-              you face it.
+              If you stop early, momus may use your own words to ask how it turned out.{' '}
+              {CAMERA_REMINDERS
+                ? 'If you turn your camera on and first look into it for three seconds, momus counts how much you face it. You can also choose a reminder while you answer.'
+                : 'If you turn your camera on and first look into it for three seconds, momus also counts how much you face it.'}
             </p>
           </li>
           <li>
@@ -114,7 +117,7 @@ export function Landing({
           Your words may be kept on momus's own server, which Convex runs, until they are deleted.
         </p>
         <h3>Stays on your device</h3>
-        <p>Your camera picture never leaves this device.</p>
+        <p>{pictureNotice()}</p>
         <p>The name you give in set-up stays in this tab.</p>
       </section>
 

@@ -83,10 +83,19 @@ export interface Account {
 
 const NOTHING_YET: Account = { counts: NOTHING_COUNTED, callTimes: [], shown: [], why: null };
 
+interface Opportunity {
+  /** On the page clock, for comparison with the last picture. */
+  readonly at: number;
+  /** Time since the first word, on the answer clock. */
+  readonly ageMs: number;
+}
+
 /** The nudges of the answer in hand, and what can be done with them. */
 export interface Nudges {
   /** The nudge to show now, for `Nudge.tsx`, or null. */
   readonly nudge: Nudge | null;
+  /** A reserved pause, separate from the record of shown text. */
+  readonly opportunity: Opportunity | null;
   /** Whether the person wants nudges. It holds for the answers that follow as well. */
   readonly isOn: boolean;
   /**
@@ -111,6 +120,7 @@ export interface Nudges {
  */
 export function useNudges(options: {
   readonly heard: HeardAnswer;
+  readonly cameraReminders?: boolean;
   readonly question: { readonly text: string; readonly asks: readonly Part[] };
   readonly newJudge: () => AnswerJudge;
 }): Nudges {
@@ -119,6 +129,7 @@ export function useNudges(options: {
     latest.current = options;
   });
   const [nudge, setNudge] = useState<Nudge | 'pending' | null>(null);
+  const [opportunity, setOpportunity] = useState<Opportunity | 'pending' | null>(null);
   const [isOn, setIsOn] = useState(true);
   const [account, setAccount] = useState(NOTHING_YET);
   const run = useRef<AnswerRun | null>(null);
@@ -135,6 +146,8 @@ export function useNudges(options: {
       question,
       judge: newJudge(),
       isOn: wanted.current,
+      cameraReminders: latest.current.cameraReminders === true,
+      onOpportunity: (next) => run.current === made && setOpportunity(next),
       readHeard: () => latest.current.heard,
       onNudge: (shown) => run.current === made && setNudge(shown),
       onAccount: (known) => run.current === made && setAccount(known),
@@ -153,13 +166,23 @@ export function useNudges(options: {
     }
   }, [nudge, options.heard.words]);
 
+  useLayoutEffect(() => {
+    if (opportunity === 'pending') run.current?.checkOpportunity();
+  }, [opportunity]);
+
   const setOn = useCallback((next: boolean): void => {
     wanted.current = next;
     setIsOn(next);
     run.current?.setOn(next);
   }, []);
 
-  return { nudge: nudge === 'pending' ? null : nudge, isOn, setOn, account };
+  return {
+    nudge: nudge === 'pending' ? null : nudge,
+    opportunity: opportunity === 'pending' ? null : opportunity,
+    isOn,
+    setOn,
+    account,
+  };
 }
 
 /** What one answer needs to have its nudges. */
@@ -167,6 +190,8 @@ interface RunOptions {
   readonly question: { readonly text: string; readonly asks: readonly Part[] };
   readonly judge: AnswerJudge;
   readonly isOn: boolean;
+  readonly cameraReminders: boolean;
+  readonly onOpportunity: (next: Opportunity | 'pending' | null) => void;
   readonly readHeard: () => HeardAnswer;
   readonly onNudge: (nudge: Nudge | 'pending' | null) => void;
   readonly onAccount: (account: Account) => void;
@@ -193,6 +218,7 @@ class AnswerRun {
   #call: AbortController | null = null;
   #hide: ReturnType<typeof setTimeout> | undefined;
   #account = NOTHING_YET;
+  #reserved: { at: number; now: number; words: readonly Word[] } | null = null;
   #pendingStop: {
     nudge: Nudge;
     opensAt: number;
@@ -317,6 +343,27 @@ class AnswerRun {
     return true;
   }
 
+  /** Recheck the pause just before drawing. A missed opportunity remains spent. */
+  checkOpportunity(): void {
+    const reserved = this.#reserved;
+    if (!reserved) return;
+    const { words, phase, readTiming } = this.#options.readHeard();
+    const { now, lastVoiceAt } = readTiming();
+    const start = words[0]?.start ?? now;
+    if (
+      phase !== 'listening' ||
+      now >= start + RULES.endingFromMs ||
+      now > (words.at(-1)?.end ?? 0) + RULES.qualifyByMs ||
+      (lastVoiceAt ?? 0) > reserved.now ||
+      words.length !== reserved.words.length ||
+      words.some((word, i) => word.text !== reserved.words[i]?.text)
+    ) {
+      this.#clear();
+      return;
+    }
+    this.#options.onOpportunity({ at: reserved.at, ageMs: reserved.now - start });
+  }
+
   /** Does what is due now. */
   #step(): void {
     if (this.#isStopped) {
@@ -359,6 +406,20 @@ class AnswerRun {
         this.#call?.abort();
       } else {
         void this.#ask(event.id, event.input);
+      }
+    }
+    if (this.#options.cameraReminders && !isOver) {
+      if (this.#reserved) {
+        if (
+          phase !== 'listening' ||
+          (lastVoiceAt ?? 0) > this.#reserved.now ||
+          words.length !== this.#reserved.words.length
+        )
+          this.#clear();
+      } else if (this.#toldTo === now && this.#engine.reserveCamera(now) && phase === 'listening') {
+        this.#reserved = { at: performance.now(), now, words };
+        this.#options.onOpportunity('pending');
+        this.#hide = setTimeout(() => this.#clear(), SHOWN_MS);
       }
     }
     this.#tell({ counts: this.#readCounts(), why: judge.why });
@@ -413,6 +474,10 @@ class AnswerRun {
 
   /** Takes the nudge off the screen, if there is one. */
   #clear(): void {
+    if (this.#reserved) {
+      this.#reserved = null;
+      this.#options.onOpportunity(null);
+    }
     this.#pendingStop = null;
     this.#visibleTopic = null;
     clearTimeout(this.#hide);
